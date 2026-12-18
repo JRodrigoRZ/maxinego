@@ -185,7 +185,7 @@ export const StoreAdminArea: React.FC<StoreAdminAreaProps> = ({
   }
 
   const currentStore = store;
-  const planInfo = getStorePlan(currentStore.id);
+  const planInfo = getStorePlan(currentStore);
 
   // Navegación jerárquica con grupos
   const isMiTiendaGroup = activeTab.startsWith('tienda_');
@@ -734,7 +734,7 @@ export const StoreAdminArea: React.FC<StoreAdminAreaProps> = ({
             >
               {/* MI TIENDA */}
               {activeTab === 'tienda_perfil' && <MiTiendaPerfil store={currentStore} />}
-              {activeTab === 'tienda_apariencia' && <MiTiendaApariencia store={currentStore} />}
+              {activeTab === 'tienda_apariencia' && <MiTiendaApariencia key={currentStore.id + ':' + planInfo} store={currentStore} />}
               {activeTab === 'tienda_horarios' && <MiTiendaHorarios store={currentStore} />}
               {activeTab === 'tienda_envios' && <MiTiendaEnvios store={currentStore} />}
               {activeTab === 'tienda_programados' && <MiTiendaProgramados store={currentStore} />}

@@ -16,6 +16,7 @@ import {
   DirectStoreOwnerCredentials,
 } from '../types';
 import { supabase } from './supabase';
+import { getStorePlan, normalizePlanId, PLAN_NAMES } from './storePlan';
 
 // ----------------------------------------------------------------------------
 // 4. PLANES OFICIALES DE MAXINEGO
@@ -195,7 +196,7 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
   try {
     const { data, error } = await supabase
       .from('stores')
-      .select('id, name, slug, store_type, status, logo_url, created_at, updated_at')
+      .select('id, name, slug, store_type, status, plan_id, logo_url, created_at, updated_at')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -289,6 +290,8 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
 
     const merged: SuperAdminStoreRecord[] = data.map((st) => {
       const existing = localMap.get(st.id);
+      const planId = getStorePlan(st);
+      const planName = PLAN_NAMES[planId];
       const canonicalOwner = ownerByTenant.get(st.id);
 
       // Prioridad canónica de datos del dueño:
@@ -369,7 +372,7 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
           created_at: st.created_at,
           updated_at: st.updated_at,
           owner: ownerObj,
-          subscription: existing.subscription,
+          subscription: { ...existing.subscription, planId, planName },
           activity: activityData,
         };
         if (latestTimestamp) storeRec._latestEventTimestamp = latestTimestamp;
@@ -378,6 +381,7 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
 
       const storeRec: any = {
         id: st.id,
+        plan_id: st.plan_id,
         name: st.name,
         slug: st.slug,
         store_type: st.store_type,
@@ -387,8 +391,8 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
         updated_at: st.updated_at,
         owner: ownerObj,
         subscription: {
-          planId: 'basic',
-          planName: 'Basic',
+          planId,
+          planName,
           status: st.status === 'activo' ? 'activa' : st.status === 'prueba' ? 'prueba' : 'cancelada',
           startDate: st.created_at ? st.created_at.slice(0, 10) : '2026-09-01',
           renewalDate: '2026-10-01',
@@ -480,8 +484,9 @@ export async function createSuperAdminStore(input: CreateStoreInput): Promise<{
 
     const { store, credentials } = result;
 
-    const planName = input.planId === 'pro' ? 'Pro' : 'Basic';
-    const planPrice = input.planId === 'pro' ? 99 : 49;
+    const planId = normalizePlanId(store.plan_id) ?? normalizePlanId(result.plan_id) ?? input.planId;
+    const planName = PLAN_NAMES[planId];
+    const planPrice = MAXINEGO_PLANS.find(p => p.id === planId)?.monthlyPrice ?? 0;
     const subStatus =
       store.status === 'prueba' ? 'prueba' : store.status === 'activo' ? 'activa' : 'vencida';
     const dateOnly = store.created_at
@@ -490,6 +495,7 @@ export async function createSuperAdminStore(input: CreateStoreInput): Promise<{
 
     const newStoreRecord: SuperAdminStoreRecord = {
       id: store.id,
+      plan_id: planId,
       name: store.name,
       slug: store.slug,
       store_type: store.store_type,
@@ -506,7 +512,7 @@ export async function createSuperAdminStore(input: CreateStoreInput): Promise<{
         },
       },
       subscription: {
-        planId: input.planId,
+        planId,
         planName: store.status === 'prueba' ? `${planName} (Prueba 14d)` : planName,
         status: subStatus,
         startDate: dateOnly,

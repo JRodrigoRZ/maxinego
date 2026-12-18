@@ -25,6 +25,7 @@ import { Store, StoreAppearanceSettings, Product, StoreProfileSettings } from '.
 import {
   SpecialTemplateDefinition,
   SpecialTemplateCode,
+  resolveStoreTemplate,
   getIndustryFromStore,
   getIndustryTemplates,
   isTemplateAllowedForPlan,
@@ -36,7 +37,6 @@ import {
 import {
   getStorePlan,
   uploadStoreCoverImage,
-  saveStoreAppearance,
 } from '../../lib/storeAdminService';
 
 interface StoreTemplateGalleryProps {
@@ -45,7 +45,7 @@ interface StoreTemplateGalleryProps {
   onSelectTemplate: (templateId: string) => void;
   onProAttempt: (featureName: string) => void;
   isSaving?: boolean;
-  onUpdateAppearance?: (updated: StoreAppearanceSettings) => void;
+  onUpdateAppearance: (updated: StoreAppearanceSettings) => Promise<boolean>;
 }
 
 /**
@@ -411,7 +411,7 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
   isSaving,
   onUpdateAppearance,
 }) => {
-  const plan = getStorePlan(store.id);
+  const plan = getStorePlan(store);
   const isFree = plan === 'free';
   const isBasic = plan === 'basic';
   const isPro = plan === 'pro';
@@ -419,7 +419,7 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
   const industry = getIndustryFromStore(store);
   const industryTemplates = getIndustryTemplates(industry);
 
-  const activeTemplateId = appearance.templateId || OFFICIAL_FREE_TEMPLATE_ID;
+  const activeTemplateId = resolveStoreTemplate(store, appearance);
   const activeSpecialTemplate = getTemplateDefinition(activeTemplateId);
 
   // Modal de Previsualización en Vivo con datos reales
@@ -472,7 +472,7 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
   const handleG7TaglineChange = (val: string) => {
     if (val.length <= 40) {
       setG7Tagline(val);
-      onUpdateAppearance?.({
+      void onUpdateAppearance({
         ...appearance,
         g7Settings: {
           ...(appearance.g7Settings || {}),
@@ -486,7 +486,7 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
 
   const handleApplyG7Suggestion = (sug: string) => {
     setG7Tagline(sug);
-    onUpdateAppearance?.({
+    void onUpdateAppearance({
       ...appearance,
       g7Settings: {
         ...(appearance.g7Settings || {}),
@@ -500,7 +500,7 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
   const handleG7TitleChange = (val: string) => {
     if (val.length <= 80) {
       setG7Title(val);
-      onUpdateAppearance?.({
+      void onUpdateAppearance({
         ...appearance,
         g7Settings: {
           ...(appearance.g7Settings || {}),
@@ -515,7 +515,7 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
   const handleG7DescriptionChange = (val: string) => {
     if (val.length <= 240) {
       setG7Description(val);
-      onUpdateAppearance?.({
+      void onUpdateAppearance({
         ...appearance,
         g7Settings: {
           ...(appearance.g7Settings || {}),
@@ -555,7 +555,7 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
           ...appearance,
           g7Settings: updatedSettings,
         };
-        onUpdateAppearance?.(updatedAppearance);
+        if (!await onUpdateAppearance(updatedAppearance)) return;
         setG7SaveSuccess('Fotografía de portada actualizada con éxito.');
         setTimeout(() => setG7SaveSuccess(null), 4000);
       } else {
@@ -568,7 +568,7 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
     }
   };
 
-  const handleRemoveG7Cover = () => {
+  const handleRemoveG7Cover = async () => {
     const updatedSettings = {
       ...(appearance.g7Settings || {}),
       tagline: g7Tagline.trim() || defaultG7Tagline,
@@ -580,7 +580,7 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
       ...appearance,
       g7Settings: updatedSettings,
     };
-    onUpdateAppearance?.(updatedAppearance);
+    if (!await onUpdateAppearance(updatedAppearance)) return;
     setG7SaveSuccess('Fotografía eliminada. Se usará el fondo cálido oficial por defecto.');
     setTimeout(() => setG7SaveSuccess(null), 3500);
   };
@@ -608,13 +608,11 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
     };
 
     try {
-      const res = await saveStoreAppearance(store.id, updatedAppearance);
-      if (res.success) {
-        onUpdateAppearance?.(updatedAppearance);
+      if (await onUpdateAppearance(updatedAppearance)) {
         setG7SaveSuccess('Personalización del Modelo G7 guardada con éxito.');
         setTimeout(() => setG7SaveSuccess(null), 4000);
       } else {
-        setG7SaveError(res.error || 'No se pudieron guardar los ajustes de G7.');
+        setG7SaveError('No se pudieron guardar los ajustes de G7.');
       }
     } catch (err: any) {
       setG7SaveError(err?.message || 'Error al guardar la personalización.');

@@ -19,6 +19,7 @@ export type OrderStatus =
 
 export interface Store {
   id: string;
+  plan_id?: PlanId | null;
   name: string;
   slug: string | null;
   store_type: StoreType;

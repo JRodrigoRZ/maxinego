@@ -23,7 +23,7 @@ export async function resolveStoreBySlug(slug: string): Promise<Store | null> {
   try {
     const { data, error } = await supabase
       .from('stores')
-      .select('id, name, slug, store_type, status, logo_url, created_at, updated_at')
+      .select('id, name, slug, store_type, status, plan_id, logo_url, created_at, updated_at')
       .eq('slug', normalizedSlug)
       .in('status', ['activo', 'prueba'])
       .maybeSingle();
@@ -46,6 +46,7 @@ export async function resolveStoreBySlug(slug: string): Promise<Store | null> {
       return {
         id: local.id,
         name: local.name,
+        plan_id: local.plan_id === undefined ? local.subscription?.planId : local.plan_id,
         slug: local.slug,
         store_type: local.store_type,
         status: local.status,
@@ -69,7 +70,7 @@ export async function resolveStoreById(tenantId: string): Promise<Store | null> 
   try {
     const { data, error } = await supabase
       .from('stores')
-      .select('id, name, slug, store_type, status, logo_url, created_at, updated_at')
+      .select('id, name, slug, store_type, status, plan_id, logo_url, created_at, updated_at')
       .eq('id', tenantId)
       .maybeSingle();
 
@@ -87,6 +88,7 @@ export async function resolveStoreById(tenantId: string): Promise<Store | null> 
       return {
         id: local.id,
         name: local.name,
+        plan_id: local.plan_id === undefined ? local.subscription?.planId : local.plan_id,
         slug: local.slug,
         store_type: local.store_type,
         status: local.status,
@@ -110,7 +112,7 @@ export async function getPublicStores(): Promise<Store[]> {
   try {
     const { data, error } = await supabase
       .from('stores')
-      .select('id, name, slug, store_type, status, logo_url, created_at, updated_at')
+      .select('id, name, slug, store_type, status, plan_id, logo_url, created_at, updated_at')
       .in('status', ['activo', 'prueba'])
       .order('name');
 

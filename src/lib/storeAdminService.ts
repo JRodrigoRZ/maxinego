@@ -48,102 +48,17 @@ import { SUPERADMIN_STORES } from './superadminService';
 import { supabase } from './supabase';
 import { hasAppointmentReceipt, UNVERIFIED_APPOINTMENT } from './appointmentReceipt';
 
-// ----------------------------------------------------------------------------
-export function getStorePlan(storeOrTenantId: Store | string | null | undefined): 'free' | 'basic' | 'pro' {
-  if (!storeOrTenantId) return 'basic';
+import { getStorePlan, normalizePlanId } from './storePlan';
+import { getIndustryFromStore, isTemplateAllowedForPlan } from '../components/publicStore/storeTemplateSystem';
 
-  let tenantId = '';
-  let slug = '';
+export { getStorePlan };
 
-  if (typeof storeOrTenantId === 'object' && storeOrTenantId !== null) {
-    const rawPlan =
-      (storeOrTenantId as any).plan ||
-      (storeOrTenantId as any).subscription?.planId ||
-      (storeOrTenantId as any).profile?.plan;
-    if (rawPlan === 'free' || rawPlan === 'basic' || rawPlan === 'pro') {
-      return rawPlan;
-    }
-    tenantId = (storeOrTenantId.id || '').trim();
-    slug = (storeOrTenantId.slug || '').trim().toLowerCase();
-  } else if (typeof storeOrTenantId === 'string') {
-    tenantId = storeOrTenantId.trim();
-  }
-
-  // 1. Buscar en SUPERADMIN_STORES por id o slug
-  const adminStore = SUPERADMIN_STORES.find(
-    (s) =>
-      (tenantId && s.id === tenantId) ||
-      (slug && s.slug === slug) ||
-      (tenantId && s.slug === tenantId)
-  );
-  if (adminStore && adminStore.subscription?.planId) {
-    const planId = adminStore.subscription.planId;
-    if (planId === 'free' || planId === 'basic' || planId === 'pro') {
-      return planId;
-    }
-  }
-
-  // 2. Buscar en almacenamiento local con id y slug
-  try {
-    if (tenantId) {
-      const raw = localStorage.getItem(`maxinego_store_plan_${tenantId}`);
-      if (raw === 'free' || raw === 'basic' || raw === 'pro') {
-        return raw;
-      }
-    }
-    if (slug) {
-      const rawSlug = localStorage.getItem(`maxinego_store_plan_${slug}`);
-      if (rawSlug === 'free' || rawSlug === 'basic' || rawSlug === 'pro') {
-        return rawSlug;
-      }
-    }
-  } catch {}
-
-  // Por defecto, tiendas registradas sin suscripción explícita operan en Basic
-  return 'basic';
+export function isStorePaidPlan(store?: Store | null): boolean {
+  return !!store && getStorePlan(store) !== 'free';
 }
 
-export function setStorePlan(tenantIdOrSlug: string, plan: 'free' | 'basic' | 'pro'): void {
-  try {
-    const key = tenantIdOrSlug.trim();
-    localStorage.setItem(`maxinego_store_plan_${key}`, plan);
-    const store = SUPERADMIN_STORES.find((s) => s.id === key || s.slug === key);
-    if (store && store.subscription) {
-      store.subscription.planId = plan as any;
-    }
-  } catch {}
-}
-
-/**
- * Determina si un comercio cuenta con un plan de pago (Basic o Pro) que
- * habilita funcionalidades comerciales como los Banners de mi tienda.
- */
-export function isStorePaidPlan(storeOrTenantId: Store | string | null | undefined): boolean {
-  if (!storeOrTenantId) return false;
-  const tenantId = typeof storeOrTenantId === 'string' ? storeOrTenantId : storeOrTenantId.id;
-  if (typeof storeOrTenantId !== 'string') {
-    const rawPlan = (storeOrTenantId as any).plan || (storeOrTenantId as any).subscription?.planId;
-    if (rawPlan === 'free') return false;
-    if (rawPlan === 'basic' || rawPlan === 'pro') return true;
-  }
-  const plan = getStorePlan(tenantId);
-  return plan === 'basic' || plan === 'pro';
-}
-
-/**
- * Determina si un comercio cuenta con el Plan PRO exclusivamente,
- * habilitando los Estados Multimedia de la tienda.
- */
-export function isStoreProPlan(storeOrTenantId: Store | string | null | undefined): boolean {
-  if (!storeOrTenantId) return false;
-  const tenantId = typeof storeOrTenantId === 'string' ? storeOrTenantId : storeOrTenantId.id;
-  if (typeof storeOrTenantId !== 'string') {
-    const rawPlan = (storeOrTenantId as any).plan || (storeOrTenantId as any).subscription?.planId;
-    if (rawPlan === 'pro') return true;
-    if (rawPlan === 'free' || rawPlan === 'basic') return false;
-  }
-  const plan = getStorePlan(tenantId);
-  return plan === 'pro';
+export function isStoreProPlan(store?: Store | null): boolean {
+  return !!store && getStorePlan(store) === 'pro';
 }
 
 // ----------------------------------------------------------------------------
@@ -1591,15 +1506,16 @@ export function getDefaultStoreHighlights(tenantId: string): StoreHighlightItem[
   return items;
 }
 
-export function getCachedStoreAppearance(tenantId: string): StoreAppearanceSettings {
-  const plan = getStorePlan(tenantId);
+export function getCachedStoreAppearance(store: Store): StoreAppearanceSettings {
+  const tenantId = store.id;
+  const plan = getStorePlan(store);
   const defaultAppearance: StoreAppearanceSettings = {
     theme: 'dark',
-    brandPrimaryColor: plan === 'pro' ? '#4f46e5' : '#4f46e5',
-    brandSecondaryColor: plan === 'pro' ? '#06b6d4' : '#06b6d4',
-    brandAccentColor: plan === 'pro' ? '#f59e0b' : '#f59e0b',
+    brandPrimaryColor: '#4f46e5',
+    brandSecondaryColor: '#06b6d4',
+    brandAccentColor: '#f59e0b',
     customDomain: '',
-    domainVerified: plan === 'pro',
+    domainVerified: false,
     visualStyle: 'modern',
     templateId: 'free',
     banners: [],
@@ -1633,6 +1549,15 @@ export function getCachedStoreAppearance(tenantId: string): StoreAppearanceSetti
     };
   }
 
+  if (plan !== 'pro') {
+    stored.stories = [];
+    stored.brandPrimaryColor = defaultAppearance.brandPrimaryColor;
+    stored.brandSecondaryColor = defaultAppearance.brandSecondaryColor;
+    stored.brandAccentColor = defaultAppearance.brandAccentColor;
+    stored.customDomain = '';
+    stored.domainVerified = false;
+  }
+  if (plan === 'free') stored.banners = [];
   return stored;
 }
 
@@ -1642,23 +1567,20 @@ export function getCachedStoreAppearance(tenantId: string): StoreAppearanceSetti
  * Si existe configuración en Supabase, prevalece sobre localStorage y actualiza la caché local.
  * Si la columna no existe o falla la red, utiliza la caché local como fallback.
  */
-export async function getStoreAppearance(tenantId: string): Promise<StoreAppearanceSettings> {
-  if (!tenantId || typeof tenantId !== 'string') {
-    return getCachedStoreAppearance(tenantId);
-  }
-
-  const cached = getCachedStoreAppearance(tenantId);
-  const plan = getStorePlan(tenantId);
+export async function getStoreAppearance(store: Store): Promise<StoreAppearanceSettings> {
+  const tenantId = store.id;
+  const cached = getCachedStoreAppearance(store);
 
   try {
     const { data, error } = await supabase
       .from('stores')
-      .select('id, appearance')
+      .select('id, plan_id, appearance')
       .eq('id', tenantId)
       .maybeSingle();
 
     if (!error && data && data.appearance && typeof data.appearance === 'object' && Object.keys(data.appearance).length > 0) {
       const raw = data.appearance as Record<string, any>;
+      const plan = getStorePlan(data);
       const isPro = plan === 'pro';
 
       const remoteAppearance: StoreAppearanceSettings = {
@@ -1675,9 +1597,9 @@ export async function getStoreAppearance(tenantId: string): Promise<StoreAppeara
         customDomain: isPro && typeof raw.customDomain === 'string' ? raw.customDomain : '',
         domainVerified: isPro && Boolean(raw.domainVerified),
         visualStyle: (raw.visualStyle === 'minimal' || raw.visualStyle === 'elegant') ? raw.visualStyle : 'modern',
-        templateId: raw.templateId || cached.templateId || 'free',
-        banners: Array.isArray(raw.banners) ? raw.banners : (cached.banners || []),
-        stories: isPro && Array.isArray(raw.stories) ? raw.stories : (isPro ? (cached.stories || []) : []),
+        templateId: raw.templateId || 'free',
+        banners: plan !== 'free' && Array.isArray(raw.banners) ? raw.banners : [],
+        stories: isPro && Array.isArray(raw.stories) ? raw.stories : [],
         showHighlights: raw.showHighlights !== undefined ? Boolean(raw.showHighlights) : true,
         highlightsLayout: ['balanced', 'featured', 'horizontal', 'editorial', 'minimal'].includes(raw.highlightsLayout)
           ? raw.highlightsLayout
@@ -1726,14 +1648,29 @@ export const fetchStoreAppearance = getStoreAppearance;
  * Únicamente retorna success=true tras la confirmación real de Supabase.
  */
 export async function saveStoreAppearance(
-  tenantId: string,
+  store: Store,
   settings: StoreAppearanceSettings
 ): Promise<{ success: boolean; error?: string }> {
-  if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
-    return { success: false, error: 'Identificador de comercio (tenantId) no válido.' };
+  const tenantId = store.id;
+  if (!isValidTenantId(tenantId)) {
+    return { success: false, error: 'Identificador de comercio no válido.' };
   }
 
-  const plan = getStorePlan(tenantId);
+  // Verificar el plan actual antes de proyectar la apariencia. Nunca escribir plan_id.
+  const { data: row, error: readError } = await supabase.from('stores')
+    .select('id, plan_id, appearance').eq('id', tenantId).maybeSingle();
+  if (readError || row?.id !== tenantId || (row.plan_id !== null && !normalizePlanId(row.plan_id))) {
+    return { success: false, error: 'No se pudo verificar el plan. Vuelve a intentarlo.' };
+  }
+  const plan = getStorePlan(row);
+  if (plan !== getStorePlan(store)) {
+    return { success: false, error: 'El plan cambió. Actualiza la página antes de guardar.' };
+  }
+  const existing = (row.appearance ?? {}) as Partial<StoreAppearanceSettings>;
+  const template = settings.templateId || 'free';
+  if (template !== existing.templateId && !isTemplateAllowedForPlan(template, plan, getIndustryFromStore(store))) {
+    return { success: false, error: 'La plantilla no está disponible para este plan y rubro.' };
+  }
   const isPaid = plan === 'basic' || plan === 'pro';
 
   // Sanitizar banners comerciales para planes BASIC y PRO
@@ -1760,7 +1697,6 @@ export async function saveStoreAppearance(
 
   // Respetar estrictamente la política Basic vs Pro
   let appearancePayload: StoreAppearanceSettings;
-  const existing = await getStoreAppearance(tenantId);
   const resolvedG7 = settings.g7Settings !== undefined ? settings.g7Settings : existing.g7Settings;
 
   if (plan === 'basic') {
@@ -1832,46 +1768,40 @@ export async function saveStoreAppearance(
     };
   }
 
-  // 1. Persistencia Inmediata Local (Offline-First / Reactividad en tiempo real)
+  // Conservar ajustes inactivos y claves de otras versiones al editar un plan inferior.
+  const changes: Partial<StoreAppearanceSettings> = { ...appearancePayload };
+  if (plan !== 'pro') {
+    delete changes.brandPrimaryColor;
+    delete changes.brandSecondaryColor;
+    delete changes.brandAccentColor;
+    delete changes.customDomain;
+    delete changes.domainVerified;
+    delete changes.stories;
+    delete changes.g7Settings;
+  }
+  if (plan === 'free') {
+    delete changes.banners;
+    delete changes.templateId;
+    delete changes.visualStyle;
+    delete changes.highlightsLayout;
+    delete changes.highlights;
+  }
+  const update = supabase.from('stores').update({
+    appearance: { ...existing, ...changes },
+    updated_at: new Date().toISOString(),
+  }).eq('id', tenantId);
+  const guarded = row.plan_id === null ? update.is('plan_id', null) : update.eq('plan_id', row.plan_id);
+  const { data, error } = await guarded.select('id').maybeSingle();
+  if (error || data?.id !== tenantId) {
+    return { success: false, error: 'No se confirmó el guardado. Actualiza la página y vuelve a intentarlo.' };
+  }
   saveToStorage(tenantId, 'appearance', appearancePayload);
-
-  // Notificar a componentes y vistas públicas activas
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent('maxinego:store_appearance_changed', {
-        detail: { tenantId, appearance: appearancePayload },
-      })
-    );
+    window.dispatchEvent(new CustomEvent('maxinego:store_appearance_changed', {
+      detail: { tenantId, appearance: appearancePayload },
+    }));
   }
-
-  const now = new Date().toISOString();
-
-  try {
-    const { data: updatedRows, error } = await supabase
-      .from('stores')
-      .update({
-        appearance: appearancePayload,
-        updated_at: now,
-      })
-      .eq('id', tenantId)
-      .select('id');
-
-    if (error) {
-      console.warn('[CentralBo StoreAdmin] Aviso al persistir appearance en Supabase (modo local activo):', error.message);
-      // Retornar éxito porque la persistencia local está garantizada
-      return { success: true };
-    }
-
-    if (!updatedRows || updatedRows.length === 0) {
-      console.info('[CentralBo StoreAdmin] Supabase no retornó filas actualizadas, guardado en almacenamiento local confirmado.');
-      return { success: true };
-    }
-
-    return { success: true };
-  } catch (err: any) {
-    console.warn('[CentralBo StoreAdmin] Excepción de red al persistir appearance en Supabase (modo local activo):', err);
-    return { success: true };
-  }
+  return { success: true };
 }
 
 /**

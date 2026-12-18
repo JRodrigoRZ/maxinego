@@ -24,7 +24,7 @@
  */
 
 import { Store, StoreAppearanceSettings } from '../../types';
-import { getStorePlan } from '../../lib/storeAdminService';
+import { getStorePlan } from '../../lib/storePlan';
 
 export type StoreIndustry = 'gastronomia' | 'moda' | 'servicios' | 'billar' | 'general';
 

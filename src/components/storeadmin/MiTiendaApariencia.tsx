@@ -50,13 +50,13 @@ interface MiTiendaAparienciaProps {
 }
 
 export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store }) => {
-  const plan = getStorePlan(store.id);
+  const plan = getStorePlan(store);
   const isPro = plan === 'pro';
   const canUseBanners = plan === 'basic' || plan === 'pro';
   const { setTheme: setAppTheme } = useTheme();
 
   const [appearance, setAppearance] = useState<StoreAppearanceSettings>(() =>
-    getCachedStoreAppearance(store.id)
+    getCachedStoreAppearance(store)
   );
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -68,6 +68,22 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
   const bannerFileInputRef = useRef<HTMLInputElement>(null);
+
+  const persistAppearance = async (updated: StoreAppearanceSettings) => {
+    setSaveError(null);
+    setSavedSuccess(false);
+    try {
+      const result = await saveStoreAppearance(store, updated);
+      if (!result.success) {
+        setSaveError(result.error || 'No se pudo guardar la apariencia.');
+        return false;
+      }
+      return true;
+    } catch {
+      setSaveError('No se pudo confirmar el guardado. Verifica la conexión.');
+      return false;
+    }
+  };
 
   const handleBannerFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -101,11 +117,8 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
           ...appearance,
           banners: [...currentBanners, newBanner],
         };
+        if (!await persistAppearance(updated)) return;
         setAppearance(updated);
-        // Persistir inmediatamente para que no se pierda al recargar
-        saveStoreAppearance(store.id, updated).catch((err) => {
-          console.warn('[MiTiendaApariencia] Error al guardar banner en segundo plano:', err);
-        });
         setBannerSuccess('Banner agregado correctamente. Recuerda guardar ajustes para confirmar cambios.');
         setTimeout(() => setBannerSuccess(null), 4000);
       } else {
@@ -118,19 +131,17 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
     }
   };
 
-  const handleRemoveBanner = (bannerId: string) => {
+  const handleRemoveBanner = async (bannerId: string) => {
     const current = appearance.banners || [];
     const updatedBanners = current.filter((b) => b.id !== bannerId);
     const updated = { ...appearance, banners: updatedBanners };
+    if (!await persistAppearance(updated)) return;
     setAppearance(updated);
-    saveStoreAppearance(store.id, updated).catch((err) => {
-      console.warn('[MiTiendaApariencia] Error al eliminar banner:', err);
-    });
     setBannerSuccess('Banner eliminado.');
     setTimeout(() => setBannerSuccess(null), 3000);
   };
 
-  const handleMoveBanner = (index: number, direction: 'up' | 'down') => {
+  const handleMoveBanner = async (index: number, direction: 'up' | 'down') => {
     const current = [...(appearance.banners || [])];
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= current.length) return;
@@ -142,10 +153,8 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
     // Actualizar orden numérico
     const reordered = current.map((item, idx) => ({ ...item, order: idx }));
     const updated = { ...appearance, banners: reordered };
+    if (!await persistAppearance(updated)) return;
     setAppearance(updated);
-    saveStoreAppearance(store.id, updated).catch((err) => {
-      console.warn('[MiTiendaApariencia] Error al reordenar banners:', err);
-    });
   };
 
   const handleUpdateBannerTitle = (bannerId: string, title: string) => {
@@ -194,11 +203,8 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
           ...appearance,
           stories: [...currentStories, newStory],
         };
+        if (!await persistAppearance(updated)) return;
         setAppearance(updated);
-        // Persistir inmediatamente para que no se pierda al recargar
-        saveStoreAppearance(store.id, updated).catch((err) => {
-          console.warn('[MiTiendaApariencia] Error al guardar estado en segundo plano:', err);
-        });
         setStorySuccess(
           `Estado (${newStory.mediaType === 'video' ? 'video corto' : 'fotografía'}) publicado correctamente.`
         );
@@ -213,14 +219,12 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
     }
   };
 
-  const handleRemoveStory = (storyId: string) => {
+  const handleRemoveStory = async (storyId: string) => {
     const current = appearance.stories || [];
     const updatedStories = current.filter((s) => s.id !== storyId);
     const updated = { ...appearance, stories: updatedStories };
+    if (!await persistAppearance(updated)) return;
     setAppearance(updated);
-    saveStoreAppearance(store.id, updated).catch((err) => {
-      console.warn('[MiTiendaApariencia] Error al retirar estado:', err);
-    });
     setStorySuccess('Estado retirado correctamente.');
     setTimeout(() => setStorySuccess(null), 3000);
   };
@@ -232,7 +236,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
     setAppearance({ ...appearance, stories: current });
   };
 
-  const handleMoveStory = (index: number, direction: 'up' | 'down') => {
+  const handleMoveStory = async (index: number, direction: 'up' | 'down') => {
     const current = [...(appearance.stories || [])];
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= current.length) return;
@@ -242,16 +246,14 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
     current[targetIndex] = temp;
 
     const updated = { ...appearance, stories: current };
+    if (!await persistAppearance(updated)) return;
     setAppearance(updated);
-    saveStoreAppearance(store.id, updated).catch((err) => {
-      console.warn('[MiTiendaApariencia] Error al reordenar estados:', err);
-    });
   };
 
   // Sincronizar con la fuente de verdad central en Supabase
   useEffect(() => {
     let mounted = true;
-    getStoreAppearance(store.id)
+    getStoreAppearance(store)
       .then((remote) => {
         if (mounted && remote) {
           setAppearance(remote);
@@ -280,7 +282,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
     setSavedSuccess(false);
 
     try {
-      const result = await saveStoreAppearance(store.id, appearance);
+      const result = await saveStoreAppearance(store, appearance);
       if (result.success) {
         setSavedSuccess(true);
         setAppTheme(appearance.theme);
@@ -298,18 +300,16 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
   const handleProFeatureAttempt = (featureName: string) => {
     if (!isPro) {
       setBlockedAlert(
-        `La función "${featureName}" está restringida en el Plan Basic (Bs 49/mes). Requiere actualizar al Plan Pro (Bs 99/mes) para personalizar colores de marca y conectar dominio propio.`
+        `La función "${featureName}" no está disponible en tu plan ${plan === 'free' ? 'Free' : 'Basic'}.`
       );
       setTimeout(() => setBlockedAlert(null), 6000);
     }
   };
 
-  const handleSelectTemplate = (templateId: string) => {
+  const handleSelectTemplate = async (templateId: string) => {
     const updated = { ...appearance, templateId };
+    if (!await persistAppearance(updated)) return;
     setAppearance(updated);
-    saveStoreAppearance(store.id, updated).catch((err) => {
-      console.warn('[MiTiendaApariencia] Error al persistir modelo de tienda:', err);
-    });
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
   };
@@ -367,7 +367,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
         <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 dark:bg-amber-950/70 dark:border-amber-500/40 dark:text-amber-200 text-xs flex items-start gap-3 animate-fadeIn shadow-2xs">
           <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <p className="font-bold text-amber-800 dark:text-amber-300">Función Exclusiva del Plan Pro</p>
+            <p className="font-bold text-amber-800 dark:text-amber-300">Función restringida por el plan</p>
             <p className="text-amber-900/90 dark:text-slate-300 leading-relaxed">{blockedAlert}</p>
           </div>
         </div>
@@ -440,11 +440,9 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
         appearance={appearance}
         onSelectTemplate={handleSelectTemplate}
         onProAttempt={handleProFeatureAttempt}
-        onUpdateAppearance={(updated) => {
+        onUpdateAppearance={async (updated) => {
           setAppearance(updated);
-          saveStoreAppearance(store.id, updated).catch((err) => {
-            console.warn('[MiTiendaApariencia] Error al guardar personalización de apariencia:', err);
-          });
+          return persistAppearance(updated);
         }}
         isSaving={isSaving}
       />
@@ -918,7 +916,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
         {!isPro && (
           <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200/90 text-xs text-amber-900 dark:bg-amber-950/30 dark:border-amber-500/30 dark:text-amber-300 flex items-center justify-between gap-3 shadow-2xs">
             <span>
-              En el <strong>Plan Basic</strong>, tu tienda utiliza la paleta estándar de MAXINEGO.
+              En el <strong>Plan {plan === 'free' ? 'Free' : 'Basic'}</strong>, tu tienda utiliza la paleta estándar de MAXINEGO.
               Actualiza a Pro para personalizar tu identidad cromática.
             </span>
             <button

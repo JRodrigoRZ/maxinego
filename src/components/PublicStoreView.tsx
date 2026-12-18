@@ -215,7 +215,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           // Cargar configuración y catálogo aislado por tenant_id
           const tenantId = resolved.id;
           const prof = getStoreProfile(tenantId);
-          const app = getCachedStoreAppearance(tenantId);
+          const app = getCachedStoreAppearance(resolved);
           const sch = getCachedStoreSchedule(tenantId);
           const shp = getCachedStoreShipping(tenantId);
           const sco = getCachedStoreScheduledOrders(tenantId);
@@ -239,7 +239,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           setAppearance(app);
 
           // Sincronizar configuración oficial de apariencia desde Supabase
-          getStoreAppearance(tenantId).then((remoteApp) => {
+          getStoreAppearance(resolved).then((remoteApp) => {
             if (mounted && remoteApp) {
               setAppearance(remoteApp);
             }
@@ -383,7 +383,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
 
     const handleStorage = (e: StorageEvent) => {
       if (store.id && e.key && (e.key.includes(store.id) || e.key.includes(store.slug))) {
-        const fresh = getCachedStoreAppearance(store.id);
+        const fresh = getCachedStoreAppearance(store);
         if (fresh) {
           setAppearance(fresh);
         }
@@ -397,7 +397,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       window.removeEventListener('maxinego:store_appearance_changed', handleAppearanceChanged);
       window.removeEventListener('storage', handleStorage);
     };
-  }, [store?.id, store?.slug]);
+  }, [store?.id, store?.slug, store?.plan_id]);
 
   // Manejadores del Carrito (Canasta acumulativa)
   const handleAddToCart = (item: CartItem, openDrawer: boolean = false) => {
