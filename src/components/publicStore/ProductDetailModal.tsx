@@ -678,6 +678,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       </label>
                       <textarea
                         rows={2}
+                        maxLength={300}
                         value={kitchenNotes}
                         onChange={(e) => setKitchenNotes(e.target.value)}
                         placeholder="Ej. Sin cebolla, salsa aparte, aderezo extra..."

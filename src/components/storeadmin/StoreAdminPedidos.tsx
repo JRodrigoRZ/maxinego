@@ -19,11 +19,11 @@ import {
   ChevronUp,
   Package,
 } from 'lucide-react';
-import { Store, Order, OrderStatus, OrderItemDetail } from '../../types';
+import { OrderDetails } from './OrderDetails';
+import { Store, Order, OrderStatus } from '../../types';
 import {
-  getStoreOrders,
   fetchStoreOrders,
-  fetchOrderItems,
+  fetchOrderDetails,
   updateOrderStatus,
 } from '../../lib/storeAdminService';
 
@@ -89,8 +89,13 @@ const ALL_STATUSES: OrderStatus[] = [
   'cancelado',
 ];
 
-export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) => {
-  const [orders, setOrders] = useState<Order[]>(() => getStoreOrders(store.id));
+// Al cambiar de comercio se descarta la vista y sus consultas pendientes.
+export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) => (
+  <StoreOrdersPanel key={store.id} store={store} />
+);
+
+const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
+  const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -98,24 +103,23 @@ export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) =
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
   const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>({});
-  const [orderItemsMap, setOrderItemsMap] = useState<Record<string, OrderItemDetail[]>>({});
-  const [loadingItemsMap, setLoadingItemsMap] = useState<Record<string, boolean>>({});
+  type Receipt = Awaited<ReturnType<typeof fetchOrderDetails>>;
+  const [details, setDetails] = useState<Record<string, Receipt | null>>({});
 
   const toggleOrderDetails = async (orderId: string) => {
-    const isCurrentlyExpanded = !!expandedOrders[orderId];
-    setExpandedOrders((prev) => ({ ...prev, [orderId]: !isCurrentlyExpanded }));
-
-    if (!isCurrentlyExpanded && !orderItemsMap[orderId]) {
-      setLoadingItemsMap((prev) => ({ ...prev, [orderId]: true }));
-      try {
-        const items = await fetchOrderItems(store.id, orderId);
-        setOrderItemsMap((prev) => ({ ...prev, [orderId]: items }));
-      } catch (err) {
-        console.error('[StoreAdminPedidos] Error al recuperar order_items:', err);
-        setOrderItemsMap((prev) => ({ ...prev, [orderId]: [] }));
-      } finally {
-        setLoadingItemsMap((prev) => ({ ...prev, [orderId]: false }));
-      }
+    const open = !expandedOrders[orderId];
+    setExpandedOrders(prev => ({ ...prev, [orderId]: open }));
+    setDetails(prev => {
+      const next = { ...prev };
+      delete next[orderId];
+      return next;
+    });
+    if (!open) return;
+    try {
+      const receipt = await fetchOrderDetails(store.id, orderId);
+      setDetails(prev => ({ ...prev, [orderId]: receipt }));
+    } catch {
+      setDetails(prev => ({ ...prev, [orderId]: null }));
     }
   };
 
@@ -123,7 +127,9 @@ export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) =
     setIsLoading(true);
     setLoadError(null);
     try {
-      const remoteOrders = await fetchStoreOrders(store.id);
+      setDetails({});
+      setExpandedOrders({});
+      const remoteOrders = await fetchStoreOrders(store.id, true);
       setOrders(remoteOrders);
     } catch (err: any) {
       console.error('[StoreAdminPedidos] Error al recuperar pedidos:', err);
@@ -142,9 +148,10 @@ export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) =
   const filteredOrders = orders.filter((o) => {
     if (statusFilter !== 'all' && o.status !== statusFilter) return false;
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().toLowerCase().replace(/^#/, '');
       return (
         o.id.toLowerCase().includes(q) ||
+        o.order_number?.toLowerCase().includes(q) ||
         (o.customer_name && o.customer_name.toLowerCase().includes(q)) ||
         (o.customer_phone && o.customer_phone.includes(q))
       );
@@ -160,7 +167,7 @@ export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) =
       if (selectedOrder && selectedOrder.id === orderId) {
         setSelectedOrder(result.order);
       }
-      setNotification(`Pedido #${orderId.slice(-4).toUpperCase()} actualizado a "${ORDER_STATUS_META[newStatus].label}".`);
+      setNotification(`Pedido #${result.order.order_number || orderId.slice(-4).toUpperCase()} actualizado a "${ORDER_STATUS_META[newStatus].label}".`);
       setTimeout(() => setNotification(null), 3000);
     } else if (result.error) {
       setNotification(`Error al actualizar estado: ${result.error}`);
@@ -300,8 +307,7 @@ export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) =
               timeStyle: 'short',
             });
             const isExpanded = !!expandedOrders[ord.id];
-            const items = orderItemsMap[ord.id] || [];
-            const isLoadingItems = !!loadingItemsMap[ord.id];
+            const receipt = details[ord.id];
 
             return (
               <div
@@ -313,7 +319,7 @@ export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) =
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <span className="font-mono text-xs font-black text-[#1769FF] dark:text-indigo-300">
-                        #{ord.id.slice(-4).toUpperCase()}
+                        #{ord.order_number || ord.id.slice(-4).toUpperCase()}
                       </span>
                       <span className="text-xs font-bold text-[#14213D] dark:text-white">
                         {ord.customer_name || 'Cliente Particular'}
@@ -372,6 +378,7 @@ export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) =
 
                       <button
                         type="button"
+                        aria-expanded={isExpanded}
                         onClick={() => toggleOrderDetails(ord.id)}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#EEF4FF] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-xs font-semibold text-[#52627A] hover:text-[#14213D] dark:text-slate-300 dark:hover:text-white transition cursor-pointer shadow-2xs"
                         title={isExpanded ? 'Ocultar detalle de productos' : 'Ver detalle de productos'}
@@ -388,52 +395,16 @@ export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) =
                   </div>
                 </div>
 
-                {/* Detalle de productos de Supabase (order_items) */}
                 {isExpanded && (
-                  <div className="pt-3 border-t border-[#DEE7F2] dark:border-slate-800/80 mt-1">
-                    {isLoadingItems ? (
-                      <div className="flex items-center gap-2 py-3 text-xs text-[#52627A] dark:text-slate-400 justify-center">
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1769FF] dark:text-indigo-400" />
-                        <span>Cargando productos de Supabase...</span>
-                      </div>
-                    ) : items.length === 0 ? (
-                      <div className="py-2.5 px-3 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/40 text-xs text-[#52627A] dark:text-slate-400 text-center border border-[#DEE7F2] dark:border-transparent">
-                        Sin detalle disponible en base de datos
-                      </div>
+                  <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
+                    {receipt === undefined ? (
+                      <p role="status" className="text-xs text-slate-500">Cargando el pedido…</p>
+                    ) : receipt === null ? (
+                      <p role="alert" className="text-xs text-red-700 dark:text-red-300">
+                        No se pudo verificar el detalle completo. Cierra y abre el detalle para reintentar.
+                      </p>
                     ) : (
-                      <div className="space-y-1.5">
-                        <div className="text-[11px] font-bold text-[#52627A] dark:text-slate-400 uppercase tracking-wider px-1">
-                          Productos del Pedido ({items.length})
-                        </div>
-                        <div className="rounded-xl border border-[#DEE7F2] dark:border-slate-800/80 overflow-hidden divide-y divide-[#DEE7F2] dark:divide-slate-800/60 bg-[#F8FAFC]/60 dark:bg-slate-900/30">
-                          {items.map((it) => (
-                            <div
-                              key={it.id}
-                              className="px-3 py-2 flex items-center justify-between text-xs gap-3 hover:bg-[#EEF4FF]/50 dark:hover:bg-slate-900/50 transition"
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="w-6 h-6 rounded-lg bg-[#EEF4FF] dark:bg-indigo-950/60 border border-[#DEE7F2] dark:border-indigo-800/40 flex items-center justify-center flex-shrink-0">
-                                  <Package className="w-3.5 h-3.5 text-[#1769FF] dark:text-indigo-400" />
-                                </div>
-                                <div className="min-w-0">
-                                  <span className="font-semibold text-[#14213D] dark:text-slate-200 block truncate">
-                                    {it.product_name || `Producto (#${it.product_id.slice(-4)})`}
-                                  </span>
-                                  <span className="text-[11px] text-[#52627A] dark:text-slate-400">
-                                    Cantidad: <strong className="text-[#14213D] dark:text-slate-300">{it.quantity} un.</strong> · Precio unitario: <strong className="text-[#14213D] dark:text-slate-300">Bs {it.unit_price}</strong>
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="text-right flex-shrink-0">
-                                <span className="text-[10px] text-[#52627A] dark:text-slate-400 block">Subtotal</span>
-                                <span className="font-bold text-emerald-600 dark:text-emerald-400 text-xs">
-                                  Bs {(it.quantity * it.unit_price).toFixed(2)}
-                                </span>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
+                      <OrderDetails order={ord} checkout={receipt.checkout} items={receipt.items} />
                     )}
                   </div>
                 )}

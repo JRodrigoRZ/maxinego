@@ -28,6 +28,16 @@ interface ConfirmedCheckoutModifier {
 
 interface ConfirmedCheckoutItem {
   productId: string;
+  productName: string;
+  imageUrl: string | null;
+  kitchenNotes: string | null;
+  isCombo: boolean;
+  comboItems: string[];
+  serviceDetails: {
+    durationMinutes: number | null;
+    specialty: string | null;
+    professionalName: string | null;
+  } | null;
   quantity: number;
   basePrice: number;
   unitPrice: number;
@@ -184,6 +194,26 @@ export default async function handler(req: any, res: any) {
     });
   }
 
+  // No aceptar compras de clientes antiguos que omiten los datos de entrega y pago.
+  if (!['transferencia', 'qr', 'acordado', 'contra_entrega'].includes(body.paymentMethod)
+      || typeof body.isScheduled !== 'boolean') {
+    return res.status(400).json({ success: false, error: 'Actualiza la tienda y confirma la entrega y el método de pago.' });
+  }
+  const optionalText = (value: unknown, max: number) =>
+    value == null || (typeof value === 'string' && value.trim().length <= max);
+  if (!optionalText(body.deliveryAddress, 200) || !optionalText(body.deliveryReference, 200)
+      || !optionalText(body.pickupNotes, 300) || !optionalText(body.orderNotes, 300)
+      || (deliveryMethod === 'delivery' && !body.deliveryAddress?.trim())) {
+    return res.status(400).json({ success: false, error: 'Revisa la dirección y las indicaciones del pedido.' });
+  }
+  if (body.isScheduled && (typeof body.scheduledDate !== 'string'
+      || !/^\d{4}-\d{2}-\d{2}$/.test(body.scheduledDate)
+      || !Number.isFinite(Date.parse(body.scheduledDate))
+      || new Date(body.scheduledDate).toISOString().slice(0, 10) !== body.scheduledDate
+      || !optionalText(body.scheduledSlot, 120) || !body.scheduledSlot?.trim())) {
+    return res.status(400).json({ success: false, error: 'Selecciona la fecha y la franja horaria del pedido.' });
+  }
+
   const cleanTotal = Number(total);
   if (isNaN(cleanTotal) || !Number.isFinite(cleanTotal) || cleanTotal < 0) {
     return res.status(400).json({
@@ -227,7 +257,6 @@ export default async function handler(req: any, res: any) {
       error: 'El checkout público no admite asociar manualmente un identificador de cliente.',
     });
   }
-  const cleanCustomerId = null;
 
   if (status !== null && status !== undefined && status !== 'pendiente') {
     return res.status(400).json({
@@ -235,11 +264,13 @@ export default async function handler(req: any, res: any) {
       error: 'El estado inicial del pedido debe ser pendiente.',
     });
   }
-  const cleanStatus = 'pendiente';
 
   // Validación de cada item
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
+    if (!it || !optionalText(it.kitchenNotes, 300)) {
+      return res.status(400).json({ success: false, error: 'Revisa las instrucciones de cocina (máximo 300 caracteres).' });
+    }
     const pid = it.productId || it.product_id;
     const qty = it.quantity;
 
@@ -267,7 +298,7 @@ export default async function handler(req: any, res: any) {
     // FASE 4 & 16: Validación del comercio (tenant)
     const { data: store, error: storeError } = await supabase
       .from('stores')
-      .select('id, name, status, shipping')
+      .select('id, name, slug, status, shipping, profile')
       .eq('id', tenantId)
       .single();
 
@@ -292,7 +323,7 @@ export default async function handler(req: any, res: any) {
 
     const { data: dbProducts, error: prodsError } = await supabase
       .from('products')
-      .select('id, tenant_id, name, status, is_available, price, attributes')
+      .select('id, tenant_id, name, image_url, status, is_available, price, attributes')
       .eq('tenant_id', tenantId)
       .in('id', uniqueProductIds);
 
@@ -483,6 +514,17 @@ export default async function handler(req: any, res: any) {
       serverItemsSubtotal += qty * confirmedUnitPrice;
       confirmedItems.push({
         productId: pid,
+        productName: dbProd.name,
+        imageUrl: dbProd.image_url || null,
+        kitchenNotes: it.kitchenNotes?.trim() || null,
+        isCombo: attributes.is_combo === true,
+        comboItems: Array.isArray(attributes.combo_items)
+          ? attributes.combo_items.filter((part): part is string => typeof part === 'string') : [],
+        serviceDetails: attributes.is_service === true ? {
+          durationMinutes: typeof attributes.duration_minutes === 'number' ? attributes.duration_minutes : null,
+          specialty: typeof attributes.specialty === 'string' ? attributes.specialty : null,
+          professionalName: typeof attributes.professional_name === 'string' ? attributes.professional_name : null,
+        } : null,
         quantity: qty,
         basePrice: canonicalPrice,
         unitPrice: confirmedUnitPrice,
@@ -597,120 +639,53 @@ export default async function handler(req: any, res: any) {
       Math.max(0, serverItemsSubtotal - discountAmount + cleanShippingCost).toFixed(2)
     );
 
-    // FASE 6: Creación del registro en public.orders
-    const cleanOrderId = String(orderId).trim();
-    const cleanTenantId = String(tenantId).trim();
-
-    const { data: orderData, error: orderInsertError } = await supabase
-      .from('orders')
-      .insert({
-        id: cleanOrderId,
-        tenant_id: cleanTenantId,
-        customer_id: cleanCustomerId,
-        customer_name: cleanCustomerName.slice(0, 100),
-        customer_email: cleanCustomerEmail,
-        customer_phone: cleanCustomerPhone.slice(0, 25),
-        status: cleanStatus,
-        total: confirmedTotal,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .select()
-      .single();
-
-    if (orderInsertError || !orderData) {
-      console.error('[CentralBo Checkout API] Error al insertar en orders:', orderInsertError);
-      return res.status(500).json({
-        success: false,
-        error: 'No se pudo registrar la cabecera del pedido en el comercio.',
-      });
-    }
-
-    // FASE 7: Creación en lote de public.order_items con precio base y extras canónicos.
-    const orderItemsPayload = confirmedItems.map((item) => {
-      return {
-        tenant_id: cleanTenantId,
-        order_id: cleanOrderId,
-        product_id: item.productId,
-        quantity: item.quantity,
-        unit_price: item.unitPrice,
-      };
+    const cleanOrderId = String(orderId).trim().toLowerCase();
+    const cleanTenantId = String(tenantId).trim().toLowerCase();
+    const orderNumber = 'ORD-' + cleanOrderId.replace(/-/g, '').slice(0, 12).toUpperCase();
+    const appliedPromotion = promoRecord ? {
+      id: promoRecord.id, code: promoRecord.code, discountType: promoRecord.discount_type,
+      discountValue: Number(promoRecord.discount_value), minPurchase: Number(promoRecord.min_purchase || 0),
+    } : null;
+    const storePhone = typeof store.profile?.phone === 'string' ? store.profile.phone.trim() || null : null;
+    const storeWhatsapp = typeof store.profile?.whatsapp === 'string' ? store.profile.whatsapp.trim() || storePhone : storePhone;
+    const checkout = {
+      version: 1, orderNumber, itemCount: confirmedItems.length, storeName: store.name, storeSlug: store.slug,
+      storePhone, storeWhatsapp,
+      deliveryMethod,
+      deliveryAddress: deliveryMethod === 'delivery' ? body.deliveryAddress.trim() : null,
+      deliveryReference: deliveryMethod === 'delivery' ? body.deliveryReference?.trim() || null : null,
+      pickupNotes: deliveryMethod === 'pickup' ? body.pickupNotes?.trim() || null : null,
+      orderNotes: body.orderNotes?.trim() || null,
+      isScheduled: body.isScheduled,
+      scheduledDate: body.isScheduled ? body.scheduledDate : null,
+      scheduledSlot: body.isScheduled ? body.scheduledSlot.trim() : null,
+      paymentMethod: body.paymentMethod,
+      subtotal: serverItemsSubtotal, discount: discountAmount, shippingCost: cleanShippingCost,
+      appliedPromotion,
+    };
+    const { data: order, error: saveError } = await supabase.rpc('create_order_atomic', {
+      p_id: cleanOrderId, p_tenant_id: cleanTenantId, p_customer_name: cleanCustomerName,
+      p_customer_phone: cleanCustomerPhone, p_customer_email: cleanCustomerEmail,
+      p_total: confirmedTotal, p_checkout: checkout, p_items: confirmedItems,
     });
 
-    const { error: itemsInsertError } = await supabase
-      .from('order_items')
-      .insert(orderItemsPayload);
-
-    // FASE 8: Rollback real y verificado si falla la inserción de order_items
-    if (itemsInsertError) {
-      console.error(
-        '[CentralBo Checkout API] Error al registrar order_items, iniciando rollback de order:',
-        itemsInsertError
-      );
-
-      let rollbackVerified = false;
-      try {
-        const { error: deleteOrderError } = await supabase
-          .from('orders')
-          .delete()
-          .eq('id', cleanOrderId)
-          .eq('tenant_id', cleanTenantId);
-
-        if (!deleteOrderError) {
-          const { data: verifyRow } = await supabase
-            .from('orders')
-            .select('id')
-            .eq('id', cleanOrderId)
-            .maybeSingle();
-
-          if (!verifyRow) {
-            rollbackVerified = true;
-            console.log(
-              `[CentralBo Checkout API] Rollback verificado exitosamente para orden huérfana ${cleanOrderId}`
-            );
-          }
-        }
-      } catch (rbEx) {
-        console.error('[CentralBo Checkout API] Excepción al ejecutar rollback de orden:', rbEx);
+    if (saveError || order?.id !== cleanOrderId || order.tenant_id !== cleanTenantId ||
+        order.item_count !== confirmedItems.length || order.order_number !== orderNumber ||
+        order.total == null || Number(order.total) !== confirmedTotal || !order.created_at || !order.status) {
+      console.error('[Maxinego] No se verificó la escritura del pedido', saveError?.code || 'INVALID_RECEIPT');
+      if (saveError?.code === '23505') {
+        return res.status(409).json({ success: false, error: 'Ese identificador ya se usó. Verifica el pedido con la tienda antes de repetirlo.' });
       }
-
-      if (rollbackVerified) {
-        return res.status(500).json({
-          success: false,
-          error:
-            'No se pudo registrar el detalle de los productos del pedido. La operación fue revertida de forma segura.',
-        });
-      } else {
-        console.error(
-          `[CentralBo Checkout API] ALERTA CRÍTICA: Fallo al confirmar eliminación de orden huérfana ${cleanOrderId}`
-        );
-        return res.status(500).json({
-          success: false,
-          error: 'No se pudo completar la creación del pedido.',
-        });
+      if (saveError?.code === '22023') {
+        return res.status(409).json({ success: false, error: 'Cambió la disponibilidad del pedido. Revisa el carrito.' });
       }
+      return res.status(503).json({ success: false, error: 'No pudimos verificar el pedido. Reintenta sin modificar el carrito.' });
     }
 
-    // FASE 9: Respuesta exitosa estructurada con montos confirmados autoritativamente
     return res.status(200).json({
-      success: true,
-      message: 'Pedido registrado con éxito',
-      orderId: cleanOrderId,
-      order: orderData,
-      confirmedSubtotal: Number(serverItemsSubtotal.toFixed(2)),
-      discountAmount: Number(discountAmount.toFixed(2)),
-      confirmedShippingCost: cleanShippingCost,
-      confirmedTotal: confirmedTotal,
-      confirmedItems,
-      appliedPromotion: promoRecord
-        ? {
-            id: promoRecord.id,
-            code: promoRecord.code,
-            discountType: promoRecord.discount_type,
-            discountValue: Number(promoRecord.discount_value),
-            minPurchase: Number(promoRecord.min_purchase || 0),
-          }
-        : null,
+      success: true, message: 'Pedido registrado con éxito', orderId: cleanOrderId,
+      orderNumber, order, confirmedSubtotal: serverItemsSubtotal, discountAmount,
+      confirmedShippingCost: cleanShippingCost, confirmedTotal, confirmedItems, appliedPromotion,
     });
   } catch (error: any) {
     console.error('[CentralBo Checkout API] Excepción no controlada en endpoint checkout:', error);

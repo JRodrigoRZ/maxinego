@@ -35,6 +35,7 @@ import {
   StoreStatistics,
   OrderStatus,
   OrderItemDetail,
+  OrderCheckoutDetails,
   StoreType,
   StoreHighlightItem,
   StoreHighlightsLayout,
@@ -374,6 +375,7 @@ function sanitizeOrderItem(item: any, tenantId: string): Order | null {
   return {
     id: String(item.id).trim(),
     tenant_id: typeof item.tenant_id === 'string' && item.tenant_id.trim() ? item.tenant_id.trim() : tenantId,
+    order_number: typeof item.order_number === 'string' ? item.order_number : null,
     customer_id: typeof item.customer_id === 'string' ? item.customer_id : null,
     customer_name: typeof item.customer_name === 'string' ? item.customer_name.slice(0, 100) : null,
     customer_email: typeof item.customer_email === 'string' ? item.customer_email.slice(0, 120) : null,
@@ -5016,88 +5018,69 @@ export function getStoreOrders(tenantId: string): Order[] {
  * Consulta de forma centralizada los pedidos reales en Supabase filtrando exclusivamente por tenant_id.
  * Sincroniza la caché local y retorna la lista ordenada descendentemente por fecha.
  */
-export async function fetchStoreOrders(tenantId: string): Promise<Order[]> {
+const ORDER_COLUMNS = 'id,tenant_id,customer_id,customer_name,customer_email,customer_phone,status,total,created_at,updated_at,order_number:checkout_details->>orderNumber';
+
+export async function fetchStoreOrders(tenantId: string, requireRemote = false): Promise<Order[]> {
   if (!tenantId) return [];
-
   try {
-    const { data, error } = await supabase
-      .from('orders')
-      .select('id, tenant_id, customer_id, customer_name, customer_email, customer_phone, status, total, created_at, updated_at')
-      .eq('tenant_id', tenantId)
-      .order('created_at', { ascending: false });
-
-    if (!error && Array.isArray(data)) {
-      const sanitizedOrders: Order[] = data.map((o: any) => ({
-        id: String(o.id),
-        tenant_id: String(o.tenant_id),
-        customer_id: o.customer_id ? String(o.customer_id) : null,
-        customer_name: o.customer_name ? String(o.customer_name) : null,
-        customer_email: o.customer_email ? String(o.customer_email) : null,
-        customer_phone: o.customer_phone ? String(o.customer_phone) : null,
-        status: (o.status || 'pendiente') as OrderStatus,
-        total: Number(o.total) || 0,
-        created_at: o.created_at || new Date().toISOString(),
-        updated_at: o.updated_at || new Date().toISOString(),
-      }));
-
-      // Mantener sincronizado el almacenamiento local del tenant sin pedidos mock
-      saveStoreOrders(tenantId, sanitizedOrders);
-      return sanitizedOrders;
+    const orders = new Map<string, Order>();
+    const pageSize = 250;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase.from('orders')
+        .select(ORDER_COLUMNS)
+        .eq('tenant_id', tenantId)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(offset, offset + pageSize - 1);
+      if (error || !Array.isArray(data)) throw new Error('No se pudieron sincronizar los pedidos.');
+      for (const row of data) {
+        const order = sanitizeOrderItem({ ...row, total: Number(row.total) }, tenantId);
+        if (order && order.tenant_id === tenantId) orders.set(order.id, order);
+      }
+      if (data.length < pageSize) break;
     }
-
-    if (error) {
-      console.warn('[CentralBo StoreAdmin] Error al consultar pedidos en Supabase:', error.message);
-    }
-  } catch (err) {
-    console.warn('[CentralBo StoreAdmin] Excepción remota al consultar pedidos en Supabase:', err);
+    const result = Array.from(orders.values());
+    saveStoreOrders(tenantId, result);
+    return result;
+  } catch {
+    if (requireRemote) throw new Error('No se pudieron sincronizar los pedidos. Pulsa Actualizar para reintentar.');
+    return getStoreOrders(tenantId);
   }
-
-  // Respaldo de pedidos en caché local
-  return getStoreOrders(tenantId);
 }
 
-/**
- * Recupera de forma canónica las líneas de un pedido desde Supabase (order_items),
- * enriquecidas con el nombre de producto desde la tabla products.
- * Respeta estrictamente el aislamiento por tenant_id.
- */
-export async function fetchOrderItems(
-  tenantId: string,
-  orderId: string
-): Promise<OrderItemDetail[]> {
-  if (!tenantId || !orderId) return [];
-
-  try {
-    const { data, error } = await supabase
-      .from('order_items')
-      .select('id, tenant_id, order_id, product_id, quantity, unit_price, created_at, products(name, image_url)')
-      .eq('tenant_id', tenantId)
-      .eq('order_id', orderId)
-      .order('created_at', { ascending: true });
-
-    if (error) {
-      console.warn('[CentralBo StoreAdmin] Error al consultar order_items:', error.message);
-      return [];
-    }
-
-    if (Array.isArray(data)) {
-      return data.map((item: any) => ({
-        id: String(item.id),
-        tenant_id: String(item.tenant_id),
-        order_id: String(item.order_id),
-        product_id: String(item.product_id),
-        quantity: Number(item.quantity) || 1,
-        unit_price: Number(item.unit_price) || 0,
-        created_at: item.created_at || new Date().toISOString(),
-        product_name: item.products?.name || undefined,
-        product_image_url: item.products?.image_url || null,
-      }));
-    }
-  } catch (err) {
-    console.warn('[CentralBo StoreAdmin] Excepción al consultar order_items:', err);
+// Solicitar direcciones y notas solo al abrir el detalle. No se guardan en la caché del panel.
+export async function fetchOrderDetails(tenantId: string, orderId: string): Promise<{
+  checkout: OrderCheckoutDetails | null; items: OrderItemDetail[];
+}> {
+  const { data, error } = await supabase.from('orders')
+    .select('id, tenant_id, checkout_details, order_items(id,tenant_id,order_id,product_id,quantity,unit_price,created_at,item_details,products(name,image_url))')
+    .eq('tenant_id', tenantId)
+    .eq('id', orderId)
+    .eq('order_items.tenant_id', tenantId)
+    .single();
+  if (error || !data || data.id !== orderId || data.tenant_id !== tenantId || !Array.isArray(data.order_items)) {
+    throw new Error('No se pudo consultar el detalle del pedido.');
   }
-
-  return [];
+  const checkout: OrderCheckoutDetails | null = data.checkout_details ?? null;
+  const items: OrderItemDetail[] = data.order_items.map((line: any) => {
+    if (line.tenant_id !== tenantId || line.order_id !== orderId || (checkout && !line.item_details)) {
+      throw new Error('No se pudo verificar el detalle del pedido.');
+    }
+    const product = Array.isArray(line.products) ? line.products[0] : line.products;
+    return {
+      id: line.id, order_id: orderId, tenant_id: tenantId, product_id: line.product_id,
+      quantity: Number(line.quantity), unit_price: Number(line.unit_price), created_at: line.created_at,
+      item_details: line.item_details ?? null,
+      product_name: line.item_details?.productName || product?.name,
+      product_image_url: line.item_details?.imageUrl ?? product?.image_url ?? null,
+    };
+  });
+  if (checkout && (checkout.version !== 1 || checkout.itemCount !== items.length)) {
+    throw new Error('No se pudo verificar el pedido completo.');
+  }
+  items.sort((a,b) => (a.item_details?.position ?? 0) - (b.item_details?.position ?? 0)
+    || a.created_at.localeCompare(b.created_at));
+  return { checkout, items };
 }
 
 export function saveStoreOrders(tenantId: string, orders: Order[]): void {
@@ -5126,41 +5109,24 @@ export async function updateOrderStatus(
     return { success: false, error: 'Estado no canónico' };
   }
 
-  const now = new Date().toISOString();
-
-  // 1. Persistencia centralizada en Supabase (tabla 'orders')
   try {
-    const { error: remoteError } = await supabase
-      .from('orders')
-      .update({
-        status: newStatus,
-        updated_at: now,
-      })
+    const { data, error } = await supabase.from('orders')
+      .update({ status: newStatus })
       .eq('id', orderId)
-      .eq('tenant_id', tenantId);
-
-    if (remoteError) {
-      console.warn('[CentralBo StoreAdmin] Error al actualizar estado en Supabase:', remoteError.message);
+      .eq('tenant_id', tenantId)
+      .select(ORDER_COLUMNS)
+      .single();
+    if (error || !data || data.id !== orderId || data.tenant_id !== tenantId || data.status !== newStatus) {
+      return { success: false, error: 'No se pudo confirmar el cambio en Supabase. Actualiza el pedido.' };
     }
-  } catch (err: any) {
-    console.warn('[CentralBo StoreAdmin] Excepción remota al actualizar estado en Supabase:', err);
+    const order = sanitizeOrderItem({ ...data, total: Number(data.total) }, tenantId);
+    if (!order) return { success: false, error: 'Respuesta de pedido incompleta.' };
+    const previous = getStoreOrders(tenantId);
+    saveStoreOrders(tenantId, previous.map(o => o.id === orderId ? order : o));
+    return { success: true, order };
+  } catch {
+    return { success: false, error: 'No se pudo verificar el estado. Actualiza el pedido.' };
   }
-
-  // 2. Actualizar caché local del tenant
-  const orders = getStoreOrders(tenantId);
-  const index = orders.findIndex((o) => o.id === orderId);
-  if (index === -1) {
-    return { success: false, error: 'Pedido no encontrado en la lista local' };
-  }
-
-  orders[index] = {
-    ...orders[index],
-    status: newStatus,
-    updated_at: now,
-  };
-
-  saveStoreOrders(tenantId, orders);
-  return { success: true, order: orders[index] };
 }
 
 // ----------------------------------------------------------------------------

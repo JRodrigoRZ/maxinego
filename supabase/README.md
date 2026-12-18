@@ -1,6 +1,6 @@
 # Maxinego · Estructura de Supabase
 
-Referencia de CentralBo tomada el 18 de diciembre de 2026 en PostgreSQL 17.6. Esta revisión documenta el esquema existente. **No hay que aplicar una migración en producción.**
+Referencia de CentralBo tomada el 18 de diciembre de 2026 en PostgreSQL 17.6. La referencia consolidada incluye la ampliación de pedidos. Las migraciones incrementales están en `migrations/`. No volver a ejecutar cambios ya registrados.
 
 ## Qué archivo usar
 
@@ -14,12 +14,21 @@ El SQL de referencia exige Auth y Storage, sus roles y funciones, PostgreSQL 17 
 
 ## Cambios que recoge la referencia
 
-- Diez tablas con RLS y 108 columnas, seis tipos enumerados, 40 restricciones de clave, unicidad o validación y 38 índices, incluidos los 13 implícitos de claves primarias y unicidad.
-- Ocho funciones de `public`, once disparadores de tabla, un disparador de eventos, 37 políticas de aplicación y nueve de `storage.objects`.
+- Diez tablas con RLS y 110 columnas, seis tipos enumerados, 40 restricciones de clave, unicidad o validación y 38 índices, incluidos los 13 implícitos de claves primarias y unicidad.
+- Nueve funciones de `public`, once disparadores de tabla, un disparador de eventos, 37 políticas de aplicación y nueve de `storage.objects`.
 - `stores.plan_id` permite nulos históricos. Dos disparadores exigen un plan válido y una operación autorizada al insertar o cambiarlo. El esquema no rellena valores históricos.
 - Los profesionales y las promociones no tienen una política de lectura anónima directa. Los campos opcionales de profesionales admiten nulos. La modificación de profesionales distingue al administrador del personal de la tienda.
 - La reserva utiliza el bloqueo por profesional y fecha de la función activa y devuelve la fila insertada. Las concesiones representan el catálogo observado, incluidos los permisos de ejecución de `create_appointment_atomic` para `anon`, `authenticated` y `service_role`. El endurecimiento de permisos requiere una revisión aparte. No se ha cambiado ningún privilegio de producción.
 - Los permisos de imágenes, comprobantes y métricas reflejan el catálogo actual. No se incorporan las políticas antiguas de modificación de imágenes ni la función retirada `is_tenant_member`.
+
+## Pedidos completos
+
+La migración `persist_order_details` añade dos campos JSONB opcionales, sin rellenar ni reescribir filas existentes. Las compras anteriores conservan sus importes y referencias. Un detalle nulo significa que esa información no se registró originalmente.
+
+- `orders.checkout_details` guarda la versión, el número comercial, la tienda, la entrega o el retiro, las indicaciones, la programación, el medio de pago seleccionado, los importes y el cupón. El medio elegido no acredita un pago. Los datos de contacto y el total permanecen en las columnas de la cabecera.
+- `order_items.item_details` conserva la posición, nombre y precio base al comprar, la imagen de referencia, las variantes, extras, instrucciones de cocina, composición de combos y datos de servicio. Las cantidades y precios unitarios permanecen en sus columnas.
+- `create_order_atomic` se ejecuta con los permisos de quien la invoca. Solo el servidor de la aplicación tiene acceso entre los tres roles de la API. El servidor comprueba el comercio, los precios y las opciones. Si falla alguna línea la operación se revierte entera. Un reintento idéntico con el mismo UUID devuelve el recibo existente. Uno distinto se rechaza.
+- La consulta desde el panel usa la sesión del comercio, el identificador de la tienda y las políticas RLS existentes. No existe una búsqueda pública de pedidos por número o teléfono.
 
 ## Comprobación y próximos cambios
 

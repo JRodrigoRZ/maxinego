@@ -72,8 +72,48 @@ export interface Product {
   updated_at: string;
 }
 
+export interface OrderCheckoutDetails {
+  version: 1;
+  orderNumber: string;
+  storeName: string;
+  storeSlug: string | null;
+  storePhone: string | null;
+  storeWhatsapp: string | null;
+  itemCount: number;
+  deliveryMethod: 'delivery' | 'pickup';
+  deliveryAddress: string | null;
+  deliveryReference: string | null;
+  pickupNotes: string | null;
+  orderNotes: string | null;
+  isScheduled: boolean;
+  scheduledDate: string | null;
+  scheduledSlot: string | null;
+  paymentMethod: 'qr' | 'transferencia' | 'contra_entrega' | 'acordado';
+  subtotal: number;
+  shippingCost: number;
+  discount: number;
+  appliedPromotion: {
+    id: string; code: string; discountType: 'percentage' | 'fixed'; discountValue: number; minPurchase: number;
+  } | null;
+}
+
+export interface PurchasedOptions {
+  position: number;
+  productName: string;
+  imageUrl: string | null;
+  basePrice: number;
+  kitchenNotes: string | null;
+  selectedSize: string | null;
+  selectedColor: { name: string; hex: string } | null;
+  selectedModifiers: { name: string; price: number }[];
+  isCombo: boolean;
+  comboItems: string[];
+  serviceDetails: { durationMinutes: number | null; specialty: string | null; professionalName: string | null } | null;
+}
+
 export interface Order {
   id: string;
+  order_number?: string | null;
   tenant_id: string;
   customer_id: string | null;
   customer_name: string | null;
@@ -96,6 +136,7 @@ export interface OrderItem {
 }
 
 export interface OrderItemDetail extends OrderItem {
+  item_details?: PurchasedOptions | null;
   product_name?: string;
   product_image_url?: string | null;
 }

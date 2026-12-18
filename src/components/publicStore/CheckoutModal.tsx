@@ -192,7 +192,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   // Datos del cliente
   const [customerName, setCustomerName] = useState(savedProfile?.name || '');
   const [phone, setPhone] = useState(savedProfile?.phone || '');
-  const [whatsapp, setWhatsapp] = useState(savedProfile?.whatsapp || savedProfile?.phone || '');
+  const lastAttempt = React.useRef<{ fingerprint: string; id: string } | null>(null);
   const [email, setEmail] = useState(savedProfile?.email || '');
   const [saveProfile, setSaveProfile] = useState(true);
 
@@ -476,8 +476,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     setIsProcessing(true);
 
-    const orderNumber = `ORD-${Math.floor(100000 + Math.random() * 900000)}`;
-    const orderId =
+    let orderNumber: string;
+    let orderId =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -490,8 +490,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       const qty = Math.floor(Number(it.quantity));
       const unitPrice = Number(Number(it.price).toFixed(2));
       return {
-        tenant_id: store.id,
-        order_id: orderId,
+        kitchenNotes: it.kitchenNotes?.trim() || null,
         product_id: String(it.productId).trim(),
         quantity: qty,
         unit_price: unitPrice,
@@ -526,17 +525,33 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         status: 'pendiente',
         total: Number(finalTotal.toFixed(2)),
         deliveryMethod,
+        deliveryAddress: deliveryMethod === 'delivery' ? trimmedAddress : null,
+        deliveryReference: deliveryMethod === 'delivery' ? deliveryReference.trim() : null,
+        pickupNotes: deliveryMethod === 'pickup' ? cleanPickupNotes : null,
+        orderNotes: deliveryMethod === 'delivery' ? cleanGeneralNotes : null,
+        paymentMethod,
+        isScheduled,
+        scheduledDate: isScheduled ? scheduledDate : null,
+        scheduledSlot: isScheduled ? scheduledSlot : null,
         shippingCost: deliveryMethod === 'delivery' ? Number(shippingCost.toFixed(2)) : 0,
         promoCode: appliedPromo?.code ? appliedPromo.code.trim() : undefined,
         items: payloadItems.map((it) => ({
           productId: it.product_id,
           quantity: it.quantity,
           unitPrice: it.unit_price,
+          kitchenNotes: it.kitchenNotes,
           selectedSize: it.selectedSize,
           selectedColor: it.selectedColor,
           selectedModifiers: it.selectedModifiers,
         })),
       };
+
+      // Mantener el identificador durante un reintento del mismo formulario.
+      const fingerprint = JSON.stringify({ ...orderPayload, orderId: undefined });
+      if (lastAttempt.current?.fingerprint === fingerprint) {
+        orderId = orderPayload.orderId = lastAttempt.current.id;
+      }
+      lastAttempt.current = { fingerprint, id: orderId };
 
       const response = await fetch('/api/checkout/create-order', {
         method: 'POST',
@@ -548,7 +563,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
       const result = await response.json().catch(() => null);
 
-      if (!response.ok || !result || !result.success) {
+      if (!response.ok || result?.success !== true || result.order?.id !== orderId ||
+          result.order.tenant_id !== store.id || result.order.item_count !== items.length ||
+          !result.orderNumber || result.order.order_number !== result.orderNumber ||
+          !result.order.created_at || result.confirmedItems?.length !== items.length) {
         setIsProcessing(false);
         setFormError(
           result?.error ||
@@ -557,6 +575,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         return;
       }
       serverResult = result;
+      orderNumber = result.orderNumber;
+      lastAttempt.current = null;
     } catch (err: any) {
       console.error('[CentralBo Checkout] Excepción de red al procesar pedido:', err);
       setIsProcessing(false);
@@ -596,6 +616,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
       return {
         ...item,
+        name: confirmedItem.productName || item.name,
         price: confirmedItem.unitPrice,
         basePrice:
           typeof confirmedItem.basePrice === 'number' && Number.isFinite(confirmedItem.basePrice)
@@ -621,10 +642,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       customer_name: trimmedName.slice(0, 100),
       customer_email: email.trim().slice(0, 120) || null,
       customer_phone: trimmedPhone.slice(0, 25),
-      status: 'pendiente' as OrderStatus,
+      order_number: orderNumber,
+      status: serverResult.order.status as OrderStatus,
       total: confirmedTotal,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      created_at: serverResult.order.created_at,
+      updated_at: serverResult.order.created_at,
     };
 
     const existingOrders = getStoreOrders(store.id);
@@ -645,8 +667,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       shippingCost: confirmedShippingCost,
       total: confirmedTotal,
       deliveryMethod: deliveryMethod,
-      deliveryAddress: trimmedAddress || undefined,
-      deliveryReference: deliveryReference.trim().slice(0, 200) || undefined,
+      deliveryAddress: deliveryMethod === 'delivery' ? trimmedAddress : undefined,
+      deliveryReference: deliveryMethod === 'delivery' ? deliveryReference.trim() || undefined : undefined,
       pickupNotes: (deliveryMethod === 'pickup' ? cleanPickupNotes : cleanGeneralNotes) || undefined,
       isScheduled: isScheduled,
       scheduledDate: isScheduled ? scheduledDate : undefined,
@@ -655,8 +677,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       customerName: trimmedName.slice(0, 100),
       customerPhone: trimmedPhone.slice(0, 25),
       customerEmail: email.trim().slice(0, 120),
-      createdAt: new Date().toISOString(),
-      status: 'pendiente',
+      createdAt: serverResult.order.created_at,
+      status: serverResult.order.status,
     };
 
     recordCustomerPlacedOrder(clientOrderRecord);
@@ -666,7 +688,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         {
           name: trimmedName.slice(0, 100),
           phone: trimmedPhone.slice(0, 25),
-          whatsapp: whatsapp.trim().slice(0, 25) || trimmedPhone.slice(0, 25),
+          whatsapp: trimmedPhone.slice(0, 25),
           email: email.trim().slice(0, 120),
           address: trimmedAddress.slice(0, 200),
           reference: deliveryReference.trim().slice(0, 200),
@@ -722,6 +744,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       text += `Delivery a Domicilio\n`;
       text += `Dirección: ${order.deliveryAddress}\n`;
       if (order.deliveryReference) text += `Referencia: ${order.deliveryReference}\n`;
+      if (order.pickupNotes) text += `Indicaciones: ${order.pickupNotes}\n`;
     } else {
       text += `Retiro en Tienda Física / Pickup\n`;
       if (order.pickupNotes) text += `Detalle: ${order.pickupNotes}\n`;
@@ -1021,10 +1044,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     required
                     maxLength={25}
                     value={phone}
-                    onChange={(e) => {
-                      setPhone(e.target.value);
-                      if (!whatsapp) setWhatsapp(e.target.value);
-                    }}
+                    onChange={(e) => setPhone(e.target.value)}
                     placeholder="Ej. 71234567 o +591 71234567"
                     className="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200/90 dark:border-stone-800 text-stone-900 dark:text-white text-xs focus:outline-none focus:border-stone-400 dark:focus:border-stone-600 transition"
                   />
@@ -1037,6 +1057,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </label>
                 <input
                   type="email"
+                  maxLength={120}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="ejemplo@correo.com"

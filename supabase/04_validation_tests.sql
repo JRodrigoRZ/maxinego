@@ -13,13 +13,13 @@ WITH tablas AS (
   VALUES
     ('tablas', 10, (SELECT count(*) FROM tablas)),
     ('tablas con RLS', 10, (SELECT count(*) FROM tablas WHERE relrowsecurity AND NOT relforcerowsecurity)),
-    ('columnas', 108, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
+    ('columnas', 110, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
     ('columnas no nulas', 86, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped AND attnotnull)),
     ('tipos enumerados', 6, (SELECT count(*) FROM pg_type WHERE typnamespace='public'::regnamespace AND typtype='e')),
     ('restricciones PK/FK/UNIQUE/CHECK', 40, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
     ('claves foráneas', 15, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
     ('índices', 38, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
-    ('funciones', 8, (SELECT count(*) FROM rutinas)),
+    ('funciones', 9, (SELECT count(*) FROM rutinas)),
     ('disparadores activos', 11, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
     ('políticas public', 37, (SELECT count(*) FROM reglas WHERE schemaname='public')),
     ('políticas storage.objects', 9, (SELECT count(*) FROM reglas WHERE schemaname='storage')),
@@ -28,6 +28,14 @@ WITH tablas AS (
       WHERE tgrelid=to_regclass('public.stores') AND tgenabled='O'
       AND r.proname='require_authorized_store_plan_write' AND NOT r.prosecdef
       AND tgname IN ('stores_plan_protected_on_update','stores_plan_required_on_insert'))),
+    ('campos de compra opcionales', 2, (SELECT count(*) FROM pg_attribute WHERE
+      (attrelid,attname) IN ((to_regclass('public.orders'),'checkout_details'),(to_regclass('public.order_items'),'item_details'))
+      AND atttypid='jsonb'::regtype AND NOT attnotnull AND NOT atthasdef AND NOT attisdropped)),
+    ('alta de pedidos reservada al servidor', 1, (SELECT count(*) FROM rutinas
+      WHERE oid=to_regprocedure('public.create_order_atomic(uuid,uuid,text,text,text,numeric,jsonb,jsonb)')
+      AND NOT prosecdef AND has_function_privilege('service_role',oid,'EXECUTE')
+      AND NOT has_function_privilege('anon',oid,'EXECUTE')
+      AND NOT has_function_privilege('authenticated',oid,'EXECUTE'))),
     ('función de creación de citas', 1, (SELECT count(*) FROM rutinas WHERE proname='create_appointment_atomic'
       AND prosecdef AND prosrc LIKE '%pg_advisory_xact_lock%' AND prosrc LIKE '%hashtext%'
       AND prosrc LIKE '%RETURNING%')),
