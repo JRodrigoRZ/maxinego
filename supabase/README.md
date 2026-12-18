@@ -14,8 +14,8 @@ El SQL de referencia exige Auth y Storage, sus roles y funciones, PostgreSQL 17 
 
 ## Cambios que recoge la referencia
 
-- Diez tablas con RLS y 110 columnas, seis tipos enumerados, 40 restricciones de clave, unicidad o validación y 38 índices, incluidos los 13 implícitos de claves primarias y unicidad.
-- Nueve funciones de `public`, once disparadores de tabla, un disparador de eventos, 37 políticas de aplicación y nueve de `storage.objects`.
+- Once tablas con RLS y 115 columnas, seis tipos enumerados, 42 restricciones de clave, unicidad o validación y 41 índices, incluidos los 14 implícitos de claves primarias y unicidad.
+- Once funciones de `public`, once disparadores de tabla, un disparador de eventos, 38 políticas de aplicación y nueve de `storage.objects`.
 - `stores.plan_id` permite nulos históricos. Dos disparadores exigen un plan válido y una operación autorizada al insertar o cambiarlo. El esquema no rellena valores históricos.
 - Los profesionales y las promociones no tienen una política de lectura anónima directa. Los campos opcionales de profesionales admiten nulos. La modificación de profesionales distingue al administrador del personal de la tienda.
 - La reserva utiliza el bloqueo por profesional y fecha de la función activa y devuelve la fila insertada. Las concesiones representan el catálogo observado, incluidos los permisos de ejecución de `create_appointment_atomic` para `anon`, `authenticated` y `service_role`. El endurecimiento de permisos requiere una revisión aparte. No se ha cambiado ningún privilegio de producción.
@@ -29,6 +29,14 @@ La migración `persist_order_details` añade dos campos JSONB opcionales, sin re
 - `order_items.item_details` conserva la posición, nombre y precio base al comprar, la imagen de referencia, las variantes, extras, instrucciones de cocina, composición de combos y datos de servicio. Las cantidades y precios unitarios permanecen en sus columnas.
 - `create_order_atomic` se ejecuta con los permisos de quien la invoca. Solo el servidor de la aplicación tiene acceso entre los tres roles de la API. El servidor comprueba el comercio, los precios y las opciones. Si falla alguna línea la operación se revierte entera. Un reintento idéntico con el mismo UUID devuelve el recibo existente. Uno distinto se rechaza.
 - La consulta desde el panel usa la sesión del comercio, el identificador de la tienda y las políticas RLS existentes. No existe una búsqueda pública de pedidos por número o teléfono.
+
+## Estadísticas de tienda
+
+La migración `measure_store_traffic` inicia la medición sin importar cifras locales. Cada visita usa una clave aleatoria por tienda y navegador durante 30 minutos. Una ficha o la apertura de una reserva cuentan una vez por servicio o producto y sesión. No se registran datos de contacto en esta tabla. El tráfico automatizado y el borrado del almacenamiento del navegador pueden afectar el conteo.
+
+El servidor comprueba que el pedido o la cita se hayan creado en el comercio en los últimos cinco minutos. Una sesión se convierte como máximo una vez. Se guarda una huella del identificador del primer comprobante para evitar duplicados. Las cancelaciones posteriores no cambian la apertura ni el registro inicial. Las ventas completadas se calculan por separado a partir del estado actual de los pedidos.
+
+Los periodos incluyen el día actual en Bolivia. La consulta del comercio aplica los permisos de la sesión y las políticas por fila. Solo superadministración puede consultar los totales globales. El portal comercial mantiene su circuito independiente.
 
 ## Comprobación y próximos cambios
 

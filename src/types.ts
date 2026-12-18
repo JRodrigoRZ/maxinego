@@ -264,7 +264,7 @@ export interface StoreOwnerDetails {
 }
 
 export interface StoreActivityDetails {
-  visitas: number;
+  visitas: number | null;
   pedidos: number;
   productos: number;
   ventas: number; // en Bs
@@ -595,21 +595,16 @@ export interface PromotionCode {
 }
 
 export interface StoreStatistics {
-  totalVisits: number;
   todayVisits: number;
   last7DaysVisits: number;
   last30DaysVisits: number;
-  mostViewedProducts: Array<{
-    id: string;
-    name: string;
-    category: string;
-    views: number;
-    percentage: number;
-  }>;
+  convertedVisits: number;
+  mostViewedProducts: Array<{ id: string; name: string; views: number }>;
   totalOrders: number;
   completedOrders: number;
-  conversionRate: number; // Porcentaje calculado (Pedidos / Visitas) * 100
-  antiInflationWindowMinutes: number; // 30 min deduplication
+  completedAmount: number;
+  appointments: number;
+  conversionRate: number | null;
 }
 
 

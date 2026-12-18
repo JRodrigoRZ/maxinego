@@ -338,7 +338,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
             <span className="text-[11px] text-slate-400 block mb-1">Visitas Totales</span>
             <span className="text-xl sm:text-2xl font-extrabold text-white">
-              {metrics.activity.totalVisitas.toLocaleString()}
+              {metrics.activity.totalVisitas?.toLocaleString() ?? '—'}
             </span>
           </div>
 
@@ -357,7 +357,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           </div>
 
           <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
-            <span className="text-[11px] text-slate-400 block mb-1">Ventas Acumuladas</span>
+            <span className="text-[11px] text-slate-400 block mb-1">Importe de pedidos completados</span>
             <span className="text-xl sm:text-2xl font-extrabold text-emerald-400 font-mono">
               Bs {metrics.activity.totalVentasBs.toLocaleString()}
             </span>

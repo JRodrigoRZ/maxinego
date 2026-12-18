@@ -1,3 +1,4 @@
+import { recordTraffic } from '../../lib/storeTraffic';
 import React, { useState, useEffect } from 'react';
 import {
   Calendar,
@@ -319,6 +320,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
     }
 
     // Guardar en pedidos/citas del cliente local
+    void recordTraffic(tenantId, undefined, result.appointment.id);
     recordCustomerAppointment(result.appointment);
 
     // SEC-14A-03: Registrar emisión para cooldown temporal (Maxinego)

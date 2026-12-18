@@ -60,6 +60,7 @@ import {
   isStoreProPlan,
 } from '../lib/storeAdminService';
 import { useRouter } from '../context/RouterContext';
+import { recordTraffic } from '../lib/storeTraffic';
 import { useAuth } from '../context/AuthContext';
 import { useStorePWA } from '../lib/pwaTenantService';
 
@@ -102,7 +103,7 @@ interface PublicStoreViewProps {
 
 export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   const { navigate } = useRouter();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
 
   // Estados de datos de la tienda
   const [store, setStore] = useState<Store | null>(null);
@@ -352,6 +353,22 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       mounted = false;
     };
   }, [slug]);
+
+  const publicTenant = !authLoading && !isLoading && !notFound && store && store.slug === slug.trim().toLowerCase()
+    && profile && appearance && shipping && scheduledOrders && user?.tenantId !== store.id && user?.profile !== 'superadmin'
+    ? store.id : null;
+  const viewedId = selectedProduct?.tenant_id === publicTenant ? selectedProduct?.id
+    : isBookingOpen ? bookingServiceId : undefined;
+  useEffect(() => {
+    if (!publicTenant) return;
+    const measure = () => {
+      if (document.visibilityState !== 'visible') return;
+      void recordTraffic(publicTenant, viewedId);
+    };
+    measure();
+    document.addEventListener('visibilitychange', measure);
+    return () => document.removeEventListener('visibilitychange', measure);
+  }, [publicTenant, viewedId]);
 
   // La misma agenda sirve para las dos vistas de Tirce y las demás tiendas de servicios.
   useEffect(() => {

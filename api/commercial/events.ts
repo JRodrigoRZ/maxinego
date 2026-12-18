@@ -119,6 +119,27 @@ export default async function handler(req: any, res: any) {
     }
     body = body || {};
 
+    // Canal independiente del embudo comercial del portal.
+    if (body.type === 'store_session') {
+      res.setHeader('Cache-Control', 'no-store');
+      const { tenantId, sessionId, productId = null, receiptId = null } = body;
+      const valid = (v: unknown) => typeof v === 'string' && UUID_PATTERN.test(v);
+      if (!valid(tenantId) || !valid(sessionId) || (productId !== null && !valid(productId)) ||
+          (receiptId !== null && !valid(receiptId)) || (productId && receiptId)) {
+        return res.status(400).json({ success: false });
+      }
+      const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
+      if (!key) return res.status(503).json({ success: false });
+      try {
+        const db = createClient(supabaseUrl, key, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { error } = await db.rpc('record_store_traffic', {
+          p_tenant_id: tenantId, p_session_id: sessionId, p_product_id: productId, p_receipt_id: receiptId,
+        });
+        if (!error) return res.status(202).json({ success: true });
+      } catch { /* No reenviar al navegador información interna de Supabase. */ }
+      return res.status(503).json({ success: false });
+    }
+
     const { type, origin, metadata } = body;
 
     if (!type || !VALID_ACTIONS.has(type as CommercialActionType)) {

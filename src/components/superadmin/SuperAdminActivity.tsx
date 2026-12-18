@@ -97,7 +97,7 @@ export const SuperAdminActivity: React.FC = () => {
             <Eye className="w-4 h-4 text-cyan-400" />
           </div>
           <span className="text-2xl sm:text-3xl font-black text-white">
-            {metrics.activity.totalVisitas.toLocaleString()}
+            {metrics.activity.totalVisitas?.toLocaleString() ?? '—'}
           </span>
           <span className="text-[10px] text-slate-500 block mt-1">Interacciones en catálogo</span>
         </div>
@@ -126,7 +126,7 @@ export const SuperAdminActivity: React.FC = () => {
 
         <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs text-slate-400 font-medium">Ventas Acumuladas</span>
+            <span className="text-xs text-slate-400 font-medium">Importe de pedidos completados</span>
             <TrendingUp className="w-4 h-4 text-emerald-400" />
           </div>
           <span className="text-2xl sm:text-3xl font-black text-emerald-400 font-mono">
@@ -156,7 +156,7 @@ export const SuperAdminActivity: React.FC = () => {
                 <th className="py-3 px-3 text-right">Visitas</th>
                 <th className="py-3 px-3 text-right">Pedidos</th>
                 <th className="py-3 px-3 text-right">Productos</th>
-                <th className="py-3 px-3 text-right">Ventas Totales</th>
+                <th className="py-3 px-3 text-right">Pedidos completados (Bs)</th>
                 <th className="py-3 px-4 text-right">Última Actividad</th>
               </tr>
             </thead>
@@ -168,7 +168,7 @@ export const SuperAdminActivity: React.FC = () => {
                     <div className="text-[10px] text-slate-500 font-mono">/{st.slug}</div>
                   </td>
                   <td className="py-3 px-3 text-right font-mono text-slate-200">
-                    {st.activity.visitas.toLocaleString()}
+                    {st.activity.visitas?.toLocaleString() ?? '—'}
                   </td>
                   <td className="py-3 px-3 text-right font-mono font-semibold text-cyan-400">
                     {st.activity.pedidos}

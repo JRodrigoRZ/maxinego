@@ -131,6 +131,8 @@ function loadStoresFromStorage(): SuperAdminStoreRecord[] {
 }
 
 function persistStores(stores: SuperAdminStoreRecord[]): void {
+  // Los listeners del panel consultan este arreglo al recibir el evento.
+  SUPERADMIN_STORES.splice(0, SUPERADMIN_STORES.length, ...stores);
   try {
     if (typeof window !== 'undefined') {
       localStorage.setItem(SUPERADMIN_STORES_STORAGE_KEY, JSON.stringify(stores));
@@ -141,8 +143,6 @@ function persistStores(stores: SuperAdminStoreRecord[]): void {
   } catch (e) {
     console.warn('[SuperAdmin] Error al persistir comercios:', e);
   }
-  // Sincronizar array en memoria para compatibilidad global
-  SUPERADMIN_STORES.splice(0, SUPERADMIN_STORES.length, ...stores);
 }
 
 export const SUPERADMIN_STORES: SuperAdminStoreRecord[] = loadStoresFromStorage();
@@ -209,6 +209,9 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
       return [];
     }
 
+    const { data: visits, error: trafficError } = await supabase.rpc('store_analytics', { p_tenant_id: null });
+    const measured = !trafficError && visits && typeof visits === 'object' && !Array.isArray(visits);
+
     // Consulta canónica de usuarios administradores en store_users
     const { data: storeUsersData, error: storeUsersError } = await supabase
       .from('store_users')
@@ -273,7 +276,7 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
         if (!o.tenant_id) continue;
         const current = ordersByTenant.get(o.tenant_id) || { count: 0, totalSales: 0, latestDate: undefined };
         current.count += 1;
-        current.totalSales += Number(o.total) || 0;
+        if (o.status === 'completado') current.totalSales += Number(o.total) || 0;
         const oDate = o.created_at || o.updated_at;
         if (oDate && (!current.latestDate || new Date(oDate).getTime() > new Date(current.latestDate).getTime())) {
           current.latestDate = oDate;
@@ -327,7 +330,7 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
       const storeProducts = prodInfo?.count || 0;
       const storeOrders = ordInfo?.count || 0;
       const storeVentas = Math.round((ordInfo?.totalSales || 0) * 100) / 100;
-      const storeVisitas = existing?.activity?.visitas || 0;
+      const storeVisitas = measured ? (visits[st.id] ?? 0) : null;
 
       // Calcular última actividad canónica a partir de eventos reales (pedidos, productos, comercios)
       const candidateDates: number[] = [];
@@ -670,7 +673,8 @@ export function getSuperAdminDashboardMetrics() {
   ).length;
 
   // Actividad general acumulada con fuentes canónicas
-  const totalVisitas = SUPERADMIN_STORES.reduce((sum, s) => sum + (s.activity?.visitas || 0), 0);
+  const totalVisitas = SUPERADMIN_STORES.some(s => s.activity?.visitas == null)
+    ? null : SUPERADMIN_STORES.reduce((sum, s) => sum + (s.activity.visitas ?? 0), 0);
   const totalPedidos = SUPERADMIN_STORES.reduce((sum, s) => sum + (s.activity?.pedidos || 0), 0);
   const totalProductos = SUPERADMIN_STORES.reduce((sum, s) => sum + (s.activity?.productos || 0), 0);
   const totalVentasBs = Math.round(SUPERADMIN_STORES.reduce((sum, s) => sum + (s.activity?.ventas || 0), 0) * 100) / 100;

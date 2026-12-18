@@ -5450,77 +5450,22 @@ export async function deleteStorePromotion(
 }
 
 // ----------------------------------------------------------------------------
-// 12. ESTADÍSTICAS Y ANTI-INFLACIÓN DE VISITAS
+// 12. Estadísticas medidas en Supabase con la sesión del comercio.
 // ----------------------------------------------------------------------------
-const VISIT_SESSION_KEY = 'maxinego_last_visit_timestamp_';
-const LEGACY_VISIT_SESSION_KEY = 'centralbo_last_visit_timestamp_';
-
-export function getStoreStatistics(tenantId: string): StoreStatistics {
-  const superStore = SUPERADMIN_STORES.find((s) => s.id === tenantId);
-  const baseVisits = superStore?.activity.visitas || 1200;
-  const orders = getStoreOrders(tenantId);
-  const completedOrders = orders.filter((o) => o.status === 'completado').length;
-
-  const products = getStoreProducts(
-    tenantId,
-    (superStore?.store_type || 'general') as StoreType
-  );
-
-  const mostViewed = products.slice(0, 4).map((p, idx) => {
-    const views = Math.round(baseVisits * (0.35 - idx * 0.08));
-    return {
-      id: p.id,
-      name: p.name,
-      category: 'General',
-      views: Math.max(views, 20),
-      percentage: Math.round(((views || 20) / baseVisits) * 100),
-    };
-  });
-
-  const totalOrdersCount = orders.length;
-  const conversionRate = Number(((totalOrdersCount / baseVisits) * 100).toFixed(1));
-
-  const stats: StoreStatistics = {
-    totalVisits: baseVisits,
-    todayVisits: Math.round(baseVisits * 0.08),
-    last7DaysVisits: Math.round(baseVisits * 0.38),
-    last30DaysVisits: baseVisits,
-    mostViewedProducts: mostViewed,
-    totalOrders: totalOrdersCount,
-    completedOrders: completedOrders,
-    conversionRate: conversionRate,
-    antiInflationWindowMinutes: 30,
+export async function getStoreStatistics(tenantId: string): Promise<StoreStatistics> {
+  if (!isValidUUID(tenantId)) throw new Error('Tienda no válida.');
+  const { data, error } = await supabase.rpc('store_analytics', { p_tenant_id: tenantId });
+  const count = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+  if (error || !data || ![data.todayVisits, data.last7DaysVisits, data.last30DaysVisits, data.convertedVisits,
+      data.totalOrders, data.completedOrders, data.appointments].every(count) ||
+      !Number.isFinite(data.completedAmount) || data.convertedVisits > data.last30DaysVisits ||
+      !Array.isArray(data.mostViewedProducts) || data.mostViewedProducts.some((p: any) =>
+        !p?.id || typeof p.name !== 'string' || !count(p.views) || p.views > data.last30DaysVisits)) {
+    throw new Error('No se pudieron verificar las estadísticas.');
+  }
+  return {
+    ...data,
+    conversionRate: data.last30DaysVisits
+      ? Number((100 * data.convertedVisits / data.last30DaysVisits).toFixed(1)) : null,
   };
-
-  return loadFromStorage<StoreStatistics>(tenantId, 'statistics', stats);
-}
-
-// Mecanismo anti-inflación de visitas (Deduplicación por ventana de 30 minutos)
-export function recordStoreVisitSafely(tenantId: string): boolean {
-  if (!isValidTenantId(tenantId)) {
-    return false;
-  }
-  const now = Date.now();
-  const sessionKey = `${VISIT_SESSION_KEY}${tenantId.trim()}`;
-  const legacySessionKey = `${LEGACY_VISIT_SESSION_KEY}${tenantId.trim()}`;
-  const lastRecorded = localStorage.getItem(sessionKey) || localStorage.getItem(legacySessionKey);
-
-  if (lastRecorded) {
-    const elapsedMinutes = (now - Number(lastRecorded)) / (1000 * 60);
-    // Si la última visita fue hace menos de 30 minutos, evitar conteo duplicado
-    if (elapsedMinutes < 30) {
-      return false; // Visita descartada por anti-inflación
-    }
-  }
-
-  localStorage.setItem(sessionKey, String(now));
-  // Incrementar estadística
-  const stats = getStoreStatistics(tenantId);
-  stats.totalVisits += 1;
-  stats.todayVisits += 1;
-  stats.last7DaysVisits += 1;
-  stats.last30DaysVisits += 1;
-  stats.conversionRate = Number(((stats.totalOrders / stats.totalVisits) * 100).toFixed(1));
-  saveToStorage(tenantId, 'statistics', stats);
-  return true;
 }

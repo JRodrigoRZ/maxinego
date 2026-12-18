@@ -1165,7 +1165,7 @@ export const SuperAdminStores: React.FC = () => {
                 <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-center">
                   <span className="text-[10px] text-slate-500 block">Visitas</span>
                   <span className="font-bold text-white text-sm">
-                    {selectedStore.activity.visitas.toLocaleString()}
+                    {selectedStore.activity.visitas?.toLocaleString() ?? '—'}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-center">
@@ -1181,7 +1181,7 @@ export const SuperAdminStores: React.FC = () => {
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-center">
-                  <span className="text-[10px] text-slate-500 block">Ventas</span>
+                  <span className="text-[10px] text-slate-500 block">Importe de pedidos completados</span>
                   <span className="font-bold text-emerald-400 text-sm font-mono">
                     Bs {selectedStore.activity.ventas.toLocaleString()}
                   </span>

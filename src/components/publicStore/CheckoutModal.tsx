@@ -1,3 +1,4 @@
+import { recordTraffic } from '../../lib/storeTraffic';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -704,6 +705,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     setPlacedOrder(clientOrderRecord);
     setIsProcessing(false);
+    void recordTraffic(store.id, undefined, orderId);
     onOrderCompleted();
   };
 

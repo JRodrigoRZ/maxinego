@@ -11,18 +11,27 @@ WITH tablas AS (
     OR (schemaname = 'storage' AND tablename = 'objects')
 ), controles (objeto, esperado, actual) AS (
   VALUES
-    ('tablas', 10, (SELECT count(*) FROM tablas)),
-    ('tablas con RLS', 10, (SELECT count(*) FROM tablas WHERE relrowsecurity AND NOT relforcerowsecurity)),
-    ('columnas', 110, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
-    ('columnas no nulas', 86, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped AND attnotnull)),
+    ('tablas', 11, (SELECT count(*) FROM tablas)),
+    ('tablas con RLS', 11, (SELECT count(*) FROM tablas WHERE relrowsecurity AND NOT relforcerowsecurity)),
+    ('columnas', 115, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
+    ('columnas no nulas', 90, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped AND attnotnull)),
     ('tipos enumerados', 6, (SELECT count(*) FROM pg_type WHERE typnamespace='public'::regnamespace AND typtype='e')),
-    ('restricciones PK/FK/UNIQUE/CHECK', 40, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
-    ('claves foráneas', 15, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
-    ('índices', 38, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
-    ('funciones', 9, (SELECT count(*) FROM rutinas)),
+    ('restricciones PK/FK/UNIQUE/CHECK', 42, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
+    ('claves foráneas', 16, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
+    ('índices', 41, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
+    ('funciones', 11, (SELECT count(*) FROM rutinas)),
     ('disparadores activos', 11, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
-    ('políticas public', 37, (SELECT count(*) FROM reglas WHERE schemaname='public')),
+    ('políticas public', 38, (SELECT count(*) FROM reglas WHERE schemaname='public')),
     ('políticas storage.objects', 9, (SELECT count(*) FROM reglas WHERE schemaname='storage')),
+    ('tráfico con permisos limitados', 1, (SELECT count(*) FROM rutinas
+      WHERE oid=to_regprocedure('public.record_store_traffic(uuid,uuid,uuid,uuid)') AND NOT prosecdef
+        AND has_function_privilege('service_role',oid,'EXECUTE')
+        AND NOT has_function_privilege('anon',oid,'EXECUTE') AND NOT has_function_privilege('authenticated',oid,'EXECUTE')
+        AND NOT has_any_column_privilege('anon',to_regclass('public.store_traffic'),'SELECT,INSERT,UPDATE')
+        AND NOT has_any_column_privilege('authenticated',to_regclass('public.store_traffic'),'INSERT,UPDATE'))),
+    ('estadísticas con sesión', 1, (SELECT count(*) FROM rutinas
+      WHERE oid=to_regprocedure('public.store_analytics(uuid)') AND NOT prosecdef
+        AND has_function_privilege('authenticated',oid,'EXECUTE') AND NOT has_function_privilege('anon',oid,'EXECUTE'))),
     ('plan_id de tipo text', 1, (SELECT count(*) FROM pg_attribute WHERE attrelid=to_regclass('public.stores') AND attname='plan_id' AND atttypid='text'::regtype AND NOT attisdropped)),
     ('disparadores de plan', 2, (SELECT count(*) FROM pg_trigger t JOIN rutinas r ON t.tgfoid=r.oid
       WHERE tgrelid=to_regclass('public.stores') AND tgenabled='O'
