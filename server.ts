@@ -9,6 +9,7 @@ import updateStoreStatusHandler from './api/superadmin/update-store-status.js';
 import createOrderHandler from './api/checkout/create-order.js';
 import createAppointmentHandler from './api/appointments/create-appointment.js';
 import appointmentAvailabilityHandler from './api/appointments/availability.js';
+import tirceProfessionalsHandler from './api/appointments/tirce-professionals.js';
 import activePromotionsHandler from './api/promotions/active.js';
 import chatHandler from './api/chat.js';
 import commercialEventsHandler from './api/commercial/events.js';
@@ -59,6 +60,10 @@ app.all('/api/appointments/create-appointment', (req: Request, res: Response) =>
 // 5. Consulta Pública Segura de Disponibilidad (Privacidad Estricta H-02)
 app.all('/api/appointments/availability', (req: Request, res: Response) => {
   appointmentAvailabilityHandler(req as any, res as any);
+});
+
+app.get('/api/appointments/tirce-professionals', (req: Request, res: Response) => {
+  tirceProfessionalsHandler(req, res);
 });
 
 // 6. Consulta Pública Segura de Promociones y Cupones Activos (Fase 2 Parte 2)

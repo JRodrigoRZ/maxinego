@@ -49,6 +49,7 @@ import {
   fetchStoreCategories,
   getStoreProfessionals,
   fetchStoreProfessionals,
+  sanitizeProfessionalItem,
   getFashionSettings,
   fetchFashionSettings,
   getGeneralSettings,
@@ -294,11 +295,20 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             }
           });
 
-          // Sincronizar profesionales oficiales desde Supabase (H-02 Parte 1)
-          fetchStoreProfessionals(tenantId).then((remoteProfs) => {
-            if (mounted && Array.isArray(remoteProfs)) {
-              setProfessionals(remoteProfs);
-            }
+          // Tirce uses an allowlisted public projection; keep private professionals
+          // protected by the existing policies and leave all other stores unchanged.
+          const customTirce = isTirceStorefront(resolved, import.meta.env.VITE_DISABLE_TIRCE_CUSTOM_VIEW === 'true');
+          const remoteProfessionals = customTirce
+            ? fetch('/api/appointments/tirce-professionals')
+                .then(async (response) => response.ok ? response.json() : null)
+                .then((data) => data?.success === true && Array.isArray(data.professionals)
+                  ? data.professionals.map((item: unknown) => sanitizeProfessionalItem(item, tenantId))
+                      .filter((item: ProfessionalItem | null): item is ProfessionalItem => item !== null)
+                  : [])
+                .catch(() => [])
+            : fetchStoreProfessionals(tenantId);
+          remoteProfessionals.then((remoteProfs) => {
+            if (mounted && Array.isArray(remoteProfs)) setProfessionals(remoteProfs);
           });
 
           setProfessionals(profs);
