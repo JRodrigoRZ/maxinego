@@ -1,0 +1,120 @@
+// node --import tsx --test scripts/test-appointment-creation.ts
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+const tenantId = '11111111-1111-4111-8111-111111111111';
+const serviceId = '22222222-2222-4222-8222-222222222222';
+const professionalId = '33333333-3333-4333-8333-333333333333';
+const request = {
+  id: '44444444-4444-4444-8444-444444444444', tenantId, serviceId, professionalId,
+  date: '2030-01-07', time: '10:00', customerName: 'Prueba', customerPhone: '00000000',
+};
+const row = {
+  id: request.id, tenant_id: tenantId, service_id: serviceId, professional_id: professionalId,
+  service_name: 'Consulta', professional_name: 'Profesional', date: request.date,
+  start_time: request.time, duration_minutes: 45, status: 'pending',
+  customer_name: request.customerName, customer_phone: request.customerPhone,
+  customer_email: '', notes: '', created_at: '2030-01-01T00:00:00Z', updated_at: '2030-01-01T00:00:00Z',
+};
+const saved = { success: true, appointment: row };
+
+test('Alta de citas sin llamadas externas', async (t) => {
+  process.env.VITE_SUPABASE_URL = 'https://appointments.invalid';
+  process.env.VITE_SUPABASE_ANON_KEY = 'test-only';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only';
+  const reads = {
+    stores: { id: tenantId, name: 'Tienda', status: 'activo' },
+    products: { id: serviceId, tenant_id: tenantId, name: row.service_name, status: 'activo',
+      attributes: { is_service: true, duration_minutes: 45 } },
+    professionals: { id: professionalId, tenant_id: tenantId, name: row.professional_name,
+      is_active: true, service_ids: [serviceId],
+      schedule: [{ dayOfWeek: 1, isOpen: true, startTime: '09:00', endTime: '17:00' }] },
+  };
+  const calls: string[] = [];
+  let rpc: () => Response = () => Response.json(saved);
+  let clientReply: () => Response;
+  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request) => {
+    if (String(url) === '/api/appointments/create-appointment') return clientReply();
+    const path = new URL(String(url)).pathname;
+    calls.push(path);
+    if (path === '/rest/v1/rpc/create_appointment_atomic') return rpc();
+    const table = path.split('/').pop() as keyof typeof reads;
+    if (Object.hasOwn(reads, table)) return Response.json([reads[table]]);
+    return Response.json({ code: 'PGRST205', message: 'Missing table' }, { status: 404 });
+  });
+  const { default: handler } = await import('../api/appointments/create-appointment');
+  const { createStoreAppointment, getStoreAppointments } = await import('../src/lib/storeAdminService');
+  const memory = new Map<string, string>();
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {} });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (k: string) => memory.get(k) ?? null,
+    setItem: (k: string, v: string) => memory.set(k, v),
+  } });
+
+  async function submit() {
+    calls.length = 0;
+    const res = {
+      code: 0, setHeader() {},
+      status(code: number) { this.code = code; return this; },
+      json(body: any) { return { code: this.code, body }; },
+    };
+    return handler({ method: 'POST', body: request }, res);
+  }
+
+  await t.test('La fila insertada llega como solicitud pendiente con su duración real', async () => {
+    const { code, body } = await submit();
+    assert.equal(code, 201);
+    assert.deepEqual(body, saved);
+    clientReply = () => Response.json(body, { status: code });
+    const result = await createStoreAppointment(tenantId, request);
+    assert.equal(result.success, true);
+    assert.equal(result.appointment?.durationMinutes, 45);
+    assert.equal(result.appointment?.createdAt, row.created_at);
+    assert.equal(getStoreAppointments(tenantId)[0]?.id, request.id);
+    memory.clear();
+  });
+
+  for (const error of ['OVERLAP_CONFLICT_APPOINTMENT', 'OVERLAP_CONFLICT_BLOCK']) {
+    await t.test(error, async () => {
+      rpc = () => Response.json({ success: false, error });
+      const { code, body } = await submit();
+      assert.equal(code, 409);
+      assert.equal(body.success, false);
+    });
+  }
+
+  const failures: Record<string, () => Response> = {
+    'tabla ausente': () => Response.json({ code: 'PGRST205' }, { status: 404 }),
+    'función ausente': () => Response.json({ code: 'PGRST202' }, { status: 404 }),
+    'respuesta vacía': () => Response.json(null),
+    'éxito sin fila': () => Response.json({ success: true }),
+    'otra tienda': () => Response.json({ success: true, appointment: { ...row, tenant_id: serviceId } }),
+    'otro turno': () => Response.json({ success: true, appointment: { ...row, start_time: '11:00' } }),
+    'fallo de conexión': () => { throw new Error('Fallo simulado'); },
+  };
+  for (const [name, reply] of Object.entries(failures)) {
+    await t.test(name + ' impide el éxito y una segunda escritura', async () => {
+      rpc = reply;
+      const { code, body } = await submit();
+      assert.equal(code, 503);
+      assert.equal(body.success, false);
+      assert.equal(body.appointment, undefined);
+      assert.deepEqual(calls.slice(3), ['/rest/v1/rpc/create_appointment_atomic']);
+    });
+  }
+
+  await t.test('El navegador rechaza comprobantes incompletos o ajenos sin guardar en caché', async () => {
+    memory.clear();
+    for (const body of [
+      { success: true }, { ...saved, warning: 'Tabla pendiente' },
+      ...[{ created_at: null }, { id: tenantId }, { professional_id: serviceId }, { status: 'rejected' }]
+        .map((patch) => ({ success: true, appointment: { ...row, ...patch } })),
+    ]) {
+      clientReply = () => Response.json(body, { status: 201 });
+      const result = await createStoreAppointment(tenantId, request);
+      assert.equal(result.success, false);
+      assert.equal(result.appointment, undefined);
+      assert.equal(memory.size, 0);
+    }
+  });
+});

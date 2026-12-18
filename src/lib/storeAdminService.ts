@@ -45,6 +45,7 @@ import {
 } from '../types';
 import { SUPERADMIN_STORES } from './superadminService';
 import { supabase } from './supabase';
+import { hasAppointmentReceipt, UNVERIFIED_APPOINTMENT } from './appointmentReceipt';
 
 // ----------------------------------------------------------------------------
 export function getStorePlan(storeOrTenantId: Store | string | null | undefined): 'free' | 'basic' | 'pro' {
@@ -3951,39 +3952,24 @@ export async function createStoreAppointment(
 
     const resData = await res.json().catch(() => null);
 
-    if (!res.ok || !resData?.success) {
+    if (res.status !== 201 || !hasAppointmentReceipt(resData, payload)) {
       return {
         success: false,
-        error: resData?.error || 'No se pudo reservar el turno. Por favor selecciona otro horario.',
+        error: !res.ok && typeof resData?.error === 'string' ? resData.error : UNVERIFIED_APPOINTMENT,
       };
     }
 
-    const created: AppointmentRequest = {
-      id: resData.appointment?.id || payload.id,
-      tenant_id: tenantId,
-      serviceId: payload.serviceId || '',
-      serviceName: payload.serviceName || 'Servicio',
-      professionalId: payload.professionalId || '',
-      professionalName: payload.professionalName || 'Profesional',
-      customerName: payload.customerName || 'Cliente',
-      customerPhone: payload.customerPhone || '',
-      customerEmail: payload.customerEmail || '',
-      date: payload.date || '',
-      time: payload.startTime || '',
-      durationMinutes: payload.durationMinutes,
-      status: (resData.appointment?.status || 'pending') as any,
-      notes: payload.notes || '',
-      createdAt: resData.appointment?.created_at || new Date().toISOString(),
-    };
+    // Usar los datos persistidos, incluida la duración calculada por el servidor.
+    const created = sanitizeAppointmentRequest(resData.appointment, tenantId);
+    if (!created) return { success: false, error: UNVERIFIED_APPOINTMENT };
 
     // Actualizar caché local
     const current = getStoreAppointments(tenantId);
     saveStoreAppointments(tenantId, [created, ...current.filter((a) => a.id !== created.id)]);
 
     return { success: true, appointment: created };
-  } catch (err: any) {
-    console.error('[CentralBo H-02] Excepción al crear cita:', err);
-    return { success: false, error: err?.message || 'Error de conexión al procesar la cita.' };
+  } catch {
+    return { success: false, error: UNVERIFIED_APPOINTMENT };
   }
 }
 

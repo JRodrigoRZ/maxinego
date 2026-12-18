@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { hasAppointmentReceipt, UNVERIFIED_APPOINTMENT } from '../../src/lib/appointmentReceipt.js';
 
 const supabaseUrl =
   process.env.VITE_SUPABASE_URL ||
@@ -256,7 +257,7 @@ export default async function handler(req: any, res: any) {
     const cleanNotes = (typeof notes === 'string' ? notes.trim() : '').slice(0, 500);
 
     // 7. PROTECCIÓN CONTRA DOBLE RESERVA Y CONCURRENCIA
-    // Intentar ejecutar la función atómica create_appointment_atomic con pg_advisory_xact_lock
+    // La comprobación del turno y el alta se hacen en una sola transacción.
     const { data: atomicResult, error: atomicErr } = await supabase.rpc(
       'create_appointment_atomic',
       {
@@ -276,120 +277,32 @@ export default async function handler(req: any, res: any) {
       }
     );
 
-    if (!atomicErr && atomicResult) {
-      if (atomicResult.success && atomicResult.appointment) {
-        return res.status(201).json({
-          success: true,
-          appointment: atomicResult.appointment,
-        });
-      }
-
-      if (
-        atomicResult.error === 'OVERLAP_CONFLICT_APPOINTMENT' ||
-        atomicResult.error === 'OVERLAP_CONFLICT_BLOCK'
-      ) {
-        return res.status(409).json({
-          success: false,
-          error:
-            atomicResult.message ||
-            'El horario seleccionado ya no está disponible (ha sido reservado o bloqueado). Por favor selecciona otro horario.',
-        });
-      }
-    }
-
-    // 8. Fallback de verificación directa antes del insert si la función atómica aún no fue desplegada
-    // Comprobar solapamiento contra citas activas (pending, confirmed)
-    const { data: existingAppts } = await supabase
-      .from('appointments')
-      .select('id, start_time, duration_minutes, status')
-      .eq('professional_id', professionalId)
-      .eq('date', date)
-      .in('status', ['pending', 'confirmed', 'pendiente', 'confirmada']);
-
-    if (Array.isArray(existingAppts)) {
-      for (const appt of existingAppts) {
-        const apptStart = timeToMinutes(appt.start_time);
-        const apptDur = Number(appt.duration_minutes) || 60;
-        const apptEnd = apptStart + apptDur;
-
-        if (reqStart < apptEnd && reqEnd > apptStart) {
-          return res.status(409).json({
-            success: false,
-            error: `El horario seleccionado (${actualStartTime} - ${minutesToTime(reqEnd)}) ya no está disponible (ha sido reservado por otro cliente). Por favor selecciona otro horario.`,
-          });
-        }
-      }
-    }
-
-    // Comprobar solapamiento contra bloqueos manuales
-    const { data: existingBlocks } = await supabase
-      .from('appointment_blocks')
-      .select('id, start_time, duration_minutes')
-      .eq('professional_id', professionalId)
-      .eq('date', date);
-
-    if (Array.isArray(existingBlocks)) {
-      for (const blk of existingBlocks) {
-        const blkStart = timeToMinutes(blk.start_time);
-        const blkDur = Number(blk.duration_minutes) || 60;
-        const blkEnd = blkStart + blkDur;
-
-        if (reqStart < blkEnd && reqEnd > blkStart) {
-          return res.status(409).json({
-            success: false,
-            error: `El horario seleccionado (${actualStartTime} - ${minutesToTime(reqEnd)}) se encuentra bloqueado por la administración. Por favor selecciona otro horario.`,
-          });
-        }
-      }
-    }
-
-    const newApptPayload = {
-      id: appointmentId,
-      tenant_id: tenantId,
-      service_id: serviceId,
-      service_name: serviceName.slice(0, 255),
-      professional_id: professionalId,
-      professional_name: profData.name.slice(0, 150),
-      customer_name: trimmedCustName.slice(0, 150),
-      customer_phone: trimmedCustPhone.slice(0, 50),
-      customer_email: cleanEmail,
-      date: date,
-      start_time: actualStartTime,
-      duration_minutes: serviceDuration,
-      status: 'pending',
-      notes: cleanNotes,
-    };
-
-    const { data: inserted, error: insertErr } = await supabase
-      .from('appointments')
-      .insert(newApptPayload)
-      .select('*')
-      .single();
-
-    if (insertErr) {
-      if (insertErr.code === 'PGRST205') {
-        console.warn('[CentralBo Appointments API] Tabla "public.appointments" pendiente de migración en Supabase.');
-        return res.status(201).json({
-          success: true,
-          appointment: newApptPayload,
-          warning: 'Tabla pendiente de migración en Supabase.',
-        });
-      }
-      return res.status(500).json({
+    if (!atomicErr && atomicResult?.success === false && (
+      atomicResult.error === 'OVERLAP_CONFLICT_APPOINTMENT' ||
+      atomicResult.error === 'OVERLAP_CONFLICT_BLOCK'
+    )) {
+      return res.status(409).json({
         success: false,
-        error: `Error al registrar cita en la base central: ${insertErr.message}`,
+        error: atomicResult.message || 'El horario seleccionado ya no está disponible. Selecciona otro horario.',
       });
     }
 
-    return res.status(201).json({
-      success: true,
-      appointment: inserted,
-    });
-  } catch (err: any) {
-    console.error('[CentralBo Appointments API] Excepción al procesar cita:', err);
-    return res.status(500).json({
-      success: false,
-      error: err?.message || 'Error interno del servidor al procesar la cita.',
-    });
+    // Una respuesta ambigua puede llegar después del commit. No repetir la
+    // escritura fuera del bloqueo de la RPC ni devolver el formulario como cita.
+    if (
+      atomicErr ||
+      !hasAppointmentReceipt(atomicResult, {
+        id: appointmentId, tenantId, serviceId, professionalId, date, startTime: actualStartTime,
+      }) ||
+      atomicResult.appointment.duration_minutes !== serviceDuration
+    ) {
+      console.error('[Maxinego] Alta de cita sin verificar:', atomicErr?.code || 'INVALID_RECEIPT');
+      return res.status(503).json({ success: false, error: UNVERIFIED_APPOINTMENT });
+    }
+
+    return res.status(201).json({ success: true, appointment: atomicResult.appointment });
+  } catch {
+    console.error('[Maxinego] No se pudo verificar el alta de la cita.');
+    return res.status(503).json({ success: false, error: UNVERIFIED_APPOINTMENT });
   }
 }
