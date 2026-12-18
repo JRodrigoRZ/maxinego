@@ -93,6 +93,8 @@ import { PublicStorePromotions } from './publicStore/PublicStorePromotions';
 import { ChatWidget } from './chat/ChatWidget';
 import { resolveStoreTemplate } from './publicStore/storeTemplateSystem';
 import { StoreModelHeroShowcase } from './publicStore/StoreModelHeroShowcase';
+import { TirceStorefront } from './publicStore/tirce/TirceStorefront';
+import { isTirceServiceBookable, isTirceStorefront, listTirceServices, tirceContact } from './publicStore/tirce/model';
 
 interface PublicStoreViewProps {
   slug: string;
@@ -521,6 +523,50 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           Volver al inicio
         </button>
       </div>
+    );
+  }
+
+  // This editorial shell belongs to Tirce only. The standard route and S1
+  // remain the rollback; the booking and history components are the same ones.
+  if (isTirceStorefront(store, import.meta.env.VITE_DISABLE_TIRCE_CUSTOM_VIEW === 'true')) {
+    const tirceServices = listTirceServices(store.id, products);
+    const tirceProfessionals = professionals.filter((p) => p.tenant_id === store.id);
+    const bookableServices = tirceServices.filter((service) => isTirceServiceBookable(service, tirceProfessionals));
+    const whatsapp = tirceContact(profile.whatsapp, profile.phone);
+    const color = '#1e3f2c';
+    return (
+      <>
+        <TirceStorefront
+          tenantId={store.id}
+          services={tirceServices}
+          professionals={tirceProfessionals}
+          whatsapp={whatsapp}
+          onBook={handleRequestAppointment}
+          onHistory={() => setIsOrdersHistoryOpen(true)}
+          onViewPanel={user?.tenantId === store.id ? () => navigate(`/admin/${store.id}`) : undefined}
+        />
+        {isBookingOpen && bookableServices.some((service) => service.id === bookingServiceId) && (
+          <ServiceBookingModal
+            tenantId={store.id}
+            storeName={profile.name || store.name}
+            storeWhatsapp={whatsapp}
+            services={bookableServices}
+            professionals={tirceProfessionals}
+            preselectedServiceId={bookingServiceId}
+            onClose={() => setIsBookingOpen(false)}
+            primaryColor={color}
+          />
+        )}
+        {isOrdersHistoryOpen && (
+          <CustomerOrdersModal
+            tenantId={store.id}
+            storeName={profile.name || store.name}
+            storeWhatsapp={whatsapp}
+            onClose={() => setIsOrdersHistoryOpen(false)}
+            primaryColor={color}
+          />
+        )}
+      </>
     );
   }
 
