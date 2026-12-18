@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import tirceProfessionals, { publicSchedule, TENANT_ID as TIRCE_ID } from './tirce-professionals.js';
 
 const supabaseUrl =
   process.env.VITE_SUPABASE_URL ||
@@ -13,7 +14,63 @@ function isValidUUID(str: unknown): boolean {
   return typeof str === 'string' && UUID_REGEX.test(str.trim());
 }
 
+// La lista pública de Tirce sigue limitada a la ficha autorizada, en ambas vistas.
+async function listProfessionals(req: any, res: any, tenantId: string) {
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    return res.status(405).json({ success: false });
+  }
+  if (tenantId === TIRCE_ID) return tirceProfessionals(req, res);
+  const unavailable = () => res.status(503).json({ success: false });
+  if (!supabaseServiceRoleKey) return unavailable();
+
+  try {
+    const db = createClient(supabaseUrl, supabaseServiceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const store = await db.from('stores').select('id').eq('id', tenantId)
+      .eq('store_type', 'servicios').in('status', ['activo', 'prueba']).maybeSingle();
+    if (store.error) return unavailable();
+    if (store.data?.id !== tenantId) return res.status(200).json({ success: true, professionals: [] });
+
+    const [staff, products] = await Promise.all([
+      db.from('professionals').select('id,tenant_id,name,is_active,service_ids,schedule')
+        .eq('tenant_id', tenantId).eq('is_active', true).order('name'),
+      db.from('products').select('id,tenant_id,is_service:attributes->is_service')
+        .eq('tenant_id', tenantId).eq('status', 'activo').eq('is_available', true),
+    ]);
+    if (staff.error || products.error || !staff.data || !products.data) return unavailable();
+    // El alta de citas admite también servicios antiguos sin el indicador is_service.
+    const published = new Set(products.data
+      .filter(p => p.tenant_id === tenantId && p.is_service !== false)
+      .map(p => p.id));
+    const professionals = staff.data.flatMap(p => {
+      if (p.tenant_id !== tenantId || p.is_active !== true || !isValidUUID(p.id) ||
+          typeof p.name !== 'string' || !p.name.trim() || !Array.isArray(p.service_ids)) return [];
+      const serviceIds = p.service_ids.filter((id: unknown) => isValidUUID(id) && published.has(id));
+      if (!serviceIds.length) return [];
+      const days = publicSchedule(p.schedule);
+      if (!days.some(d => d.isOpen && d.startTime < d.endTime) ||
+          new Set(days.map(d => d.dayOfWeek)).size !== days.length) return [];
+      // No inventar turnos si falta un día. El formulario recibe siempre la semana completa.
+      const schedule = Array.from({ length: 7 }, (_, dayOfWeek) => {
+        const day = days.find(d => d.dayOfWeek === dayOfWeek);
+        return day?.isOpen && day.startTime < day.endTime
+          ? day : { dayOfWeek, isOpen: false, startTime: '00:00', endTime: '00:00' };
+      });
+      return [{
+        id: p.id, tenant_id: tenantId, name: p.name.trim(), is_active: true,
+        service_ids: serviceIds, schedule,
+      }];
+    });
+    return res.status(200).json({ success: true, professionals });
+  } catch {
+    return unavailable();
+  }
+}
+
 export default async function handler(req: any, res: any) {
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
@@ -42,6 +99,10 @@ export default async function handler(req: any, res: any) {
       success: false,
       error: 'Identificador de comercio (tenantId) no válido.',
     });
+  }
+
+  if (req.query?.view === 'professionals') {
+    return listProfessionals(req, res, tenantId.trim().toLowerCase());
   }
 
   if (!professionalId || !isValidUUID(professionalId)) {
@@ -149,6 +210,10 @@ export default async function handler(req: any, res: any) {
         .eq('professional_id', professionalId)
         .eq('date', date),
     ]);
+
+    if (apptsRes.error || blocksRes.error || !Array.isArray(apptsRes.data) || !Array.isArray(blocksRes.data)) {
+      return res.status(503).json({ success: false, error: 'No se pudo verificar la disponibilidad.' });
+    }
 
     const intervals: Array<{ startTime: string; durationMinutes: number }> = [];
 

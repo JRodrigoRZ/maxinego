@@ -47,9 +47,7 @@ import {
   getStoreCategories,
   getCachedStoreCategories,
   fetchStoreCategories,
-  getStoreProfessionals,
-  fetchStoreProfessionals,
-  sanitizeProfessionalItem,
+  fetchPublicProfessionals,
   getFashionSettings,
   fetchFashionSettings,
   getGeneralSettings,
@@ -121,6 +119,8 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [professionals, setProfessionals] = useState<ProfessionalItem[]>([]);
+  const [directoryState, setDirectoryState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [directoryAttempt, setDirectoryAttempt] = useState(0);
   const [fashionSettings, setFashionSettings] = useState<FashionSettings | null>(null);
   const [generalSettings, setGeneralSettings] = useState<GeneralSettings | null>(null);
   const [restaurantSettings, setRestaurantSettings] = useState<RestaurantSettings | null>(null);
@@ -196,6 +196,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     setProducts([]);
     setCategories([]);
     setProfessionals([]);
+    setDirectoryState('loading');
     setFashionSettings(null);
     setGeneralSettings(null);
     setRestaurantSettings(null);
@@ -222,7 +223,6 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           const paySet = getCachedStorePaymentSettings(tenantId);
           const prods = getCachedStoreProducts(tenantId);
           const cats = getCachedStoreCategories(tenantId);
-          const profs = getStoreProfessionals(tenantId);
           const fsh = getFashionSettings(tenantId);
           const gen = getGeneralSettings(tenantId);
           const rest = getRestaurantSettings(tenantId);
@@ -296,23 +296,6 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             }
           });
 
-          // Tirce uses an allowlisted public projection; keep private professionals
-          // protected by the existing policies and leave all other stores unchanged.
-          const customTirce = isTirceStorefront(resolved, import.meta.env.VITE_DISABLE_TIRCE_CUSTOM_VIEW === 'true');
-          const remoteProfessionals = customTirce
-            ? fetch('/api/appointments/tirce-professionals')
-                .then(async (response) => response.ok ? response.json() : null)
-                .then((data) => data?.success === true && Array.isArray(data.professionals)
-                  ? data.professionals.map((item: unknown) => sanitizeProfessionalItem(item, tenantId))
-                      .filter((item: ProfessionalItem | null): item is ProfessionalItem => item !== null)
-                  : [])
-                .catch(() => [])
-            : fetchStoreProfessionals(tenantId);
-          remoteProfessionals.then((remoteProfs) => {
-            if (mounted && Array.isArray(remoteProfs)) setProfessionals(remoteProfs);
-          });
-
-          setProfessionals(profs);
           setFashionSettings(fsh);
           setGeneralSettings(gen);
           setRestaurantSettings(rest);
@@ -369,6 +352,21 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       mounted = false;
     };
   }, [slug]);
+
+  // La misma agenda sirve para las dos vistas de Tirce y las demás tiendas de servicios.
+  useEffect(() => {
+    if (store?.store_type !== 'servicios') return;
+    let mounted = true;
+    setDirectoryState('loading');
+    fetchPublicProfessionals(store.id).then(items => {
+      if (!mounted) return;
+      setProfessionals(items);
+      setDirectoryState('ready');
+    }).catch(() => {
+      if (mounted) setDirectoryState('error');
+    });
+    return () => { mounted = false; };
+  }, [store?.id, store?.store_type, directoryAttempt]);
 
   // Sincronización en tiempo real de cambios de apariencia / modelo
   useEffect(() => {
@@ -547,6 +545,14 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     const color = '#1e3f2c';
     return (
       <>
+        {directoryState === 'error' && (
+          <div role="alert" className="p-4 text-center text-sm bg-amber-50 text-amber-950">
+            No se pudo cargar la agenda.{' '}
+            <button type="button" className="font-semibold underline" onClick={() => setDirectoryAttempt(n => n + 1)}>
+              Reintentar
+            </button>
+          </div>
+        )}
         <TirceStorefront
           tenantId={store.id}
           services={tirceServices}
@@ -1206,8 +1212,11 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           tenantId={store.id}
           storeName={store.name}
           storeWhatsapp={profile.whatsapp || profile.phone || ''}
-          services={products.filter((p) => p.status === 'activo')}
+          services={products.filter(p => p.tenant_id === store.id && p.status === 'activo' &&
+            p.is_available && p.attributes?.is_service !== false)}
           professionals={professionals}
+          directoryState={directoryState}
+          onRetryDirectory={() => setDirectoryAttempt(n => n + 1)}
           preselectedServiceId={bookingServiceId}
           onClose={() => setIsBookingOpen(false)}
           primaryColor={primaryColor}

@@ -15,15 +15,11 @@ import {
 import {
   Product,
   ProfessionalItem,
-  ReservedTimeSlot,
   AppointmentRequest,
   ProfessionalAgendaSlot,
 } from '../../types';
 import {
-  getStoreReservedTimeSlots,
   getStoreAppointments,
-  saveStoreAppointments,
-  getProfessionalAgendaSlots,
   fetchProfessionalAgendaSlots,
   createStoreAppointment,
   getServiceDurationMinutes,
@@ -36,6 +32,8 @@ interface ServiceBookingModalProps {
   storeWhatsapp: string;
   services: Product[];
   professionals: ProfessionalItem[];
+  directoryState?: 'loading' | 'ready' | 'error';
+  onRetryDirectory?: () => void;
   preselectedServiceId?: string;
   onClose: () => void;
   primaryColor?: string;
@@ -51,25 +49,25 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
   storeWhatsapp,
   services,
   professionals,
+  directoryState = 'ready',
+  onRetryDirectory,
   preselectedServiceId,
   onClose,
   primaryColor = '#10b981',
 }) => {
   const [selectedServiceId, setSelectedServiceId] = useState<string>(
-    preselectedServiceId || (services[0]?.id || '')
+    preselectedServiceId || services[0]?.id || ''
   );
 
   const selectedService = services.find((s) => s.id === selectedServiceId);
 
   // Filtrar profesionales activos asignados a este servicio mediante sus serviceIds reales (H-02 Parte 1)
-  const eligibleProfessionals = professionals.filter(
+  const availableProfessionals = professionals.filter(
     (p) =>
-      p.isActive &&
+      p.tenant_id === tenantId && p.isActive &&
       Array.isArray(p.serviceIds) &&
       p.serviceIds.includes(selectedServiceId)
   );
-
-  const availableProfessionals = eligibleProfessionals;
 
   const [selectedProfId, setSelectedProfId] = useState<string>(() => {
     const preferredProfId = selectedService?.attributes?.professional_id as string;
@@ -91,7 +89,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
   }, [selectedServiceId, availableProfessionals, selectedProfId]);
 
   const currentProfessional =
-    professionals.find((p) => p.id === selectedProfId) ||
+    availableProfessionals.find((p) => p.id === selectedProfId) ||
     availableProfessionals[0] ||
     null;
 
@@ -162,38 +160,25 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
 
   const serviceDuration = getServiceDurationMinutes(selectedService);
 
-  // Obtener turnos calculados según la disponibilidad propia de este profesional y duración del servicio
-  const [professionalSlots, setProfessionalSlots] = useState<ProfessionalAgendaSlot[]>(() => {
-    return currentProfessional
-      ? getProfessionalAgendaSlots(tenantId, currentProfessional, selectedDate, serviceDuration)
-      : [];
-  });
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [slotAttempt, setSlotAttempt] = useState(0);
+  const [slots, setSlots] = useState<{ key: string; items: ProfessionalAgendaSlot[]; failed: boolean } | null>(null);
+  const slotKey = [tenantId, selectedServiceId, currentProfessional?.id, selectedDate, serviceDuration, slotAttempt].join(':');
+  const professionalSlots = slots?.key === slotKey ? slots.items : [];
+  const selectedSlotAvailable = professionalSlots.some(s => s.time === selectedTime && s.status === 'disponible');
 
-  // Sincronizar turnos en tiempo real con Supabase y solapamientos reales
   useEffect(() => {
+    if (!currentProfessional || !selectedDate || !selectedService) return;
     let mounted = true;
-    if (currentProfessional) {
-      fetchProfessionalAgendaSlots(tenantId, currentProfessional, selectedDate, serviceDuration)
-        .then((fresh) => {
-          if (mounted) {
-            setProfessionalSlots(fresh);
-          }
-        })
-        .catch(() => {
-          if (mounted) {
-            setProfessionalSlots(
-              getProfessionalAgendaSlots(tenantId, currentProfessional, selectedDate, serviceDuration)
-            );
-          }
-        });
-    } else {
-      setProfessionalSlots([]);
-    }
-    return () => {
-      mounted = false;
-    };
-  }, [tenantId, currentProfessional?.id, selectedDate, serviceDuration]);
+    fetchProfessionalAgendaSlots(tenantId, currentProfessional, selectedDate, serviceDuration)
+      .then(items => {
+        if (mounted) setSlots({ key: slotKey, items, failed: false });
+      })
+      .catch(() => {
+        if (mounted) setSlots({ key: slotKey, items: [], failed: true });
+      });
+    return () => { mounted = false; };
+  }, [tenantId, currentProfessional, selectedDate, selectedService, serviceDuration, slotKey]);
 
   // Resetear hora si la hora seleccionada ya no es válida para la nueva fecha/profesional
   useEffect(() => {
@@ -262,7 +247,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
       setErrorMsg('Selecciona un profesional para tu atención.');
       return;
     }
-    if (!selectedTime) {
+    if (!selectedSlotAvailable) {
       setErrorMsg('Selecciona un horario disponible para tu cita.');
       return;
     }
@@ -328,12 +313,8 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
         result.error ||
           'El horario seleccionado ya no está disponible (ha sido reservado o bloqueado). Por favor elige otro horario.'
       );
-      // Revalidar y actualizar turnos en tiempo real
-      if (currentProfessional) {
-        fetchProfessionalAgendaSlots(tenantId, currentProfessional, selectedDate, serviceDuration).then(
-          (fresh) => setProfessionalSlots(fresh)
-        );
-      }
+      setSelectedTime('');
+      setSlotAttempt(n => n + 1);
       return;
     }
 
@@ -510,9 +491,10 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
                 1. Selecciona el Servicio
               </label>
               <select
-                value={selectedServiceId}
+                value={selectedService ? selectedServiceId : ''}
                 onChange={(e) => {
                   setSelectedServiceId(e.target.value);
+                  setSelectedTime('');
                   const s = services.find((srv) => srv.id === e.target.value);
                   if (s?.attributes?.professional_id) {
                     setSelectedProfId(s.attributes.professional_id as string);
@@ -520,6 +502,7 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
                 }}
                 className="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-stone-900 dark:text-white focus:outline-none text-xs focus:ring-1 focus:ring-stone-400"
               >
+                {!selectedService && <option value="" disabled>Servicio no disponible. Elige otro servicio.</option>}
                 {services.map((srv) => {
                   const srvDuration = typeof srv.attributes?.duration_minutes === 'number' && srv.attributes.duration_minutes > 0 ? `${srv.attributes.duration_minutes} min` : null;
                   return (
@@ -543,10 +526,16 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
                   2. Especialista / Profesional
                 </label>
                 <span className="text-[10px] text-stone-500 dark:text-stone-400">
-                  {availableProfessionals.length} disponible{availableProfessionals.length !== 1 ? 's' : ''} para este servicio
+                  {directoryState === 'ready' && `${availableProfessionals.length} disponible${availableProfessionals.length !== 1 ? 's' : ''} para este servicio`}
                 </span>
               </div>
-              {availableProfessionals.length === 0 ? (
+              {directoryState === 'loading' ? (
+                <p role="status">Consultando profesionales…</p>
+              ) : directoryState === 'error' ? (
+                <p role="alert">No se pudo cargar la agenda.{' '}
+                  <button type="button" onClick={onRetryDirectory} className="font-semibold underline">Reintentar</button>
+                </p>
+              ) : availableProfessionals.length === 0 ? (
                 <div className="p-3.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs text-center font-medium">
                   No hay profesionales o especialistas asignados actualmente a este servicio.
                 </div>
@@ -663,7 +652,15 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
                 )}
               </div>
 
-              {professionalSlots.length === 0 ? (
+              {!currentProfessional || !selectedService || !selectedDate ? (
+                <p className="text-xs">Elige servicio, profesional y fecha para ver los horarios.</p>
+              ) : slots?.key !== slotKey ? (
+                <p role="status">Consultando horarios…</p>
+              ) : slots.failed ? (
+                <p role="alert">No se pudo consultar la disponibilidad.{' '}
+                  <button type="button" onClick={() => setSlotAttempt(n => n + 1)} className="font-semibold underline">Reintentar</button>
+                </p>
+              ) : professionalSlots.length === 0 ? (
                 <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-950/80 border border-dashed border-stone-300 dark:border-stone-800 text-center space-y-1.5">
                   <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
                     Sin atención programada para esta fecha
@@ -803,7 +800,7 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
           <button
             type="submit"
             form="service-booking-form"
-            disabled={bookingCooldownRemaining > 0 || isSubmitting}
+            disabled={!selectedSlotAvailable || bookingCooldownRemaining > 0 || isSubmitting}
             className="w-full py-3 rounded-2xl text-white text-xs font-bold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:brightness-105 active:scale-98"
             style={{ backgroundColor: primaryColor }}
           >

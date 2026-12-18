@@ -4025,41 +4025,45 @@ export function computePublicAgendaSlotsFromIntervals(
   });
 }
 
+// La agenda pública no debe leer ni actualizar la caché privada de administración.
+export async function fetchPublicProfessionals(tenantId: string): Promise<ProfessionalItem[]> {
+  if (!isValidUUID(tenantId)) throw new Error('Tienda no válida.');
+  const response = await fetch(
+    '/api/appointments/availability?view=professionals&tenantId=' + encodeURIComponent(tenantId),
+    { cache: 'no-store' }
+  );
+  const data = response.ok ? await response.json() : null;
+  if (data?.success !== true || !Array.isArray(data.professionals)) {
+    throw new Error('No se pudo consultar la lista de profesionales.');
+  }
+  return data.professionals.flatMap((row: any) => {
+    if (row?.tenant_id !== tenantId || row.is_active !== true || !isValidUUID(row.id) ||
+        !Array.isArray(row.schedule) || row.schedule.length !== 7) return [];
+    const item = sanitizeProfessionalItem({
+      id: row.id, tenant_id: tenantId, name: row.name, specialty: row.specialty,
+      service_ids: row.service_ids, schedule: row.schedule, is_active: true,
+    }, tenantId);
+    return item?.serviceIds?.length ? [item] : [];
+  });
+}
+
 export async function fetchProfessionalAgendaSlots(
   tenantId: string,
   professional: ProfessionalItem,
   dateStr: string,
   serviceDurationMinutes: number = 60
 ): Promise<ProfessionalAgendaSlot[]> {
-  try {
-    // 1. Consultar endpoint seguro de disponibilidad (cero exposición de datos privados)
-    const res = await fetch(
-      `/api/appointments/availability?tenantId=${encodeURIComponent(tenantId)}&professionalId=${encodeURIComponent(
-        professional.id
-      )}&date=${encodeURIComponent(dateStr)}`
-    );
-
-    if (res.ok) {
-      const data = await res.json().catch(() => null);
-      if (data?.success && Array.isArray(data.intervals)) {
-        return computePublicAgendaSlotsFromIntervals(
-          professional,
-          dateStr,
-          serviceDurationMinutes,
-          data.intervals
-        );
-      }
-    }
-  } catch (err) {
-    console.warn('[CentralBo Agenda] Error al consultar API de disponibilidad, usando cálculo local:', err);
+  if (professional.tenant_id !== tenantId || !professional.isActive) return [];
+  const query = new URLSearchParams({ tenantId, professionalId: professional.id, date: dateStr });
+  const response = await fetch('/api/appointments/availability?' + query, { cache: 'no-store' });
+  const data = response.ok ? await response.json() : null;
+  if (data?.success !== true || !Array.isArray(data.intervals) ||
+      !data.intervals.every((i: any) => typeof i?.startTime === 'string' &&
+        /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(i.startTime) &&
+        Number.isInteger(i.durationMinutes) && i.durationMinutes > 0)) {
+    throw new Error('No se pudo verificar la disponibilidad.');
   }
-
-  // Fallback si la API no está disponible
-  await Promise.all([
-    fetchStoreAppointmentBlocks(tenantId).catch(() => []),
-    fetchStoreAppointments(tenantId).catch(() => []),
-  ]);
-  return getProfessionalAgendaSlots(tenantId, professional, dateStr, serviceDurationMinutes);
+  return computePublicAgendaSlotsFromIntervals(professional, dateStr, serviceDurationMinutes, data.intervals);
 }
 
 // ----------------------------------------------------------------------------

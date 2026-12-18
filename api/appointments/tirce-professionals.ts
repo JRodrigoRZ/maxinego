@@ -1,13 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 
 // Narrow public projection for the professional expressly presented by Tirce.
-const TENANT_ID = '9e371582-a1a4-4bcf-bc8a-f389906c51a8';
+export const TENANT_ID = '9e371582-a1a4-4bcf-bc8a-f389906c51a8';
 const PROFESSIONAL_ID = '1f301142-0ca8-4f3b-84b0-832f52c01259';
 const CONFIRMED_NAME = 'Jacqueline Gutiérrez Quiroga';
 const ALLOWED_SLOTS = ['dayOfWeek', 'isOpen', 'startTime', 'endTime'] as const;
 type ScheduleField = typeof ALLOWED_SLOTS[number];
 
-function publicSchedule(value: unknown) {
+export function publicSchedule(value: unknown) {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
     if (!item || typeof item !== 'object') return [];
