@@ -92,6 +92,7 @@ import { StorePWAInstallButton } from './publicStore/StorePWAInstallButton';
 import { StoreHighlights } from './publicStore/StoreHighlights';
 import { PublicStorePromotions } from './publicStore/PublicStorePromotions';
 import { ChatWidget } from './chat/ChatWidget';
+import { isSushiBill, SushiBillStorefront } from './publicStore/sushibill/SushiBillStorefront';
 import { resolveStoreTemplate } from './publicStore/storeTemplateSystem';
 import { StoreModelHeroShowcase } from './publicStore/StoreModelHeroShowcase';
 import { TirceStorefront } from './publicStore/tirce/TirceStorefront';
@@ -596,6 +597,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     : isRestaurant
     ? (appearance.brandPrimaryColor && appearance.brandPrimaryColor !== '#2563eb' ? appearance.brandPrimaryColor : '#d97706')
     : (appearance.brandPrimaryColor || '#2563eb');
+  const sushiBill = isSushiBill(store);
   const totalCartCount = cartItems.reduce((acc, it) => acc + it.quantity, 0);
   const cartSubtotal = cartItems.reduce((acc, it) => acc + it.price * it.quantity, 0);
 
@@ -644,6 +646,13 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           : 'bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100'
       }`}
     >
+      {sushiBill ? (
+        <SushiBillStorefront products={products} categories={categories}
+          logo={profile.logoUrl || store.logo_url}
+          whatsapp={profile.whatsapp || profile.phone}
+          cartCount={totalCartCount} onCart={() => setIsCartOpen(true)}
+          onOrders={() => setIsOrdersHistoryOpen(true)} onProduct={setSelectedProduct} />
+      ) : <>
       {/* BARRA DE NAVEGACIÓN EXCLUSIVA DE LA TIENDA */}
       <header
         className={`border-b sticky top-0 z-30 transition-colors backdrop-blur-md ${
@@ -1029,6 +1038,8 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
         </div>
       </footer>
 
+      </>}
+
       {/* NOTIFICACIÓN TOAST: PRODUCTO AGREGADO */}
       {cartToast && (
         <div
@@ -1244,6 +1255,8 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           storeType={store.store_type}
           primaryColor={primaryColor}
           hasFloatingCart={cartItems.length > 0}
+          featuredLauncher={sushiBill}
+          className={sushiBill ? 'sbill-chat' : undefined}
           qrImageUrl={paymentSettings?.qrImageUrl || null}
           storeWhatsapp={profile?.whatsapp || profile?.phone || ''}
         />

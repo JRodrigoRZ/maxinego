@@ -26,6 +26,7 @@ interface ChatWidgetProps {
   storeType?: string;
   primaryColor?: string;
   hasFloatingCart?: boolean;
+  featuredLauncher?: boolean;
   className?: string;
   qrImageUrl?: string | null;
   storeWhatsapp?: string;
@@ -176,6 +177,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
   storeType = 'general',
   primaryColor = '#2563eb',
   hasFloatingCart = false,
+  featuredLauncher = false,
   className = '',
   qrImageUrl,
   storeWhatsapp,
@@ -400,14 +402,19 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
           title={`Abrir asistente virtual de ${storeName}`}
           aria-expanded={false}
           aria-haspopup="dialog"
+          data-store-chat-launcher
+          aria-label={featuredLauncher ? 'Abrir Agente Max' : undefined}
         >
-          <div className="relative flex items-center justify-center">
+          <div className="relative flex items-center justify-center" data-store-chat-icon>
             <Sparkles className="w-5 h-5 text-amber-200 animate-pulse" />
           </div>
-          <span className="text-xs font-bold tracking-wide select-none pr-1 hidden xs:inline sm:inline">
+          {featuredLauncher ? <span className="text-left pr-1">
+            <strong className="block text-sm leading-tight">Agente Max</strong>
+            <span className="block text-[11px] text-orange-100">¿Te ayudo a elegir?</span>
+          </span> : <span className="text-xs font-bold tracking-wide select-none pr-1 hidden xs:inline sm:inline">
             Atención IA
-          </span>
-          <span className="flex h-2.5 w-2.5 relative">
+          </span>}
+          <span className={featuredLauncher ? 'hidden' : 'flex h-2.5 w-2.5 relative'}>
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
           </span>
