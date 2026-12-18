@@ -3306,7 +3306,7 @@ export async function fetchStoreProfessionals(tenantId: string): Promise<Profess
       if (error.code === 'PGRST205' || error.message?.includes('professionals')) {
         console.info(
           '[CentralBo StoreAdmin] Tabla "public.professionals" no detectada aún en Supabase cache. ' +
-          'Ejecute supabase/12_create_professionals_table.sql en el SQL Editor para habilitar persistencia remota completa.'
+          'Revise supabase/04_validation_tests.sql y los permisos del comercio antes de cambiar el esquema.'
         );
       } else {
         console.warn('[CentralBo StoreAdmin] Error al consultar profesionales en Supabase:', error.message);
@@ -5294,7 +5294,7 @@ export async function fetchPublicActivePromotions(tenantId: string): Promise<Pro
     console.warn('[CentralBo PublicStore] Aviso al consultar endpoint de promociones activas:', err);
   }
 
-  // 2. Consulta directa a Supabase (anon client según RLS de 16_add_promotions_public_rls.sql)
+  // 2. Consulta directa sujeta a RLS. La lectura pública usa la API de promociones.
   try {
     const { data, error } = await supabase
       .from('promotions')

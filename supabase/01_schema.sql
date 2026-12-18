@@ -1,237 +1,890 @@
--- ============================================================================
--- FASE 1: BASE DE DATOS Y SEGURIDAD — SAAS MARKETPLACE VERTICALIZADO
--- 01_schema.sql: Tipos, Tablas, Relaciones e Índices
--- ============================================================================
+-- Maxinego · Estructura de CentralBo, PostgreSQL 17.6 · 2026-12-18
+-- Solo referencia y reconstrucción en una base VACÍA con Auth y Storage.
+-- NO aplicar en CentralBo. No es una migración. Se revierte por defecto.
+-- Las concesiones documentan el estado observado, no una recomendación de acceso.
+BEGIN;
+SET LOCAL search_path = public, extensions;
 
--- Habilitar extensión para UUIDs
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+DO $guard$
+BEGIN
+  IF EXISTS (SELECT FROM pg_class WHERE relnamespace = 'public'::regnamespace
+             AND relkind IN ('r','p','v','m','f','S')) THEN
+    RAISE EXCEPTION 'La reconstrucción exige un esquema public vacío';
+  END IF;
+END
+$guard$;
 
--- ----------------------------------------------------------------------------
--- 1. TIPOS ENUMERADOS
--- ----------------------------------------------------------------------------
+-- Tipos
+CREATE TYPE public.category_status AS ENUM ('activo', 'inactivo');
+CREATE TYPE public.order_status AS ENUM ('pendiente', 'recibido', 'pagado', 'en_preparacion', 'despachado', 'completado', 'cancelado');
+CREATE TYPE public.product_status AS ENUM ('activo', 'inactivo', 'borrador');
+CREATE TYPE public.store_status AS ENUM ('activo', 'inactivo', 'suspendido', 'prueba');
+CREATE TYPE public.store_type AS ENUM ('general', 'restaurante', 'moda', 'servicios');
+CREATE TYPE public.store_user_role AS ENUM ('admin', 'staff', 'superadmin');
 
--- Tipos de tienda (Verticales del marketplace)
-DO $$ BEGIN
-    CREATE TYPE store_type AS ENUM (
-        'general',
-        'restaurante',
-        'moda',
-        'servicios'
+-- Tablas y restricciones locales. Las claves foráneas se crean al final.
+
+CREATE TABLE public.stores (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  name character varying(255) NOT NULL,
+  slug character varying(255),
+  store_type store_type DEFAULT 'general'::store_type NOT NULL,
+  status store_status DEFAULT 'prueba'::store_status NOT NULL,
+  logo_url text,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL,
+  profile jsonb DEFAULT '{}'::jsonb,
+  appearance jsonb DEFAULT '{}'::jsonb,
+  schedule jsonb DEFAULT '[]'::jsonb,
+  shipping jsonb DEFAULT '{}'::jsonb,
+  scheduled_orders jsonb DEFAULT '{}'::jsonb,
+  payment_settings jsonb DEFAULT '{}'::jsonb,
+  vertical_config jsonb DEFAULT '{}'::jsonb,
+  plan_id text,
+  CONSTRAINT stores_pkey PRIMARY KEY (id),
+  CONSTRAINT stores_plan_id_check CHECK ((plan_id = ANY (ARRAY['free'::text, 'basic'::text, 'pro'::text]))),
+  CONSTRAINT stores_slug_key UNIQUE (slug)
+);
+ALTER TABLE public.stores ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE public.store_users (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tenant_id uuid NOT NULL,
+  user_id uuid NOT NULL,
+  role store_user_role DEFAULT 'admin'::store_user_role NOT NULL,
+  full_name character varying(255),
+  email character varying(255),
+  is_active boolean DEFAULT true NOT NULL,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT store_users_pkey PRIMARY KEY (id),
+  CONSTRAINT uq_tenant_user UNIQUE (tenant_id, user_id)
+);
+ALTER TABLE public.store_users ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE public.categories (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tenant_id uuid NOT NULL,
+  name character varying(255) NOT NULL,
+  status category_status DEFAULT 'activo'::category_status NOT NULL,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT categories_pkey PRIMARY KEY (id)
+);
+ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE public.products (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tenant_id uuid NOT NULL,
+  category_id uuid,
+  name character varying(255) NOT NULL,
+  description text,
+  price numeric(12,2) NOT NULL,
+  is_available boolean DEFAULT true NOT NULL,
+  image_url text,
+  status product_status DEFAULT 'activo'::product_status NOT NULL,
+  attributes jsonb DEFAULT '{}'::jsonb NOT NULL,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT products_pkey PRIMARY KEY (id),
+  CONSTRAINT products_price_check CHECK ((price >= (0)::numeric))
+);
+ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE public.orders (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tenant_id uuid NOT NULL,
+  customer_id uuid,
+  customer_name character varying(255),
+  customer_email character varying(255),
+  customer_phone character varying(50),
+  status order_status DEFAULT 'pendiente'::order_status NOT NULL,
+  total numeric(12,2) DEFAULT 0.00 NOT NULL,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT orders_pkey PRIMARY KEY (id),
+  CONSTRAINT orders_total_check CHECK ((total >= (0)::numeric))
+);
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE public.order_items (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tenant_id uuid NOT NULL,
+  order_id uuid NOT NULL,
+  product_id uuid NOT NULL,
+  quantity integer NOT NULL,
+  unit_price numeric(12,2) NOT NULL,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT order_items_pkey PRIMARY KEY (id),
+  CONSTRAINT order_items_quantity_check CHECK ((quantity > 0)),
+  CONSTRAINT order_items_unit_price_check CHECK ((unit_price >= (0)::numeric))
+);
+ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE public.professionals (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tenant_id uuid NOT NULL,
+  name character varying(150) NOT NULL,
+  specialty character varying(150),
+  phone character varying(50),
+  avatar_url text,
+  is_active boolean DEFAULT true NOT NULL,
+  service_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+  schedule jsonb DEFAULT '[]'::jsonb NOT NULL,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT professionals_pkey PRIMARY KEY (id)
+);
+ALTER TABLE public.professionals ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE public.appointments (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tenant_id uuid NOT NULL,
+  service_id uuid NOT NULL,
+  service_name character varying(255) NOT NULL,
+  professional_id uuid NOT NULL,
+  professional_name character varying(150) NOT NULL,
+  customer_name character varying(150) NOT NULL,
+  customer_phone character varying(50) NOT NULL,
+  customer_email character varying(150) DEFAULT ''::character varying NOT NULL,
+  date date NOT NULL,
+  start_time character varying(10) NOT NULL,
+  duration_minutes integer DEFAULT 60 NOT NULL,
+  status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
+  notes text DEFAULT ''::text NOT NULL,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT appointments_duration_minutes_check CHECK ((duration_minutes > 0)),
+  CONSTRAINT appointments_pkey PRIMARY KEY (id),
+  CONSTRAINT appointments_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'confirmed'::character varying, 'rejected'::character varying])::text[])))
+);
+ALTER TABLE public.appointments ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE public.appointment_blocks (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tenant_id uuid NOT NULL,
+  professional_id uuid NOT NULL,
+  date date NOT NULL,
+  start_time character varying(10) NOT NULL,
+  duration_minutes integer DEFAULT 60 NOT NULL,
+  reason character varying(255) DEFAULT ''::character varying NOT NULL,
+  is_external boolean DEFAULT false NOT NULL,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT appointment_blocks_duration_minutes_check CHECK ((duration_minutes > 0)),
+  CONSTRAINT appointment_blocks_pkey PRIMARY KEY (id)
+);
+ALTER TABLE public.appointment_blocks ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE public.promotions (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tenant_id uuid NOT NULL,
+  code character varying(50) NOT NULL,
+  discount_type character varying(20) NOT NULL,
+  discount_value numeric(10,2) NOT NULL,
+  start_date date NOT NULL,
+  end_date date NOT NULL,
+  min_purchase numeric(10,2) DEFAULT 0 NOT NULL,
+  is_active boolean DEFAULT true NOT NULL,
+  created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
+  updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
+  CONSTRAINT chk_promotions_dates CHECK ((end_date >= start_date)),
+  CONSTRAINT promotions_discount_type_check CHECK (((discount_type)::text = ANY ((ARRAY['percentage'::character varying, 'fixed'::character varying])::text[]))),
+  CONSTRAINT promotions_discount_value_check CHECK ((discount_value > (0)::numeric)),
+  CONSTRAINT promotions_min_purchase_check CHECK ((min_purchase >= (0)::numeric)),
+  CONSTRAINT promotions_pkey PRIMARY KEY (id),
+  CONSTRAINT uq_promotions_tenant_code UNIQUE (tenant_id, code)
+);
+ALTER TABLE public.promotions ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE public.appointment_blocks
+  ADD CONSTRAINT appointment_blocks_professional_id_fkey FOREIGN KEY (professional_id) REFERENCES professionals(id) ON DELETE CASCADE;
+
+ALTER TABLE public.appointment_blocks
+  ADD CONSTRAINT appointment_blocks_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES stores(id) ON DELETE CASCADE;
+
+ALTER TABLE public.appointments
+  ADD CONSTRAINT appointments_professional_id_fkey FOREIGN KEY (professional_id) REFERENCES professionals(id) ON DELETE CASCADE;
+
+ALTER TABLE public.appointments
+  ADD CONSTRAINT appointments_service_id_fkey FOREIGN KEY (service_id) REFERENCES products(id) ON DELETE RESTRICT;
+
+ALTER TABLE public.appointments
+  ADD CONSTRAINT appointments_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES stores(id) ON DELETE CASCADE;
+
+ALTER TABLE public.categories
+  ADD CONSTRAINT categories_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES stores(id) ON DELETE CASCADE;
+
+ALTER TABLE public.order_items
+  ADD CONSTRAINT order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE;
+
+ALTER TABLE public.order_items
+  ADD CONSTRAINT order_items_product_id_fkey FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT;
+
+ALTER TABLE public.order_items
+  ADD CONSTRAINT order_items_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES stores(id) ON DELETE CASCADE;
+
+ALTER TABLE public.orders
+  ADD CONSTRAINT orders_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES stores(id) ON DELETE CASCADE;
+
+ALTER TABLE public.products
+  ADD CONSTRAINT products_category_id_fkey FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL;
+
+ALTER TABLE public.products
+  ADD CONSTRAINT products_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES stores(id) ON DELETE CASCADE;
+
+ALTER TABLE public.professionals
+  ADD CONSTRAINT professionals_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES stores(id) ON DELETE CASCADE;
+
+ALTER TABLE public.promotions
+  ADD CONSTRAINT promotions_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES stores(id) ON DELETE CASCADE;
+
+ALTER TABLE public.store_users
+  ADD CONSTRAINT store_users_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES stores(id) ON DELETE CASCADE;
+
+-- Índices adicionales a los de unicidad y claves primarias
+CREATE INDEX idx_appointment_blocks_prof_date ON public.appointment_blocks USING btree (professional_id, date);
+CREATE INDEX idx_appointment_blocks_tenant_id ON public.appointment_blocks USING btree (tenant_id);
+CREATE INDEX idx_appointments_prof_date ON public.appointments USING btree (professional_id, date);
+CREATE INDEX idx_appointments_tenant_date ON public.appointments USING btree (tenant_id, date);
+CREATE INDEX idx_appointments_tenant_id ON public.appointments USING btree (tenant_id);
+CREATE INDEX idx_categories_tenant ON public.categories USING btree (tenant_id);
+CREATE INDEX idx_categories_tenant_status ON public.categories USING btree (tenant_id, status);
+CREATE INDEX idx_order_items_order ON public.order_items USING btree (order_id);
+CREATE INDEX idx_order_items_product ON public.order_items USING btree (product_id);
+CREATE INDEX idx_order_items_tenant ON public.order_items USING btree (tenant_id);
+CREATE INDEX idx_orders_customer ON public.orders USING btree (customer_id);
+CREATE INDEX idx_orders_tenant ON public.orders USING btree (tenant_id);
+CREATE INDEX idx_orders_tenant_created ON public.orders USING btree (tenant_id, created_at DESC);
+CREATE INDEX idx_orders_tenant_status ON public.orders USING btree (tenant_id, status);
+CREATE INDEX idx_products_attributes ON public.products USING gin (attributes);
+CREATE INDEX idx_products_tenant ON public.products USING btree (tenant_id);
+CREATE INDEX idx_products_tenant_category ON public.products USING btree (tenant_id, category_id);
+CREATE INDEX idx_products_tenant_status ON public.products USING btree (tenant_id, status);
+CREATE INDEX professionals_tenant_active_idx ON public.professionals USING btree (tenant_id, is_active);
+CREATE INDEX professionals_tenant_id_idx ON public.professionals USING btree (tenant_id);
+CREATE INDEX idx_promotions_tenant_active ON public.promotions USING btree (tenant_id, is_active);
+CREATE INDEX idx_promotions_tenant_id ON public.promotions USING btree (tenant_id);
+CREATE INDEX idx_store_users_role ON public.store_users USING btree (tenant_id, role);
+CREATE INDEX idx_store_users_tenant ON public.store_users USING btree (tenant_id);
+CREATE INDEX idx_store_users_user ON public.store_users USING btree (user_id);
+
+-- Funciones de la aplicación. El SELECT de permisos se comprueba aparte.
+
+CREATE FUNCTION public.create_appointment_atomic(p_id uuid, p_tenant_id uuid, p_service_id uuid, p_service_name character varying, p_professional_id uuid, p_professional_name character varying, p_customer_name character varying, p_customer_phone character varying, p_customer_email character varying, p_date date, p_start_time character varying, p_duration_minutes integer, p_notes text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+    v_lock_key BIGINT;
+    v_req_start_m INTEGER;
+    v_req_end_m INTEGER;
+    v_inserted_row public.appointments%ROWTYPE;
+    v_h INTEGER;
+    v_m INTEGER;
+BEGIN
+
+    -- ========================================================
+    -- 1. LOCK TRANSACCIONAL
+    --
+    -- Mismo profesional + misma fecha = mismo lock.
+    -- El lock vive únicamente durante la transacción.
+    -- ========================================================
+
+    v_lock_key := hashtext(
+        p_professional_id::text || ':' || p_date::text
     );
-EXCEPTION
-    WHEN duplicate_object THEN null;
-END $$;
 
--- Estados del comercio
-DO $$ BEGIN
-    CREATE TYPE store_status AS ENUM (
-        'activo',
-        'inactivo',
-        'suspendido',
-        'prueba'
+    PERFORM pg_advisory_xact_lock(v_lock_key);
+
+    -- ========================================================
+    -- 2. CONVERTIR HORA DE INICIO A MINUTOS
+    -- ========================================================
+
+    v_h := split_part(p_start_time, ':', 1)::integer;
+    v_m := split_part(p_start_time, ':', 2)::integer;
+
+    v_req_start_m := v_h * 60 + v_m;
+    v_req_end_m := v_req_start_m + p_duration_minutes;
+
+    -- ========================================================
+    -- 3. COMPROBAR SOLAPAMIENTO CON CITAS
+    -- ========================================================
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.appointments a
+        WHERE a.professional_id = p_professional_id
+          AND a.date = p_date
+          AND a.status IN ('pending', 'confirmed')
+          AND (
+              v_req_start_m < (
+                  split_part(a.start_time, ':', 1)::integer * 60
+                  + split_part(a.start_time, ':', 2)::integer
+                  + a.duration_minutes
+              )
+              AND
+              v_req_end_m > (
+                  split_part(a.start_time, ':', 1)::integer * 60
+                  + split_part(a.start_time, ':', 2)::integer
+              )
+          )
+    ) THEN
+
+        RETURN jsonb_build_object(
+            'success', false,
+            'error', 'OVERLAP_CONFLICT_APPOINTMENT',
+            'message',
+                'El horario seleccionado ya no está disponible (ha sido reservado por otro cliente).'
+        );
+
+    END IF;
+
+    -- ========================================================
+    -- 4. COMPROBAR SOLAPAMIENTO CON BLOQUEOS
+    -- ========================================================
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.appointment_blocks b
+        WHERE b.professional_id = p_professional_id
+          AND b.date = p_date
+          AND (
+              v_req_start_m < (
+                  split_part(b.start_time, ':', 1)::integer * 60
+                  + split_part(b.start_time, ':', 2)::integer
+                  + b.duration_minutes
+              )
+              AND
+              v_req_end_m > (
+                  split_part(b.start_time, ':', 1)::integer * 60
+                  + split_part(b.start_time, ':', 2)::integer
+              )
+          )
+    ) THEN
+
+        RETURN jsonb_build_object(
+            'success', false,
+            'error', 'OVERLAP_CONFLICT_BLOCK',
+            'message',
+                'El horario seleccionado se encuentra bloqueado por la administración.'
+        );
+
+    END IF;
+
+    -- ========================================================
+    -- 5. INSERT ATÓMICO
+    -- ========================================================
+
+    INSERT INTO public.appointments (
+        id,
+        tenant_id,
+        service_id,
+        service_name,
+        professional_id,
+        professional_name,
+        customer_name,
+        customer_phone,
+        customer_email,
+        date,
+        start_time,
+        duration_minutes,
+        status,
+        notes
+    )
+    VALUES (
+        COALESCE(p_id, gen_random_uuid()),
+        p_tenant_id,
+        p_service_id,
+        p_service_name,
+        p_professional_id,
+        p_professional_name,
+        p_customer_name,
+        p_customer_phone,
+        COALESCE(p_customer_email, ''),
+        p_date,
+        p_start_time,
+        p_duration_minutes,
+        'pending',
+        COALESCE(p_notes, '')
+    )
+    RETURNING *
+    INTO v_inserted_row;
+
+    -- ========================================================
+    -- 6. RESPUESTA
+    -- ========================================================
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'appointment', to_jsonb(v_inserted_row)
     );
-EXCEPTION
-    WHEN duplicate_object THEN null;
-END $$;
 
--- Roles de usuario dentro del comercio
-DO $$ BEGIN
-    CREATE TYPE store_user_role AS ENUM (
-        'admin',
-        'staff',
-        'superadmin'
+END;
+$function$;
+
+CREATE FUNCTION public.get_public_occupied_intervals(p_tenant_id uuid, p_professional_id uuid, p_date date)
+ RETURNS TABLE(start_time character varying, duration_minutes integer)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+BEGIN
+
+    -- Validar tienda activa o en prueba.
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.stores s
+        WHERE s.id = p_tenant_id
+          AND s.status IN ('activo', 'prueba')
+    ) THEN
+        RETURN;
+    END IF;
+
+    -- Validar profesional perteneciente al tenant y activo.
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.professionals p
+        WHERE p.id = p_professional_id
+          AND p.tenant_id = p_tenant_id
+          AND p.is_active = true
+    ) THEN
+        RETURN;
+    END IF;
+
+    -- Citas activas.
+    RETURN QUERY
+    SELECT
+        a.start_time,
+        a.duration_minutes
+    FROM public.appointments a
+    WHERE a.tenant_id = p_tenant_id
+      AND a.professional_id = p_professional_id
+      AND a.date = p_date
+      AND a.status IN ('pending', 'confirmed');
+
+    -- Bloqueos administrativos.
+    RETURN QUERY
+    SELECT
+        b.start_time,
+        b.duration_minutes
+    FROM public.appointment_blocks b
+    WHERE b.tenant_id = p_tenant_id
+      AND b.professional_id = p_professional_id
+      AND b.date = p_date;
+
+END;
+$function$;
+
+CREATE FUNCTION public.get_user_tenant_ids()
+ RETURNS TABLE(tenant_id uuid)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+BEGIN
+    RETURN QUERY
+    SELECT su.tenant_id
+    FROM store_users su
+    WHERE su.user_id = auth.uid()
+      AND su.is_active = TRUE;
+END;
+$function$;
+
+CREATE FUNCTION public.is_superadmin()
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1
+        FROM public.store_users AS su
+        WHERE su.user_id = auth.uid()
+          AND su.role::text = 'superadmin'
+          AND su.is_active IS TRUE
     );
-EXCEPTION
-    WHEN duplicate_object THEN null;
-END $$;
+END;
+$function$;
 
--- Estado de categorías
-DO $$ BEGIN
-    CREATE TYPE category_status AS ENUM (
-        'activo',
-        'inactivo'
+CREATE FUNCTION public.is_tenant_admin(check_tenant_id uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+BEGIN
+    RETURN (
+        is_superadmin()
+        OR EXISTS (
+            SELECT 1
+            FROM store_users su
+            WHERE su.tenant_id = check_tenant_id
+              AND su.user_id = auth.uid()
+              AND su.role IN ('admin', 'superadmin')
+              AND su.is_active = TRUE
+        )
     );
-EXCEPTION
-    WHEN duplicate_object THEN null;
-END $$;
+END;
+$function$;
 
--- Estado de productos
-DO $$ BEGIN
-    CREATE TYPE product_status AS ENUM (
-        'activo',
-        'inactivo',
-        'borrador'
-    );
-EXCEPTION
-    WHEN duplicate_object THEN null;
-END $$;
+CREATE FUNCTION public.require_authorized_store_plan_write()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+BEGIN
+    IF CURRENT_USER <> 'service_role' THEN
+        RAISE EXCEPTION 'El plan del comercio requiere una operación administrativa autorizada.'
+            USING ERRCODE = '42501';
+    END IF;
 
--- Estados de pedidos
-DO $$ BEGIN
-    CREATE TYPE order_status AS ENUM (
-        'pendiente',
-        'recibido',
-        'pagado',
-        'en_preparacion',
-        'despachado',
-        'completado',
-        'cancelado'
-    );
-EXCEPTION
-    WHEN duplicate_object THEN null;
-END $$;
+    IF NEW.plan_id IS NULL THEN
+        RAISE EXCEPTION 'El plan del comercio es obligatorio para el alta o cambio de plan.'
+            USING ERRCODE = '23502';
+    END IF;
 
--- ----------------------------------------------------------------------------
--- 2. FUNCIÓN PARA ACTUALIZACIÓN AUTOMÁTICA DE updated_at
--- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION update_updated_at_column()
-RETURNS TRIGGER AS $$
+    RETURN NULL;
+END;
+$function$;
+
+CREATE FUNCTION public.update_updated_at_column()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
 BEGIN
     NEW.updated_at = NOW();
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$function$;
 
--- ----------------------------------------------------------------------------
--- 3. TABLA: COMERCIOS (stores)
--- Cada comercio representa un tenant único en la plataforma.
--- ----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS stores (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(255) NOT NULL,
-    slug VARCHAR(255) UNIQUE,
-    store_type store_type NOT NULL DEFAULT 'general',
-    status store_status NOT NULL DEFAULT 'prueba',
-    logo_url TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+-- Disparadores de filas
+CREATE TRIGGER professionals_updated_at BEFORE UPDATE ON public.professionals FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER stores_plan_protected_on_update AFTER UPDATE ON public.stores FOR EACH ROW WHEN ((old.plan_id IS DISTINCT FROM new.plan_id)) EXECUTE FUNCTION require_authorized_store_plan_write();
+CREATE TRIGGER stores_plan_required_on_insert AFTER INSERT ON public.stores FOR EACH ROW EXECUTE FUNCTION require_authorized_store_plan_write();
+CREATE TRIGGER trg_appointment_blocks_updated_at BEFORE UPDATE ON public.appointment_blocks FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER trg_appointments_updated_at BEFORE UPDATE ON public.appointments FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER trg_categories_updated_at BEFORE UPDATE ON public.categories FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER trg_orders_updated_at BEFORE UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER trg_products_updated_at BEFORE UPDATE ON public.products FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER trg_promotions_updated_at BEFORE UPDATE ON public.promotions FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER trg_store_users_updated_at BEFORE UPDATE ON public.store_users FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER trg_stores_updated_at BEFORE UPDATE ON public.stores FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
-CREATE TRIGGER trg_stores_updated_at
-    BEFORE UPDATE ON stores
-    FOR EACH ROW
-    EXECUTE FUNCTION update_updated_at_column();
+-- Acceso a filas. Las políticas públicas de profesionales y promociones
+-- de los scripts antiguos no están presentes en el catálogo actual.
 
--- ----------------------------------------------------------------------------
--- 4. TABLA: USUARIOS DEL COMERCIO (store_users)
--- Asocia un usuario de auth.users con un comercio (multi-tenant).
--- ----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS store_users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL, -- Referencia a auth.users(id) en Supabase
-    role store_user_role NOT NULL DEFAULT 'admin',
-    full_name VARCHAR(255),
-    email VARCHAR(255),
-    is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_tenant_user UNIQUE(tenant_id, user_id)
-);
+CREATE POLICY appointment_blocks_tenant_delete ON public.appointment_blocks
+  AS PERMISSIVE FOR DELETE TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
 
-CREATE INDEX IF NOT EXISTS idx_store_users_tenant ON store_users(tenant_id);
-CREATE INDEX IF NOT EXISTS idx_store_users_user ON store_users(user_id);
-CREATE INDEX IF NOT EXISTS idx_store_users_role ON store_users(tenant_id, role);
+CREATE POLICY appointment_blocks_tenant_insert ON public.appointment_blocks
+  AS PERMISSIVE FOR INSERT TO authenticated
+  WITH CHECK (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
 
-CREATE TRIGGER trg_store_users_updated_at
-    BEFORE UPDATE ON store_users
-    FOR EACH ROW
-    EXECUTE FUNCTION update_updated_at_column();
+CREATE POLICY appointment_blocks_tenant_select ON public.appointment_blocks
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
 
--- ----------------------------------------------------------------------------
--- 5. TABLA: CATEGORÍAS (categories)
--- Cada categoría pertenece a un único comercio (tenant_id).
--- ----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS categories (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
-    name VARCHAR(255) NOT NULL,
-    status category_status NOT NULL DEFAULT 'activo',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+CREATE POLICY appointment_blocks_tenant_update ON public.appointment_blocks
+  AS PERMISSIVE FOR UPDATE TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()))
+  WITH CHECK (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
 
-CREATE INDEX IF NOT EXISTS idx_categories_tenant ON categories(tenant_id);
-CREATE INDEX IF NOT EXISTS idx_categories_tenant_status ON categories(tenant_id, status);
+CREATE POLICY appointments_tenant_delete ON public.appointments
+  AS PERMISSIVE FOR DELETE TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
 
-CREATE TRIGGER trg_categories_updated_at
-    BEFORE UPDATE ON categories
-    FOR EACH ROW
-    EXECUTE FUNCTION update_updated_at_column();
+CREATE POLICY appointments_tenant_insert ON public.appointments
+  AS PERMISSIVE FOR INSERT TO authenticated
+  WITH CHECK ((((status)::text = 'pending'::text) AND ((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin())));
 
--- ----------------------------------------------------------------------------
--- 6. TABLA: PRODUCTOS (products)
--- Cada producto pertenece a un comercio y opcionalmente a una categoría del mismo comercio.
--- El campo attributes (JSONB) permite particularidades por vertical (tallas/colores para moda,
--- alérgenos/ingredientes para restaurantes, duración para servicios) sin romper el esquema.
--- ----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS products (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
-    category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
-    name VARCHAR(255) NOT NULL,
-    description TEXT,
-    price NUMERIC(12, 2) NOT NULL CHECK (price >= 0),
-    is_available BOOLEAN NOT NULL DEFAULT TRUE,
-    image_url TEXT,
-    status product_status NOT NULL DEFAULT 'activo',
-    attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+CREATE POLICY appointments_tenant_select ON public.appointments
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
 
-CREATE INDEX IF NOT EXISTS idx_products_tenant ON products(tenant_id);
-CREATE INDEX IF NOT EXISTS idx_products_tenant_status ON products(tenant_id, status);
-CREATE INDEX IF NOT EXISTS idx_products_tenant_category ON products(tenant_id, category_id);
-CREATE INDEX IF NOT EXISTS idx_products_attributes ON products USING gin(attributes);
+CREATE POLICY appointments_tenant_update ON public.appointments
+  AS PERMISSIVE FOR UPDATE TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()))
+  WITH CHECK (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
 
-CREATE TRIGGER trg_products_updated_at
-    BEFORE UPDATE ON products
-    FOR EACH ROW
-    EXECUTE FUNCTION update_updated_at_column();
+CREATE POLICY categories_public_read ON public.categories
+  AS PERMISSIVE FOR SELECT TO anon, authenticated
+  USING (((status = 'activo'::category_status) AND (EXISTS ( SELECT 1
+   FROM stores s
+  WHERE ((s.id = categories.tenant_id) AND (s.status = ANY (ARRAY['activo'::store_status, 'prueba'::store_status])))))));
 
--- ----------------------------------------------------------------------------
--- 7. TABLA: PEDIDOS (orders)
--- Cada pedido pertenece a un comercio y a un comprador/cliente.
--- ----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS orders (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
-    customer_id UUID, -- Opcional: ID del cliente si está autenticado
-    customer_name VARCHAR(255),
-    customer_email VARCHAR(255),
-    customer_phone VARCHAR(50),
-    status order_status NOT NULL DEFAULT 'pendiente',
-    total NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (total >= 0),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+CREATE POLICY categories_tenant_delete ON public.categories
+  AS PERMISSIVE FOR DELETE TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
 
-CREATE INDEX IF NOT EXISTS idx_orders_tenant ON orders(tenant_id);
-CREATE INDEX IF NOT EXISTS idx_orders_tenant_status ON orders(tenant_id, status);
-CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id);
-CREATE INDEX IF NOT EXISTS idx_orders_tenant_created ON orders(tenant_id, created_at DESC);
+CREATE POLICY categories_tenant_insert ON public.categories
+  AS PERMISSIVE FOR INSERT TO authenticated
+  WITH CHECK (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
 
-CREATE TRIGGER trg_orders_updated_at
-    BEFORE UPDATE ON orders
-    FOR EACH ROW
-    EXECUTE FUNCTION update_updated_at_column();
+CREATE POLICY categories_tenant_select ON public.categories
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
 
--- ----------------------------------------------------------------------------
--- 8. TABLA: DETALLE DE PEDIDOS (order_items)
--- Incluye tenant_id para reforzar la consulta directa multi-tenant y aislamiento estricto.
--- ----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS order_items (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
-    order_id UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-    product_id UUID NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
-    quantity INTEGER NOT NULL CHECK (quantity > 0),
-    unit_price NUMERIC(12, 2) NOT NULL CHECK (unit_price >= 0),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+CREATE POLICY categories_tenant_update ON public.categories
+  AS PERMISSIVE FOR UPDATE TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()))
+  WITH CHECK (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
 
-CREATE INDEX IF NOT EXISTS idx_order_items_tenant ON order_items(tenant_id);
-CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
-CREATE INDEX IF NOT EXISTS idx_order_items_product ON order_items(product_id);
+CREATE POLICY order_items_customer_select ON public.order_items
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING ((EXISTS ( SELECT 1
+   FROM orders o
+  WHERE ((o.id = order_items.order_id) AND (o.customer_id = auth.uid())))));
+
+CREATE POLICY order_items_tenant_select ON public.order_items
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY orders_customer_select ON public.orders
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING ((customer_id = auth.uid()));
+
+CREATE POLICY orders_tenant_select ON public.orders
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY orders_tenant_update ON public.orders
+  AS PERMISSIVE FOR UPDATE TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()))
+  WITH CHECK (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY products_public_read ON public.products
+  AS PERMISSIVE FOR SELECT TO anon, authenticated
+  USING (((status = 'activo'::product_status) AND (is_available = true) AND (EXISTS ( SELECT 1
+   FROM stores s
+  WHERE ((s.id = products.tenant_id) AND (s.status = ANY (ARRAY['activo'::store_status, 'prueba'::store_status])))))));
+
+CREATE POLICY products_tenant_delete ON public.products
+  AS PERMISSIVE FOR DELETE TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY products_tenant_insert ON public.products
+  AS PERMISSIVE FOR INSERT TO authenticated
+  WITH CHECK (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY products_tenant_select ON public.products
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY products_tenant_update ON public.products
+  AS PERMISSIVE FOR UPDATE TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()))
+  WITH CHECK (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY professionals_delete ON public.professionals
+  AS PERMISSIVE FOR DELETE TO authenticated
+  USING ((is_tenant_admin(tenant_id) OR is_superadmin()));
+
+CREATE POLICY professionals_insert ON public.professionals
+  AS PERMISSIVE FOR INSERT TO authenticated
+  WITH CHECK ((is_tenant_admin(tenant_id) OR is_superadmin()));
+
+CREATE POLICY professionals_select ON public.professionals
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY professionals_update ON public.professionals
+  AS PERMISSIVE FOR UPDATE TO authenticated
+  USING ((is_tenant_admin(tenant_id) OR is_superadmin()))
+  WITH CHECK ((is_tenant_admin(tenant_id) OR is_superadmin()));
+
+CREATE POLICY promotions_tenant_delete ON public.promotions
+  AS PERMISSIVE FOR DELETE TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY promotions_tenant_insert ON public.promotions
+  AS PERMISSIVE FOR INSERT TO authenticated
+  WITH CHECK (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY promotions_tenant_select ON public.promotions
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY promotions_tenant_update ON public.promotions
+  AS PERMISSIVE FOR UPDATE TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()))
+  WITH CHECK (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY store_users_tenant_select ON public.store_users
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (((tenant_id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY stores_public_read ON public.stores
+  AS PERMISSIVE FOR SELECT TO anon, authenticated
+  USING ((status = ANY (ARRAY['activo'::store_status, 'prueba'::store_status])));
+
+CREATE POLICY stores_superadmin_delete ON public.stores
+  AS PERMISSIVE FOR DELETE TO authenticated
+  USING (is_superadmin());
+
+CREATE POLICY stores_superadmin_insert ON public.stores
+  AS PERMISSIVE FOR INSERT TO authenticated
+  WITH CHECK (is_superadmin());
+
+CREATE POLICY stores_tenant_select ON public.stores
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (((id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY stores_tenant_update ON public.stores
+  AS PERMISSIVE FOR UPDATE TO authenticated
+  USING (((id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()))
+  WITH CHECK (((id IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin()));
+
+CREATE POLICY product_images_public_read ON storage.objects
+  AS PERMISSIVE FOR SELECT TO anon, authenticated
+  USING ((bucket_id = 'product-images'::text));
+
+CREATE POLICY product_images_tenant_delete ON storage.objects
+  AS PERMISSIVE FOR DELETE TO authenticated
+  USING (((bucket_id = 'product-images'::text) AND ((((storage.foldername(name))[1])::uuid IN ( SELECT get_user_tenant_ids.tenant_id
+   FROM get_user_tenant_ids() get_user_tenant_ids(tenant_id))) OR is_superadmin())));
+
+CREATE POLICY product_images_tenant_upload ON storage.objects
+  AS PERMISSIVE FOR INSERT TO authenticated
+  WITH CHECK (((bucket_id = 'product-images'::text) AND ((((storage.foldername(name))[1])::uuid IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin())));
+
+CREATE POLICY receipts_tenant_read ON storage.objects
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (((bucket_id = 'receipts'::text) AND ((((storage.foldername(name))[1])::uuid IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR is_superadmin())));
+
+CREATE POLICY receipts_upload ON storage.objects
+  AS PERMISSIVE FOR INSERT TO anon, authenticated
+  WITH CHECK (((bucket_id = 'receipts'::text) AND ((((storage.foldername(name))[1])::uuid IN ( SELECT get_user_tenant_ids() AS get_user_tenant_ids)) OR (EXISTS ( SELECT 1
+   FROM stores s
+  WHERE ((s.id = ((storage.foldername((s.name)::text))[1])::uuid) AND (s.status = ANY (ARRAY['activo'::store_status, 'prueba'::store_status]))))))));
+
+CREATE POLICY store_logos_public_read ON storage.objects
+  AS PERMISSIVE FOR SELECT TO anon, authenticated
+  USING ((bucket_id = 'store-logos'::text));
+
+CREATE POLICY store_logos_tenant_delete ON storage.objects
+  AS PERMISSIVE FOR DELETE TO authenticated
+  USING (((bucket_id = 'store-logos'::text) AND ((((storage.foldername(name))[1])::uuid IN ( SELECT get_user_tenant_ids.tenant_id
+   FROM get_user_tenant_ids() get_user_tenant_ids(tenant_id))) OR is_superadmin())));
+
+CREATE POLICY store_logos_tenant_modify ON storage.objects
+  AS PERMISSIVE FOR UPDATE TO authenticated
+  USING (((bucket_id = 'store-logos'::text) AND ((((storage.foldername(name))[1])::uuid IN ( SELECT get_user_tenant_ids.tenant_id
+   FROM get_user_tenant_ids() get_user_tenant_ids(tenant_id))) OR is_superadmin())))
+  WITH CHECK (((bucket_id = 'store-logos'::text) AND ((((storage.foldername(name))[1])::uuid IN ( SELECT get_user_tenant_ids.tenant_id
+   FROM get_user_tenant_ids() get_user_tenant_ids(tenant_id))) OR is_superadmin())));
+
+CREATE POLICY store_logos_tenant_upload ON storage.objects
+  AS PERMISSIVE FOR INSERT TO authenticated
+  WITH CHECK (((bucket_id = 'store-logos'::text) AND ((((storage.foldername(name))[1])::uuid IN ( SELECT get_user_tenant_ids.tenant_id
+   FROM get_user_tenant_ids() get_user_tenant_ids(tenant_id))) OR is_superadmin())));
+
+-- Permisos directos observados para los roles de la aplicación (PostgreSQL 17+).
+-- No usar estas concesiones como parche de seguridad sobre una instalación existente.
+
+REVOKE ALL ON TABLE public.appointment_blocks FROM PUBLIC, anon, authenticated, service_role;
+GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.appointment_blocks TO anon, authenticated, service_role;
+
+REVOKE ALL ON TABLE public.appointments FROM PUBLIC, anon, authenticated, service_role;
+GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.appointments TO anon, authenticated, service_role;
+
+REVOKE ALL ON TABLE public.categories FROM PUBLIC, anon, authenticated, service_role;
+GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.categories TO anon, authenticated, service_role;
+
+REVOKE ALL ON TABLE public.order_items FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.order_items TO anon, authenticated;
+GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.order_items TO service_role;
+
+REVOKE ALL ON TABLE public.orders FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.orders TO anon, authenticated;
+GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.orders TO service_role;
+
+REVOKE ALL ON TABLE public.products FROM PUBLIC, anon, authenticated, service_role;
+GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.products TO anon, authenticated, service_role;
+
+REVOKE ALL ON TABLE public.professionals FROM PUBLIC, anon, authenticated, service_role;
+GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.professionals TO anon, authenticated, service_role;
+
+REVOKE ALL ON TABLE public.promotions FROM PUBLIC, anon, authenticated, service_role;
+GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.promotions TO anon, authenticated, service_role;
+
+REVOKE ALL ON TABLE public.store_users FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.store_users TO anon, authenticated;
+GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.store_users TO service_role;
+
+REVOKE ALL ON TABLE public.stores FROM PUBLIC, anon, authenticated, service_role;
+GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.stores TO anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.create_appointment_atomic(uuid, uuid, uuid, character varying, uuid, character varying, character varying, character varying, character varying, date, character varying, integer, text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.create_appointment_atomic(uuid, uuid, uuid, character varying, uuid, character varying, character varying, character varying, character varying, date, character varying, integer, text) TO anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.get_public_occupied_intervals(uuid, uuid, date) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_public_occupied_intervals(uuid, uuid, date) TO anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.get_user_tenant_ids() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_user_tenant_ids() TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.is_superadmin() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_superadmin() TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.is_tenant_admin(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_tenant_admin(uuid) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.require_authorized_store_plan_write() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.require_authorized_store_plan_write() TO service_role;
+
+REVOKE ALL ON FUNCTION public.update_updated_at_column() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.update_updated_at_column() TO PUBLIC, anon, authenticated, service_role;
+
+-- Objeto de plataforma. Si ya existe, su definición se respeta.
+DO $platform$
+BEGIN
+  IF to_regprocedure('public.rls_auto_enable()') IS NULL THEN
+    EXECUTE $ddl$
+CREATE FUNCTION public.rls_auto_enable()
+ RETURNS event_trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE
+  cmd record;
+BEGIN
+  FOR cmd IN
+    SELECT *
+    FROM pg_event_trigger_ddl_commands()
+    WHERE command_tag IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+      AND object_type IN ('table','partitioned table')
+  LOOP
+     IF cmd.schema_name IS NOT NULL AND cmd.schema_name IN ('public') AND cmd.schema_name NOT IN ('pg_catalog','information_schema') AND cmd.schema_name NOT LIKE 'pg_toast%' AND cmd.schema_name NOT LIKE 'pg_temp%' THEN
+      BEGIN
+        EXECUTE format('alter table if exists %s enable row level security', cmd.object_identity);
+        RAISE LOG 'rls_auto_enable: enabled RLS on %', cmd.object_identity;
+      EXCEPTION
+        WHEN OTHERS THEN
+          RAISE LOG 'rls_auto_enable: failed to enable RLS on %', cmd.object_identity;
+      END;
+     ELSE
+        RAISE LOG 'rls_auto_enable: skip % (either system schema or not in enforced list: %.)', cmd.object_identity, cmd.schema_name;
+     END IF;
+  END LOOP;
+END;
+$function$
+$ddl$;
+    REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated, service_role;
+    GRANT EXECUTE ON FUNCTION public.rls_auto_enable() TO PUBLIC, anon, authenticated, service_role;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_event_trigger WHERE evtname = 'ensure_rls') THEN
+    CREATE EVENT TRIGGER ensure_rls ON ddl_command_end
+      WHEN TAG IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+      EXECUTE FUNCTION public.rls_auto_enable();
+  END IF;
+END
+$platform$;
+
+-- Los buckets se gestionan por la API de Storage. Ver 04_validation_tests.sql.
+ROLLBACK;
