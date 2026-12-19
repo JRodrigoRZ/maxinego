@@ -40,7 +40,7 @@ CREATE TABLE public.stores (
   scheduled_orders jsonb DEFAULT '{}'::jsonb,
   payment_settings jsonb DEFAULT '{}'::jsonb,
   vertical_config jsonb DEFAULT '{}'::jsonb,
-  plan_id text,
+  plan_id text NOT NULL,
   CONSTRAINT stores_pkey PRIMARY KEY (id),
   CONSTRAINT stores_plan_id_check CHECK ((plan_id = ANY (ARRAY['free'::text, 'basic'::text, 'pro'::text]))),
   CONSTRAINT stores_slug_key UNIQUE (slug)

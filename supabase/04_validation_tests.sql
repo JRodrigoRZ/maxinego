@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura tras restrict_function_access.
+-- Comparación de solo lectura con la estructura tras formalize_basic_store_plans.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -14,7 +14,7 @@ WITH tablas AS (
     ('tablas', 11, (SELECT count(*) FROM tablas)),
     ('tablas con RLS', 11, (SELECT count(*) FROM tablas WHERE relrowsecurity AND NOT relforcerowsecurity)),
     ('columnas', 115, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
-    ('columnas no nulas', 90, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped AND attnotnull)),
+    ('columnas no nulas', 91, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped AND attnotnull)),
     ('tipos enumerados', 6, (SELECT count(*) FROM pg_type WHERE typnamespace='public'::regnamespace AND typtype='e')),
     ('restricciones PK/FK/UNIQUE/CHECK', 42, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
     ('claves foráneas', 16, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
@@ -32,11 +32,14 @@ WITH tablas AS (
     ('estadísticas con sesión', 1, (SELECT count(*) FROM rutinas
       WHERE oid=to_regprocedure('public.store_analytics(uuid)') AND NOT prosecdef
         AND has_function_privilege('authenticated',oid,'EXECUTE') AND NOT has_function_privilege('anon',oid,'EXECUTE'))),
-    ('plan_id de tipo text', 1, (SELECT count(*) FROM pg_attribute WHERE attrelid=to_regclass('public.stores') AND attname='plan_id' AND atttypid='text'::regtype AND NOT attisdropped)),
+    ('plan_id obligatorio de tipo text', 1, (SELECT count(*) FROM pg_attribute WHERE attrelid=to_regclass('public.stores') AND attname='plan_id' AND attnotnull AND atttypid='text'::regtype AND NOT attisdropped)),
+    ('fecha de actualización de tiendas', 1, (SELECT count(*) FROM pg_trigger
+      WHERE tgrelid='public.stores'::regclass AND tgname='trg_stores_updated_at'
+      AND tgenabled='O' AND tgfoid=to_regprocedure('public.update_updated_at_column()'))),
     ('disparadores de plan', 2, (SELECT count(*) FROM pg_trigger t JOIN rutinas r ON t.tgfoid=r.oid
       WHERE tgrelid=to_regclass('public.stores') AND tgenabled='O'
       AND r.proname='require_authorized_store_plan_write' AND NOT r.prosecdef
-      AND tgname IN ('stores_plan_protected_on_update','stores_plan_required_on_insert'))),
+      AND t.tgenabled='O' AND tgname IN ('stores_plan_protected_on_update','stores_plan_required_on_insert'))),
     ('campos de compra opcionales', 2, (SELECT count(*) FROM pg_attribute WHERE
       (attrelid,attname) IN ((to_regclass('public.orders'),'checkout_details'),(to_regclass('public.order_items'),'item_details'))
       AND atttypid='jsonb'::regtype AND NOT attnotnull AND NOT atthasdef AND NOT attisdropped)),
