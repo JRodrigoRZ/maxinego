@@ -1,3 +1,5 @@
+import { usePromotionDay } from '../lib/useBookingClock';
+import { promotionPeriod } from '../lib/promotionDates';
 import React, { useEffect, useState } from 'react';
 import {
   Store as StoreIcon,
@@ -56,7 +58,6 @@ import {
   getRestaurantSettings,
   fetchRestaurantSettings,
   fetchPublicActivePromotions,
-  getCachedStorePromotions,
   isStorePaidPlan,
   isStoreProPlan,
 } from '../lib/storeAdminService';
@@ -327,13 +328,6 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             }
           });
 
-          // Sincronizar promociones y cupones oficiales desde Supabase (Fase 2 Parte 2)
-          fetchPublicActivePromotions(tenantId).then((remotePromos) => {
-            if (mounted && Array.isArray(remotePromos)) {
-              setPromotions(remotePromos);
-            }
-          });
-
           // Cargar carrito local del tenant
           const savedCart = getTenantCart(tenantId);
           setCartItems(savedCart);
@@ -358,6 +352,19 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       mounted = false;
     };
   }, [slug]);
+
+  // Al cambiar el día se renuevan solo las promociones, sin reiniciar el carrito.
+  const today = usePromotionDay();
+  useEffect(() => {
+    if (!store?.id) return;
+    let cancelled = false;
+    setPromotions(current => current.filter(p => promotionPeriod(p.startDate, p.endDate, today) === 'current'));
+    setSelectedPromo(p => p && promotionPeriod(p.startDate, p.endDate, today) === 'current' ? p : null);
+    fetchPublicActivePromotions(store.id).then(items => {
+      if (!cancelled) setPromotions(items);
+    });
+    return () => { cancelled = true; };
+  }, [store?.id, today]);
 
   const publicTenant = !authLoading && !isLoading && !notFound && store && store.slug === slug.trim().toLowerCase()
     && profile && appearance && shipping && scheduledOrders && !storeAccess(user, store.id) && user?.profile !== 'superadmin'

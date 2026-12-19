@@ -1,3 +1,4 @@
+import { defaultPromotionDates } from '../../lib/promotionDates';
 import React, { useState, useEffect } from 'react';
 import {
   Tag,
@@ -41,10 +42,8 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
   const [newCode, setNewCode] = useState('');
   const [discountType, setDiscountType] = useState<'percentage' | 'fixed'>('percentage');
   const [discountValue, setDiscountValue] = useState<number>(10);
-  const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
-  const [endDate, setEndDate] = useState(
-    new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]
-  );
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [minPurchase, setMinPurchase] = useState<number>(50);
 
   // Sincronización canónica con Supabase al montar o cambiar de comercio
@@ -76,6 +75,16 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
       cancelled = true;
     };
   }, [store.id]);
+
+  const openNewPromotion = () => {
+    if (!isCreating) {
+      const defaults = defaultPromotionDates();
+      setStartDate(defaults.startDate);
+      setEndDate(defaults.endDate);
+    }
+    setError(null);
+    setIsCreating(true);
+  };
 
   const handleCreatePromo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -185,10 +194,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
         <button
           type="button"
           disabled={isSubmitting}
-          onClick={() => {
-            setIsCreating(true);
-            setError(null);
-          }}
+          onClick={openNewPromotion}
           className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold shadow-2xs transition cursor-pointer self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
@@ -382,7 +388,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
           </div>
           <button
             type="button"
-            onClick={() => setIsCreating(true)}
+            onClick={openNewPromotion}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer shadow-2xs"
           >
             <Plus className="w-4 h-4" />

@@ -13,7 +13,9 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
   process.env.VITE_SUPABASE_URL = 'https://orders.invalid';
   process.env.VITE_SUPABASE_ANON_KEY = 'test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test';
-  t.mock.method(Date, 'now', () => Date.parse('2030-01-05T14:00:00Z'));
+  let now = Date.parse('2030-01-05T14:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const dates = { start_date: '2030-01-05', end_date: '2030-01-05' };
   const schedule = { enabled: true, minAdvanceHours: 3, maxAdvanceDays: 5, availableSlots: ['12:00 - 13:00'] };
   const payments = { qrSimple: true, qrImageUrl: 'https://orders.invalid/qr', cashOnDelivery: true, bankTransfer: false };
   let saved: any;
@@ -48,7 +50,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
         is_combo: true, combo_items: ['Bebida'] },
     }]);
     if (url.pathname.endsWith('/promotions')) return Response.json([{
-      id: 'promo', code: 'PROMO', is_active: true, discount_type: 'percentage', discount_value: 10,
+      id: 'promo', code: 'PROMO', ...dates, is_active: true, discount_type: 'percentage', discount_value: 10,
     }]);
     if (url.pathname.endsWith('/rpc/create_order_atomic')) {
       mutations++;
@@ -125,6 +127,27 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     assert.equal(saved.p_checkout.shippingCost, 0);
     assert.equal(saved.p_total, 39.6);
   });
+  await t.test('El servidor cambia los cupones exactamente a medianoche en Bolivia', async () => {
+    const original = now;
+    const immediate = { ...request, isScheduled: false, scheduledDate: null, scheduledSlot: null };
+    for (const time of ['19:59:59', '20:00:00', '23:59:59', '00:00:00']) {
+      const nextDay = time === '00:00:00';
+      now = Date.parse((nextDay ? '2030-01-06' : '2030-01-05') + 'T' + time + '-04:00');
+      for (const day of ['2030-01-05', '2030-01-06']) {
+        dates.start_date = dates.end_date = day;
+        const before = mutations;
+        const valid = nextDay === (day === '2030-01-06');
+        const { code, result } = await send(immediate);
+        assert.equal(code, valid ? 200 : 400, time + ' / ' + day);
+        assert.equal(mutations, before + Number(valid));
+        if (valid) assert.equal(saved.p_checkout.discount, 4.4);
+        else assert.match(result.error, nextDay ? /expirado/ : /no ha iniciado/);
+      }
+    }
+    dates.start_date = dates.end_date = '2030-01-05';
+    now = original;
+  });
+
   await t.test('El servidor usa la configuración de la tienda y rechaza cambios sin escribir', async () => {
     const before = mutations;
     for (const override of [

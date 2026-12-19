@@ -1,3 +1,4 @@
+import { promotionPeriod } from '../../src/lib/promotionDates.js';
 import { createClient } from '@supabase/supabase-js';
 import { checkoutError } from '../../src/lib/checkoutOptions.js';
 
@@ -583,18 +584,16 @@ export default async function handler(req: any, res: any) {
         });
       }
 
-      // 3. Validar vigencia de fechas (formato YYYY-MM-DD en hora de Bolivia / UTC)
-      const now = new Date();
-      const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(now);
-
-      if (promoData.start_date && todayStr < promoData.start_date) {
+      // 3. Vigencia por día civil de Bolivia, igual que en el catálogo.
+      const period = promotionPeriod(promoData.start_date, promoData.end_date);
+      if (period === 'upcoming') {
         return res.status(400).json({
           success: false,
           error: 'La promoción todavía no ha iniciado.',
         });
       }
 
-      if (promoData.end_date && todayStr > promoData.end_date) {
+      if (period === 'expired') {
         return res.status(400).json({
           success: false,
           error: 'La promoción ha expirado.',

@@ -1,3 +1,4 @@
+import { promotionDay } from '../../src/lib/promotionDates.js';
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl =
@@ -14,6 +15,7 @@ function isValidUUID(str: unknown): boolean {
 }
 
 export default async function handler(req: any, res: any) {
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
@@ -74,7 +76,7 @@ export default async function handler(req: any, res: any) {
     }
 
     // 2. Consultar promociones activas y vigentes
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = promotionDay();
 
     const { data: promos, error: promoErr } = await supabase
       .from('promotions')

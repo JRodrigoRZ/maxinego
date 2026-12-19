@@ -1,3 +1,4 @@
+import { promotionPeriod } from '../../lib/promotionDates';
 import { recordTraffic } from '../../lib/storeTraffic';
 import React, { useState, useEffect } from 'react';
 import { checkoutError, checkoutPayments, orderWindow } from '../../lib/checkoutOptions';
@@ -238,12 +239,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   // Promociones
   const [promoCodeInput, setPromoCodeInput] = useState(() => initialPromotion?.code || '');
-  const [appliedPromo, setAppliedPromo] = useState<PromotionCode | null>(() => {
+  const [chosenPromo, setAppliedPromo] = useState<PromotionCode | null>(() => {
     if (initialPromotion && initialPromotion.isActive) {
       return initialPromotion;
     }
     return null;
   });
+  const appliedPromo = chosenPromo &&
+    promotionPeriod(chosenPromo.startDate, chosenPromo.endDate, clock.today) === 'current'
+      ? chosenPromo : null;
   const [promoError, setPromoError] = useState<string | null>(null);
   const [promoSuccessMsg, setPromoSuccessMsg] = useState<string | null>(() => {
     if (initialPromotion && initialPromotion.isActive) {
@@ -360,12 +364,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return;
     }
 
-    const todayStr = new Date().toISOString().split('T')[0];
-    if (found.startDate && todayStr < found.startDate) {
+    const period = promotionPeriod(found.startDate, found.endDate);
+    if (period === 'upcoming') {
       setPromoError('Esta promoción aún no ha iniciado.');
       return;
     }
-    if (found.endDate && todayStr > found.endDate) {
+    if (period === 'expired') {
       setPromoError('Esta promoción ha vencido.');
       return;
     }
@@ -400,6 +404,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const handleConfirmOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    // Si cambió el importe, dejar que el cliente revise el total antes de enviarlo.
+    if (chosenPromo && (!appliedPromo ||
+        promotionPeriod(chosenPromo.startDate, chosenPromo.endDate) !== 'current')) {
+      handleRemovePromo();
+      setFormError('El cupón ya no está vigente. Revisa el nuevo total antes de confirmar.');
+      return;
+    }
 
     // SEC-14A-02: Rate limit checks
     const rl = getCheckoutRateLimit();
@@ -1560,7 +1572,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               {promoError && (
                 <p className="text-[11px] text-rose-600 dark:text-rose-400">{promoError}</p>
               )}
-              {promoSuccessMsg && (
+              {chosenPromo && !appliedPromo && (
+                <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                  El cupón ya no está vigente. Revisa el total actualizado.
+                </p>
+              )}
+              {appliedPromo && promoSuccessMsg && (
                 <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{promoSuccessMsg}</p>
               )}
             </div>

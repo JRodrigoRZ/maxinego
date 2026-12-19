@@ -1,3 +1,4 @@
+import { defaultPromotionDates, promotionDay, promotionPeriod } from './promotionDates';
 /**
  * CentralBo — Servicio del Panel Admin de Tienda
  * Módulo 4 — Panel Admin de Tienda
@@ -5196,7 +5197,7 @@ export async function fetchPublicActivePromotions(tenantId: string): Promise<Pro
     return [];
   }
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = promotionDay();
   const baseUrl =
     typeof window !== 'undefined' && window.location?.origin
       ? ''
@@ -5242,8 +5243,7 @@ export async function fetchPublicActivePromotions(tenantId: string): Promise<Pro
   return cached.filter(
     (p) =>
       p.isActive &&
-      (!p.startDate || p.startDate <= todayStr) &&
-      (!p.endDate || p.endDate >= todayStr)
+      promotionPeriod(p.startDate, p.endDate, todayStr) === 'current'
   );
 }
 
@@ -5275,13 +5275,14 @@ export async function createStorePromotion(
     return { success: false, error: 'El monto de compra mínima no puede ser negativo.' };
   }
 
+  const defaults = defaultPromotionDates();
   const dbPayload = {
     tenant_id: tenantId,
     code: cleanCode,
     discount_type: promoData.discountType === 'fixed' ? 'fixed' : 'percentage',
     discount_value: numDiscount,
-    start_date: promoData.startDate || new Date().toISOString().split('T')[0],
-    end_date: promoData.endDate || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+    start_date: promoData.startDate || defaults.startDate,
+    end_date: promoData.endDate || defaults.endDate,
     min_purchase: numMinPurchase,
     is_active: promoData.isActive !== undefined ? Boolean(promoData.isActive) : true,
   };
