@@ -3623,7 +3623,7 @@ export function getProfessionalAgendaSlots(
     const candStart = timeToMinutes(time);
     const candEnd = candStart + duration;
 
-    // 1. Bloqueo manual o cita externa (solapamiento estricto por intervalo: startA < endB && endA > startB)
+    // Bloqueos y citas usan intervalos abiertos en el extremo final.
     const matchingBlock = reservedSlots.find((r) => {
       if (r.date !== dateStr) return false;
       if (r.professionalId && r.professionalId !== professional.id) return false;
@@ -3633,16 +3633,7 @@ export function getProfessionalAgendaSlots(
       return candStart < blkEnd && candEnd > blkStart;
     });
 
-    if (matchingBlock) {
-      return {
-        time,
-        status: 'bloqueada' as AgendaSlotStatus,
-        reason: matchingBlock.reason || 'Bloqueo manual / Cita externa',
-        reservedSlot: matchingBlock,
-      };
-    }
-
-    // 2. Cita solicitada en el sistema (solapamiento por intervalo, excluyendo rechazadas)
+    // Cita solicitada en el sistema (solapamiento por intervalo, excluyendo rechazadas)
     const matchingAppt = appointments.find((a) => {
       if (a.professionalId !== professional.id) return false;
       if (a.date !== dateStr) return false;
@@ -3653,7 +3644,10 @@ export function getProfessionalAgendaSlots(
       return candStart < apptEnd && candEnd > apptStart;
     });
 
-    if (matchingAppt) {
+    // Una ventana de 60 min puede abarcar un bloqueo y la cita contigua.
+    // Conserva el bloqueo en su hora y da prioridad a la cita si hay un cruce real.
+    if (matchingAppt && (!matchingBlock ||
+        timeToMinutes(matchingAppt.time) < timeToMinutes(matchingBlock.time) + (matchingBlock.durationMinutes || 60))) {
       const isConfirmed = matchingAppt.status === 'confirmada' || matchingAppt.status === 'confirmed';
       return {
         time,
@@ -3662,7 +3656,15 @@ export function getProfessionalAgendaSlots(
       };
     }
 
-    // 3. Disponible
+    if (matchingBlock) {
+      return {
+        time,
+        status: 'bloqueada' as AgendaSlotStatus,
+        reason: matchingBlock.reason || 'Bloqueo manual / Cita externa',
+        reservedSlot: matchingBlock,
+      };
+    }
+
     return {
       time,
       status: 'disponible' as AgendaSlotStatus,
@@ -3735,7 +3737,7 @@ export async function fetchStoreAppointmentBlocks(
 export async function createStoreAppointmentBlock(
   tenantId: string,
   blockInput: Partial<ReservedTimeSlot>
-): Promise<{ success: boolean; block?: ReservedTimeSlot; error?: string }> {
+): Promise<{ success: boolean; block?: ReservedTimeSlot; conflict?: boolean; error?: string }> {
   try {
     const blockId =
       typeof blockInput.id === 'string' && isValidUUID(blockInput.id)
@@ -3770,6 +3772,13 @@ export async function createStoreAppointmentBlock(
       .select('id,tenant_id,professional_id,date,start_time,duration_minutes,reason,is_external,created_at')
       .single();
 
+    if (error?.code === '23P01' && error.message === 'OVERLAP_CONFLICT_APPOINTMENT') {
+      return {
+        success: false,
+        conflict: true,
+        error: 'Hay una cita pendiente o confirmada en esa franja. Elige otro horario.',
+      };
+    }
     if (error || !matchesAgendaRow(data, tenantId, newBlock.id) ||
         data.professional_id !== newBlock.professionalId || data.date !== newBlock.date ||
         data.start_time !== newBlock.time || data.duration_minutes !== newBlock.durationMinutes ||
@@ -3944,6 +3953,9 @@ export async function updateAppointmentStatus(
     // Evitar sobrescribir una decisión tomada desde otro dispositivo.
     if (dbStatus === 'confirmed' || dbStatus === 'rejected') update.eq('status', 'pending');
     const { data, error } = await update.select('id,tenant_id,status,updated_at').single();
+    if (error?.code === '23P01' && error.message === 'OVERLAP_CONFLICT_BLOCK') {
+      return { success: false, error: 'Hay un bloqueo en esa franja. Revisa la agenda antes de confirmar.' };
+    }
     if (error || !matchesAgendaRow(data, tenantId, appointmentId) || data.status !== dbStatus) {
       return agendaFailure();
     }

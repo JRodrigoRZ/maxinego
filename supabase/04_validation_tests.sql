@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura tras formalize_basic_store_plans.
+-- Comparación de solo lectura con la estructura tras guard_appointment_block_overlap.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -20,9 +20,18 @@ WITH tablas AS (
     ('claves foráneas', 16, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
     ('índices', 41, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
     ('funciones públicas', 8, (SELECT count(*) FROM rutinas)),
-    ('disparadores activos', 11, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
+    ('disparadores activos', 13, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
     ('políticas public', 38, (SELECT count(*) FROM reglas WHERE schemaname='public')),
     ('políticas storage.objects', 9, (SELECT count(*) FROM reglas WHERE schemaname='storage')),
+    ('protección de citas y bloqueos', 2, (SELECT count(*) FROM pg_trigger t
+      JOIN pg_proc p ON p.oid=t.tgfoid
+      WHERE p.oid=to_regprocedure('maxinego_internal.guard_appointment_block_overlap()')
+        AND NOT p.prosecdef AND 'search_path=pg_catalog'=ANY(p.proconfig)
+        AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
+        AND t.tgenabled='O' AND NOT t.tgisinternal
+        AND ((t.tgrelid='public.appointments'::regclass AND t.tgname='trg_guard_active_appointment')
+          OR (t.tgrelid='public.appointment_blocks'::regclass AND t.tgname='trg_guard_appointment_block')))),
     ('tráfico con permisos limitados', 1, (SELECT count(*) FROM rutinas
       WHERE oid=to_regprocedure('public.record_store_traffic(uuid,uuid,uuid,uuid)') AND NOT prosecdef
         AND has_function_privilege('service_role',oid,'EXECUTE')

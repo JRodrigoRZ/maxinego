@@ -321,6 +321,15 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
     }
   };
 
+  const saveBlock = (slot: ReservedTimeSlot) => saveAgenda(async () => {
+    const result = await createStoreAppointmentBlock(store.id, slot);
+    if (result.conflict) {
+      // Otra sesión pudo reservar la franja mientras el panel estaba abierto.
+      setAppointments(await fetchStoreAppointments(store.id));
+    }
+    return result;
+  });
+
   const handleAddReservedSlot = async (e: React.FormEvent) => {
     e.preventDefault();
     const newSlot: ReservedTimeSlot = {
@@ -334,7 +343,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
       isExternal: true,
     };
 
-    const res = await saveAgenda(() => createStoreAppointmentBlock(store.id, newSlot));
+    const res = await saveBlock(newSlot);
     if (res.success && res.block) {
       setReservedSlots((prev) => [res.block!, ...prev.filter((s) => s.id !== res.block!.id)]);
       showNotification(
@@ -358,7 +367,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
       reason: 'Cita Externa / Bloqueo Manual',
       isExternal: true,
     };
-    const res = await saveAgenda(() => createStoreAppointmentBlock(store.id, newSlot));
+    const res = await saveBlock(newSlot);
     if (res.success && res.block) {
       setReservedSlots((prev) => [res.block!, ...prev.filter((s) => s.id !== res.block!.id)]);
       showNotification(`Horario ${time} marcado como no disponible para ${currentProf.name}.`);

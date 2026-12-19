@@ -18,6 +18,10 @@ test('Agenda administrativa: solo persistir cambios confirmados por Supabase', a
     calls++;
     const url = new URL(input);
     filters = url.searchParams;
+    if (mode === 'overlap') return Response.json({
+      code: '23P01',
+      message: url.pathname.endsWith('/appointment_blocks') ? 'OVERLAP_CONFLICT_APPOINTMENT' : 'OVERLAP_CONFLICT_BLOCK',
+    }, { status: 409 });
     if (mode === 'missing') return Response.json({ code: 'PGRST205' }, { status: 404 });
     if (mode === 'denied') return Response.json({ code: '42501' }, { status: 403 });
     if (mode === 'empty') return new Response(null, { status: 204 });
@@ -56,6 +60,39 @@ test('Agenda administrativa: solo persistir cambios confirmados por Supabase', a
   svc.saveStoreAppointments(tenant, [{ ...when, id: apt, status: 'pending' } as any]);
   assert.equal(svc.getStoreAppointments(tenant)[0].status, 'pending');
   assert.equal(svc.getStoreReservedTimeSlots(tenant)[0].id, block);
+  await t.test('El conflicto en Supabase no se guarda en caché y explica el motivo', async () => {
+    mode = 'overlap';
+    const before = [...storage];
+    const conflict = await addBlock();
+    assert.equal(conflict.success, false);
+    assert.equal(conflict.conflict, true);
+    assert.match(conflict.error!, /cita pendiente o confirmada/);
+    const decision = await confirm();
+    assert.equal(decision.success, false);
+    assert.match(decision.error!, /bloqueo/);
+    assert.deepEqual([...storage], before);
+  });
+
+  await t.test('Una cita activa sigue visible ante bloqueos superpuestos en caché', () => {
+    const person = { id: prof, schedule: [
+      { dayOfWeek: 2, isOpen: true, startTime: '09:00', endTime: '13:00' },
+    ] } as any;
+    const slot = (status: string, time = '10:00', blockedAt = '09:30') =>
+      svc.getProfessionalAgendaSlots(tenant, person, when.date, 60,
+        [{ ...when, id: block, time: blockedAt, durationMinutes: 60 } as any],
+        [{ ...when, id: apt, status, durationMinutes: 45 } as any]
+      ).find(x => x.time === time)!;
+    assert.equal(slot('confirmed').status, 'confirmada');
+    assert.equal(slot('confirmada').appointment?.id, apt);
+    assert.equal(slot('pending').status, 'pendiente');
+    assert.equal(slot('rejected').status, 'bloqueada');
+    assert.equal(slot('rechazada').status, 'bloqueada');
+    assert.equal(slot('confirmed', '09:45', '09:00').status, 'bloqueada');
+    assert.equal(slot('confirmed', '10:30', '10:45').status, 'confirmada');
+    assert.equal(slot('confirmed', '10:45', '10:45').status, 'bloqueada');
+    assert.equal(slot('confirmed', '11:45').status, 'disponible');
+  });
+
   for (const failure of ['missing', 'denied', 'empty', 'tenant', 'id', 'status']) {
     await t.test(failure, async () => {
       mode = failure;
