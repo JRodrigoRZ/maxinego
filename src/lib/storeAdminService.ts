@@ -3251,6 +3251,28 @@ export async function fetchStoreProfessionals(tenantId: string): Promise<Profess
   return cached;
 }
 
+function agendaFailure() {
+  return {
+    success: false as const,
+    error: 'No se pudo confirmar el cambio en Supabase. Recarga la agenda antes de volver a intentarlo.',
+  };
+}
+
+function matchesAgendaRow(row: { id?: string; tenant_id?: string } | null, tenantId: string, id: string) {
+  return !!id && !!tenantId && row?.id === id && row.tenant_id === tenantId;
+}
+
+async function deleteAgendaRow(
+  table: 'professionals' | 'appointments' | 'appointment_blocks',
+  tenantId: string,
+  id: string
+) {
+  if (!id || !tenantId) return false;
+  const { data, error } = await supabase.from(table).delete()
+    .eq('tenant_id', tenantId).eq('id', id).select('id,tenant_id').single();
+  return !error && matchesAgendaRow(data, tenantId, id);
+}
+
 /**
  * Crea un profesional en Supabase como fuente canónica con un UUID real y validación de servicios.
  */
@@ -3316,37 +3338,15 @@ export async function createStoreProfessional(
       .select('*')
       .single();
 
-    if (!error && data) {
-      const sanitized = sanitizeProfessionalItem(data, tenantId);
-      if (sanitized) {
-        const cached = getStoreProfessionals(tenantId);
-        const updated = [...cached.filter((p) => p.id !== sanitized.id), sanitized];
-        saveToStorage(tenantId, 'professionals', updated);
-        return { success: true, professional: sanitized };
-      }
-    }
-
-    if (error) {
-      // Si la tabla no existe aún en el esquema remoto, persistir localmente con UUID real
-      if (error.code === 'PGRST205' || error.message?.includes('professionals')) {
-        const localProf = sanitizeProfessionalItem(payload, tenantId)!;
-        const cached = getStoreProfessionals(tenantId);
-        const updated = [...cached.filter((p) => p.id !== localProf.id), localProf];
-        saveToStorage(tenantId, 'professionals', updated);
-        return { success: true, professional: localProf };
-      }
-      return { success: false, error: error.message };
-    }
-  } catch (err: any) {
-    // Fallback de resiliencia local con UUID canónico
-    const localProf = sanitizeProfessionalItem(payload, tenantId)!;
+    if (error || !matchesAgendaRow(data, tenantId, newId)) return agendaFailure();
+    const professional = sanitizeProfessionalItem(data, tenantId);
+    if (!professional) return agendaFailure();
     const cached = getStoreProfessionals(tenantId);
-    const updated = [...cached.filter((p) => p.id !== localProf.id), localProf];
-    saveToStorage(tenantId, 'professionals', updated);
-    return { success: true, professional: localProf };
+    saveToStorage(tenantId, 'professionals', [...cached.filter(p => p.id !== newId), professional]);
+    return { success: true, professional };
+  } catch {
+    return agendaFailure();
   }
-
-  return { success: false, error: 'No se pudo crear el profesional.' };
 }
 
 /**
@@ -3404,29 +3404,17 @@ export async function updateStoreProfessional(
       .select('*')
       .maybeSingle();
 
-    if (!error && data) {
-      const sanitized = sanitizeProfessionalItem(data, tenantId);
-      if (sanitized) {
-        const updatedList = cached.map((p) => (p.id === profId ? sanitized : p));
-        saveToStorage(tenantId, 'professionals', updatedList);
-        return { success: true, professional: sanitized };
-      }
-    }
-
-    if (error && (error.code === 'PGRST205' || error.message?.includes('professionals'))) {
-      const merged = sanitizeProfessionalItem({ ...existing, ...payload, id: profId, tenant_id: tenantId }, tenantId)!;
-      const updatedList = cached.map((p) => (p.id === profId ? merged : p));
-      saveToStorage(tenantId, 'professionals', updatedList);
-      return { success: true, professional: merged };
-    }
-  } catch (err: any) {
-    const merged = sanitizeProfessionalItem({ ...existing, ...payload, id: profId, tenant_id: tenantId }, tenantId)!;
-    const updatedList = cached.map((p) => (p.id === profId ? merged : p));
-    saveToStorage(tenantId, 'professionals', updatedList);
-    return { success: true, professional: merged };
+    if (error || !matchesAgendaRow(data, tenantId, profId) ||
+        (payload.is_active !== undefined && data.is_active !== payload.is_active)) return agendaFailure();
+    const professional = sanitizeProfessionalItem(data, tenantId);
+    if (!professional) return agendaFailure();
+    saveToStorage(tenantId, 'professionals', getStoreProfessionals(tenantId).map(p =>
+      p.id === profId ? professional : p
+    ));
+    return { success: true, professional };
+  } catch {
+    return agendaFailure();
   }
-
-  return { success: false, error: 'Error al actualizar profesional.' };
 }
 
 /**
@@ -3441,13 +3429,9 @@ export async function deleteStoreProfessional(
   }
 
   try {
-    await supabase
-      .from('professionals')
-      .delete()
-      .eq('tenant_id', tenantId)
-      .eq('id', profId);
-  } catch (err: any) {
-    console.warn('[CentralBo StoreAdmin] Aviso al eliminar en Supabase:', err?.message);
+    if (!await deleteAgendaRow('professionals', tenantId, profId)) return agendaFailure();
+  } catch {
+    return agendaFailure();
   }
 
   const cached = getStoreProfessionals(tenantId);
@@ -3557,7 +3541,9 @@ export function getProfessionalAgendaSlots(
   tenantId: string,
   professional: ProfessionalItem,
   dateStr: string,
-  serviceDurationMinutes: number = 60
+  serviceDurationMinutes: number = 60,
+  reservedSlots = getStoreReservedTimeSlots(tenantId),
+  appointments = getStoreAppointments(tenantId)
 ): ProfessionalAgendaSlot[] {
   if (!professional || !professional.schedule) {
     return [];
@@ -3591,10 +3577,6 @@ export function getProfessionalAgendaSlots(
     const mm = String(m % 60).padStart(2, '0');
     rawTimes.push(`${hh}:${mm}`);
   }
-
-  // Cargar bloqueos manuales y citas del comercio (fuente local/Supabase sin datos demo)
-  const reservedSlots = getStoreReservedTimeSlots(tenantId);
-  const appointments = getStoreAppointments(tenantId);
 
   return rawTimes.map((time) => {
     const candStart = timeToMinutes(time);
@@ -3732,7 +3714,7 @@ export async function createStoreAppointmentBlock(
       updatedAt: new Date().toISOString(),
     };
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('appointment_blocks')
       .insert({
         id: newBlock.id,
@@ -3743,20 +3725,24 @@ export async function createStoreAppointmentBlock(
         duration_minutes: newBlock.durationMinutes,
         reason: newBlock.reason,
         is_external: newBlock.isExternal,
-      });
+      })
+      .select('id,tenant_id,professional_id,date,start_time,duration_minutes,reason,is_external,created_at')
+      .single();
 
-    if (error && error.code !== 'PGRST205') {
-      console.error('[CentralBo H-02] Error al insertar bloqueo en Supabase:', error);
-      return { success: false, error: error.message };
+    if (error || !matchesAgendaRow(data, tenantId, newBlock.id) ||
+        data.professional_id !== newBlock.professionalId || data.date !== newBlock.date ||
+        data.start_time !== newBlock.time || data.duration_minutes !== newBlock.durationMinutes ||
+        data.reason !== newBlock.reason || data.is_external !== newBlock.isExternal) {
+      return agendaFailure();
     }
+    newBlock.createdAt = data.created_at;
 
     const current = getStoreReservedTimeSlots(tenantId);
     saveStoreReservedTimeSlots(tenantId, [newBlock, ...current.filter((b) => b.id !== newBlock.id)]);
 
     return { success: true, block: newBlock };
-  } catch (err: any) {
-    console.error('[CentralBo H-02] Excepción al crear bloqueo:', err);
-    return { success: false, error: err?.message || 'Error inesperado al crear bloqueo' };
+  } catch {
+    return agendaFailure();
   }
 }
 
@@ -3765,22 +3751,13 @@ export async function deleteStoreAppointmentBlock(
   blockId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const { error } = await supabase
-      .from('appointment_blocks')
-      .delete()
-      .eq('id', blockId)
-      .eq('tenant_id', tenantId);
-
-    if (error && error.code !== 'PGRST205') {
-      console.error('[CentralBo H-02] Error al eliminar bloqueo en Supabase:', error);
-      return { success: false, error: error.message };
-    }
+    if (!await deleteAgendaRow('appointment_blocks', tenantId, blockId)) return agendaFailure();
 
     const current = getStoreReservedTimeSlots(tenantId);
     saveStoreReservedTimeSlots(tenantId, current.filter((b) => b.id !== blockId));
     return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error al eliminar bloqueo' };
+  } catch {
+    return agendaFailure();
   }
 }
 
@@ -3914,7 +3891,7 @@ export async function updateAppointmentStatus(
     const dbStatus =
       newStatus === 'confirmada' ? 'confirmed' : newStatus === 'rechazada' ? 'rejected' : newStatus;
 
-    const { error } = await supabase
+    const update = supabase
       .from('appointments')
       .update({
         status: dbStatus,
@@ -3923,21 +3900,23 @@ export async function updateAppointmentStatus(
       .eq('id', appointmentId)
       .eq('tenant_id', tenantId);
 
-    if (error && error.code !== 'PGRST205') {
-      console.error('[CentralBo H-02] Error al actualizar estado de cita en Supabase:', error);
-      return { success: false, error: error.message };
+    // Evitar sobrescribir una decisión tomada desde otro dispositivo.
+    if (dbStatus === 'confirmed' || dbStatus === 'rejected') update.eq('status', 'pending');
+    const { data, error } = await update.select('id,tenant_id,status,updated_at').single();
+    if (error || !matchesAgendaRow(data, tenantId, appointmentId) || data.status !== dbStatus) {
+      return agendaFailure();
     }
 
     const current = getStoreAppointments(tenantId);
     const updated = current.map((a) =>
       a.id === appointmentId
-        ? { ...a, status: newStatus as any, updatedAt: new Date().toISOString() }
+        ? { ...a, status: dbStatus, updatedAt: data.updated_at }
         : a
     );
     saveStoreAppointments(tenantId, updated);
     return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error al actualizar estado de la cita' };
+  } catch {
+    return agendaFailure();
   }
 }
 
@@ -3946,22 +3925,13 @@ export async function deleteStoreAppointment(
   appointmentId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const { error } = await supabase
-      .from('appointments')
-      .delete()
-      .eq('id', appointmentId)
-      .eq('tenant_id', tenantId);
-
-    if (error && error.code !== 'PGRST205') {
-      console.error('[CentralBo H-02] Error al eliminar cita en Supabase:', error);
-      return { success: false, error: error.message };
-    }
+    if (!await deleteAgendaRow('appointments', tenantId, appointmentId)) return agendaFailure();
 
     const current = getStoreAppointments(tenantId);
     saveStoreAppointments(tenantId, current.filter((a) => a.id !== appointmentId));
     return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error al eliminar cita' };
+  } catch {
+    return agendaFailure();
   }
 }
 

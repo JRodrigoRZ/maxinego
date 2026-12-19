@@ -77,12 +77,24 @@ interface CatalogoConfigEspecificaProps {
 export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> = ({
   store,
 }) => {
-  const [notification, setNotification] = useState<string | null>(null);
+  const [notification, setNotification] = useState<{ message: string; error: boolean } | null>(null);
+  const showNotification = (message: string, error = false) => setNotification({ message, error });
+  useEffect(() => {
+    if (!notification || notification.error) return;
+    const timer = setTimeout(() => setNotification(null), 3500);
+    return () => clearTimeout(timer);
+  }, [notification]);
 
-  const showNotification = (msg: string) => {
-    setNotification(msg);
-    setTimeout(() => setNotification(null), 3500);
-  };
+  const [savingAgenda, setSavingAgenda] = useState(false);
+  async function saveAgenda<T>(action: () => Promise<T>) {
+    setSavingAgenda(true);
+    setNotification(null);
+    try {
+      return await action();
+    } finally {
+      setSavingAgenda(false);
+    }
+  }
 
   // --------------------------------------------------------------------------
   // 1. VERTICAL SERVICIOS (Profesionales, Disponibilidad, Citas, Bloqueos)
@@ -210,7 +222,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
     const defaultSchedule = createDefaultProfessionalSchedule([1, 2, 3, 4, 5], '09:00', '18:00', '13:00');
     const validServiceIds = services.map((s) => s.id);
 
-    const res = await createStoreProfessional(store.id, {
+    const res = await saveAgenda(() => createStoreProfessional(store.id, {
       name: newProfName.trim(),
       specialty: newProfSpecialty.trim() || 'Especialista',
       phone: newProfPhone.trim() || '',
@@ -218,7 +230,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
       isActive: true,
       serviceIds: validServiceIds,
       schedule: defaultSchedule,
-    });
+    }));
 
     if (res.success && res.professional) {
       const updated = [...professionals.filter((p) => p.id !== res.professional!.id), res.professional];
@@ -230,7 +242,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
       setIsAddingProf(false);
       showNotification(`Profesional ${res.professional.name} añadido con éxito.`);
     } else {
-      showNotification(res.error || 'Error al añadir profesional.');
+      showNotification(res.error || 'Error al añadir profesional.', true);
     }
   };
 
@@ -238,11 +250,12 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
     const target = professionals.find((p) => p.id === id);
     if (!target) return;
     const newActive = !target.isActive;
-    const updated = professionals.map((p) =>
-      p.id === id ? { ...p, isActive: newActive } : p
-    );
-    setProfessionals(updated);
-    await updateStoreProfessional(store.id, id, { isActive: newActive });
+    const res = await saveAgenda(() => updateStoreProfessional(store.id, id, { isActive: newActive }));
+    if (!res.success || !res.professional) {
+      showNotification(res.error || 'No se pudo actualizar el profesional.', true);
+      return;
+    }
+    setProfessionals(prev => prev.map(p => p.id === id ? res.professional! : p));
   };
 
   const handleDeleteProf = async (id: string) => {
@@ -250,13 +263,19 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
       alert('Debe existir al menos un profesional en el establecimiento.');
       return;
     }
-    if (window.confirm('¿Eliminar este profesional y su agenda asociada?')) {
+    if (window.confirm('¿Eliminar este profesional junto con sus citas y bloqueos asociados?')) {
+      const res = await saveAgenda(() => deleteStoreProfessional(store.id, id));
+      if (!res.success) {
+        showNotification(res.error || 'No se pudo eliminar el profesional.', true);
+        return;
+      }
+      setAppointments(prev => prev.filter(a => a.professionalId !== id));
+      setReservedSlots(prev => prev.filter(b => b.professionalId !== id));
       const updated = professionals.filter((p) => p.id !== id);
       setProfessionals(updated);
       if (selectedProfId === id) {
         setSelectedProfId(updated[0]?.id || '');
       }
-      await deleteStoreProfessional(store.id, id);
       showNotification('Profesional eliminado.');
     }
   };
@@ -285,10 +304,10 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
   const handleSaveProfAvailability = async () => {
     if (!currentProf) return;
 
-    const res = await updateStoreProfessional(store.id, currentProf.id, {
+    const res = await saveAgenda(() => updateStoreProfessional(store.id, currentProf.id, {
       schedule: editingSchedule,
       serviceIds: editingServiceIds,
-    });
+    }));
 
     if (res.success && res.professional) {
       const updated = professionals.map((p) =>
@@ -297,7 +316,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
       setProfessionals(updated);
       showNotification(`Agenda y servicios de ${currentProf.name} actualizados.`);
     } else {
-      showNotification(res.error || 'Error al guardar cambios.');
+      showNotification(res.error || 'Error al guardar cambios.', true);
     }
   };
 
@@ -314,14 +333,14 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
       isExternal: true,
     };
 
-    const res = await createStoreAppointmentBlock(store.id, newSlot);
+    const res = await saveAgenda(() => createStoreAppointmentBlock(store.id, newSlot));
     if (res.success && res.block) {
       setReservedSlots((prev) => [res.block!, ...prev.filter((s) => s.id !== res.block!.id)]);
       showNotification(
         `Horario ${blockTime} el ${blockDate} bloqueado correctamente para evitar doble reserva.`
       );
     } else {
-      showNotification(res.error || 'Error al guardar el bloqueo de horario.');
+      showNotification(res.error || 'Error al guardar el bloqueo de horario.', true);
     }
   };
 
@@ -338,17 +357,21 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
       reason: 'Cita Externa / Bloqueo Manual',
       isExternal: true,
     };
-    const res = await createStoreAppointmentBlock(store.id, newSlot);
+    const res = await saveAgenda(() => createStoreAppointmentBlock(store.id, newSlot));
     if (res.success && res.block) {
       setReservedSlots((prev) => [res.block!, ...prev.filter((s) => s.id !== res.block!.id)]);
       showNotification(`Horario ${time} marcado como no disponible para ${currentProf.name}.`);
     } else {
-      showNotification(res.error || 'Error al guardar el bloqueo de horario.');
+      showNotification(res.error || 'Error al guardar el bloqueo de horario.', true);
     }
   };
 
   const handleRemoveReservedSlot = async (id: string) => {
-    await deleteStoreAppointmentBlock(store.id, id);
+    const res = await saveAgenda(() => deleteStoreAppointmentBlock(store.id, id));
+    if (!res.success) {
+      showNotification(res.error || 'No se pudo actualizar la agenda.', true);
+      return;
+    }
     setReservedSlots((prev) => prev.filter((s) => s.id !== id));
     showNotification('Bloqueo de horario liberado.');
   };
@@ -357,7 +380,11 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
     id: string,
     newStatus: 'confirmed' | 'rejected'
   ) => {
-    await updateAppointmentStatus(store.id, id, newStatus);
+    const res = await saveAgenda(() => updateAppointmentStatus(store.id, id, newStatus));
+    if (!res.success) {
+      showNotification(res.error || 'No se pudo actualizar la agenda.', true);
+      return;
+    }
     setAppointments((prev) =>
       prev.map((a) => (a.id === id ? { ...a, status: newStatus } : a))
     );
@@ -368,7 +395,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
 
   // Calcular turnos en tiempo real para la agenda del profesional en la fecha seleccionada
   const currentProfSlots: ProfessionalAgendaSlot[] = currentProf
-    ? getProfessionalAgendaSlots(store.id, currentProf, agendaDate)
+    ? getProfessionalAgendaSlots(store.id, currentProf, agendaDate, 60, reservedSlots, appointments)
     : [];
 
   // --------------------------------------------------------------------------
@@ -384,7 +411,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
     if (res.success) {
       showNotification('Ajustes gastronómicos guardados.');
     } else {
-      showNotification(res.error || 'Error al guardar ajustes gastronómicos.');
+      showNotification(res.error || 'Error al guardar ajustes gastronómicos.', true);
     }
   };
 
@@ -401,7 +428,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
     if (res.success) {
       showNotification('Ajustes de moda y guía de tallas guardados.');
     } else {
-      showNotification(res.error || 'Error al guardar ajustes de moda.');
+      showNotification(res.error || 'Error al guardar ajustes de moda.', true);
     }
   };
 
@@ -418,7 +445,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
     if (res.success) {
       showNotification('Ajustes generales del catálogo guardados.');
     } else {
-      showNotification(res.error || 'Error al guardar ajustes generales.');
+      showNotification(res.error || 'Error al guardar ajustes generales.', true);
     }
   };
 
@@ -439,9 +466,11 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
       </div>
 
       {notification && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-500/40 dark:text-emerald-300 text-xs flex items-center gap-2 animate-fadeIn">
-          <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <span>{notification}</span>
+        <div role={notification.error ? 'alert' : 'status'}
+          className={`fixed bottom-6 inset-x-4 mx-auto max-w-md z-[100] p-4 rounded-xl shadow-xl text-sm flex items-center gap-2 ${notification.error ? 'bg-red-50 text-red-900' : 'bg-emerald-50 text-emerald-900'}`}>
+          {notification.error ? <AlertCircle className="w-5 shrink-0" /> : <CheckCircle2 className="w-5 shrink-0" />}
+          <span>{notification.message}</span>
+          <button type="button" className="ml-auto p-2" onClick={() => setNotification(null)}>Cerrar</button>
         </div>
       )}
 
@@ -449,7 +478,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
       {/* SECCIÓN ESPECIAL: TIENDA DE SERVICIOS                                */}
       {/* ==================================================================== */}
       {store.store_type === 'servicios' && (
-        <div className="space-y-6">
+        <fieldset disabled={savingAgenda} aria-busy={savingAgenda} className="min-w-0 space-y-6">
           {/* Reglas de Servicio y Políticas CentralBo */}
           <div className="p-4 rounded-2xl bg-[#EEF4FF] dark:bg-indigo-950/40 border border-blue-100 dark:border-indigo-500/30 text-xs text-[#14213D] dark:text-indigo-200 space-y-2 shadow-2xs">
             <div className="flex items-center gap-2 font-bold text-[#1769FF] dark:text-indigo-300">
@@ -999,23 +1028,13 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
                             </>
                           )}
 
-                          {isBlocked && (
+                          {isBlocked && slot.reservedSlot?.professionalId === currentProf.id && (
                             <button
                               type="button"
-                              onClick={() => {
-                                const matchingReserved = reservedSlots.find(
-                                  (r) =>
-                                    r.professionalId === currentProf.id &&
-                                    r.date === agendaDate &&
-                                    r.time === slot.time
-                                );
-                                if (matchingReserved) {
-                                  handleRemoveReservedSlot(matchingReserved.id);
-                                }
-                              }}
+                              onClick={() => handleRemoveReservedSlot(slot.reservedSlot!.id)}
                               className="px-2 py-1 rounded-lg bg-white hover:bg-slate-50 text-[#52627A] border border-[#DEE7F2] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
                             >
-                              <span>Liberar Horario</span>
+                              <span>Liberar bloqueo de las {slot.reservedSlot.time}</span>
                             </button>
                           )}
                         </div>
@@ -1138,7 +1157,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
               </div>
 
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] border border-blue-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">
-                {appointments.filter((a) => a.status === 'pendiente').length} Pendientes
+                {appointments.filter((a) => a.status === 'pendiente' || a.status === 'pending').length} Pendientes
               </span>
             </div>
 
@@ -1150,9 +1169,9 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
                   <div
                     key={apt.id}
                     className={`p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs ${
-                      apt.status === 'pendiente'
+                      apt.status === 'pendiente' || apt.status === 'pending'
                         ? 'bg-amber-50/70 border-amber-200 dark:bg-amber-950/20 dark:border-amber-500/40'
-                        : apt.status === 'confirmada'
+                        : apt.status === 'confirmada' || apt.status === 'confirmed'
                         ? 'bg-emerald-50/70 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-500/30'
                         : 'bg-rose-50/70 border-rose-200 dark:bg-rose-950/20 dark:border-rose-500/30'
                     }`}
@@ -1236,7 +1255,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
               )}
             </div>
           </div>
-        </div>
+        </fieldset>
       )}
 
       {/* ==================================================================== */}
