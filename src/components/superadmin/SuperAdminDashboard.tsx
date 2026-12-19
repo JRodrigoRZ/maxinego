@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
   Store as StoreIcon,
   Users,
@@ -15,12 +15,7 @@ import {
   ShoppingBag,
   Loader2,
 } from 'lucide-react';
-import {
-  getSuperAdminDashboardMetrics,
-  fetchSuperAdminStores,
-  SUPERADMIN_STORES_CHANGED_EVENT,
-  LEGACY_SUPERADMIN_STORES_CHANGED_EVENT,
-} from '../../lib/superadminService';
+import { ActivityNotice, ActivityValue, useActivitySummary } from './ActivitySummary';
 import { SuperAdminSection } from '../../types';
 
 interface SuperAdminDashboardProps {
@@ -30,41 +25,11 @@ interface SuperAdminDashboardProps {
 export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   onNavigateSection,
 }) => {
-  const [metrics, setMetrics] = useState(() => getSuperAdminDashboardMetrics());
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const { metrics, isLoading, warning, retry } = useActivitySummary();
 
-  useEffect(() => {
-    let mounted = true;
-
-    const refreshMetrics = () => {
-      if (mounted) {
-        setMetrics(getSuperAdminDashboardMetrics());
-      }
-    };
-
-    window.addEventListener(SUPERADMIN_STORES_CHANGED_EVENT, refreshMetrics);
-    window.addEventListener(LEGACY_SUPERADMIN_STORES_CHANGED_EVENT, refreshMetrics);
-
-    setIsLoading(true);
-    fetchSuperAdminStores()
-      .then(() => {
-        if (mounted) {
-          setMetrics(getSuperAdminDashboardMetrics());
-          setIsLoading(false);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setIsLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-      window.removeEventListener(SUPERADMIN_STORES_CHANGED_EVENT, refreshMetrics);
-      window.removeEventListener(LEGACY_SUPERADMIN_STORES_CHANGED_EVENT, refreshMetrics);
-    };
-  }, []);
+  if (!isLoading && !metrics.activity.storesSynced) {
+    return <ActivityNotice warning={warning} retry={retry} />;
+  }
 
   return (
     <div className="space-y-6">
@@ -88,6 +53,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               <Loader2 className="w-3.5 h-3.5 text-indigo-400 animate-spin" />
               <span>Sincronizando con Supabase...</span>
             </>
+          ) : warning ? (
+            <span className="text-amber-300">Información incompleta</span>
           ) : (
             <>
               <Activity className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
@@ -97,7 +64,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         </div>
       </div>
 
-      {/* 1. Métricas Principales de Comercios */}
+      <ActivityNotice warning={warning} retry={retry} />
+
       <div>
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
@@ -321,7 +289,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               <span>Actividad General de la Plataforma</span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Última actividad registrada: <span className="text-white font-medium">{metrics.activity.ultimaActividadGeneral}</span>
+              Última actividad registrada: <span className="text-white font-medium">{isLoading ? '…' : metrics.activity.ultimaActividadGeneral}</span>
             </p>
           </div>
 
@@ -338,28 +306,28 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
             <span className="text-[11px] text-slate-400 block mb-1">Visitas Totales</span>
             <span className="text-xl sm:text-2xl font-extrabold text-white">
-              {metrics.activity.totalVisitas?.toLocaleString() ?? '—'}
+              <ActivityValue value={metrics.activity.totalVisitas} loading={isLoading} />
             </span>
           </div>
 
           <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
             <span className="text-[11px] text-slate-400 block mb-1">Pedidos Realizados</span>
             <span className="text-xl sm:text-2xl font-extrabold text-cyan-400">
-              {metrics.activity.totalPedidos}
+              <ActivityValue value={metrics.activity.totalPedidos} loading={isLoading} />
             </span>
           </div>
 
           <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
             <span className="text-[11px] text-slate-400 block mb-1">Productos Registrados</span>
             <span className="text-xl sm:text-2xl font-extrabold text-indigo-400">
-              {metrics.activity.totalProductos}
+              <ActivityValue value={metrics.activity.totalProductos} loading={isLoading} />
             </span>
           </div>
 
           <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
             <span className="text-[11px] text-slate-400 block mb-1">Importe de pedidos completados</span>
             <span className="text-xl sm:text-2xl font-extrabold text-emerald-400 font-mono">
-              Bs {metrics.activity.totalVentasBs.toLocaleString()}
+              <ActivityValue value={metrics.activity.totalVentasBs} loading={isLoading} money />
             </span>
           </div>
         </div>

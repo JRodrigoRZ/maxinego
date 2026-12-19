@@ -44,9 +44,9 @@ test('Renovación en superadministración sin modificar tiendas ni pagos', async
     if (method !== 'GET') writes.push(method + ' ' + url.pathname);
     if (url.pathname.endsWith('/stores')) {
       if (offline) return Response.json({ code: '42501' }, { status: 403 });
-      return Response.json([store]);
+      return Response.json([store], { headers: { 'Content-Range': '0-0/1' } });
     }
-    return Response.json([]);
+    return Response.json([], { headers: { 'Content-Range': '*/0' } });
   });
 
   const svc = await import('../src/lib/superadminService');

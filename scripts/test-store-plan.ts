@@ -34,9 +34,9 @@ test('Plan de Supabase en la tienda, su panel y superadministración', async t =
       assert.equal(url.searchParams.get('is_active'), 'eq.true');
       return Response.json([{ stores: row, tenant_id: id, role: 'admin', user_id: 'test', is_active: true }]);
     }
-    if (!url.pathname.endsWith('/stores')) return Response.json([]);
+    if (!url.pathname.endsWith('/stores')) return Response.json([], { headers: { 'Content-Range': '*/0' } });
     assert.ok(fields.split(',').includes('plan_id'));
-    return Response.json([fields.includes('appearance') ? { ...row, appearance } : row]);
+    return Response.json([fields.includes('appearance') ? { ...row, appearance } : row], { headers: { 'Content-Range': '0-0/1' } });
   });
 
   const admin = await import('../src/lib/storeAdminService');

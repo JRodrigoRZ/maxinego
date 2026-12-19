@@ -30,14 +30,13 @@ import {
   Loader2,
 } from 'lucide-react';
 import {
-  getSuperAdminStores,
   createSuperAdminStore,
   activateStore,
   deactivateStore,
   suspendStore,
-  fetchSuperAdminStores,
   CreateStoreInput,
 } from '../../lib/superadminService';
+import { ActivityNotice, ActivityValue, useActivitySummary } from './ActivitySummary';
 import { RenewalDate } from './RenewalDate';
 import { PaymentHistory, PaymentRefresh, usePaymentLedger } from '../SubscriptionLedger';
 import { SubscriptionPayments } from './SubscriptionPayments';
@@ -118,7 +117,7 @@ export const SuperAdminStores: React.FC = () => {
   const { user } = useAuth();
 
   // Lista de comercios cargados
-  const [stores, setStores] = useState<SuperAdminStoreRecord[]>(() => getSuperAdminStores());
+  const { stores, metrics, isLoading, warning, retry } = useActivitySummary();
 
   // Filtros y búsqueda
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -126,7 +125,9 @@ export const SuperAdminStores: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<string>('todos');
 
   // Modales y estados de interacción
-  const [selectedStore, setSelectedStore] = useState<SuperAdminStoreRecord | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedStore = stores.find(store => store.id === selectedId);
+  const activity = metrics.activity.storesSynced ? selectedStore?.activity : null;
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
 
   // Estados del flujo de Credenciales Iniciales del Dueño de Comercio
@@ -159,46 +160,6 @@ export const SuperAdminStores: React.FC = () => {
     slug: '',
   });
   const [createFormErrors, setCreateFormErrors] = useState<Record<string, string>>({});
-
-  // Sincronización reactiva con almacenamiento y cambios globales
-  const refreshStores = () => {
-    const updated = getSuperAdminStores();
-    setStores(updated);
-    // Si la tienda seleccionada cambió de estado o fue eliminada, sincronizar detalle
-    if (selectedStore) {
-      const refreshed = updated.find((s) => s.id === selectedStore.id);
-      setSelectedStore(refreshed || null);
-    }
-  };
-
-  useEffect(() => {
-    let mounted = true;
-    fetchSuperAdminStores().then((loaded) => {
-      if (mounted) {
-        setStores(loaded);
-      }
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let lastHandled = 0;
-    const handleStoresChanged = () => {
-      const now = Date.now();
-      if (now - lastHandled < 50) return;
-      lastHandled = now;
-      refreshStores();
-    };
-
-    window.addEventListener('maxinego:superadmin_stores_changed', handleStoresChanged);
-    window.addEventListener('centralbo:superadmin_stores_changed', handleStoresChanged);
-    return () => {
-      window.removeEventListener('maxinego:superadmin_stores_changed', handleStoresChanged);
-      window.removeEventListener('centralbo:superadmin_stores_changed', handleStoresChanged);
-    };
-  }, [selectedStore]);
 
   // Limpieza automática del Toast
   useEffect(() => {
@@ -296,7 +257,6 @@ export const SuperAdminStores: React.FC = () => {
     try {
       const { store: created, credentials } = await createSuperAdminStore(newStoreForm);
 
-      await refreshStores();
       setIsCreateModalOpen(false);
       showToast(`Comercio "${created.name}" y dueño creados exitosamente en Supabase`, 'success');
       // Abrir modal de confirmación con credenciales iniciales generadas solo tras éxito confirmado
@@ -320,10 +280,6 @@ export const SuperAdminStores: React.FC = () => {
     setUpdatingStoreId(store.id);
     try {
       const updated = await activateStore(store.id);
-      refreshStores();
-      if (selectedStore && selectedStore.id === updated.id) {
-        setSelectedStore(updated);
-      }
       showToast(`Comercio "${updated.name}" activado exitosamente. Ahora está operativo.`, 'success');
     } catch (err: unknown) {
       console.error('[CentralBo] Error al activar comercio:', err);
@@ -342,10 +298,6 @@ export const SuperAdminStores: React.FC = () => {
     setUpdatingStoreId(deactivatingStore.id);
     try {
       const updated = await deactivateStore(deactivatingStore.id);
-      refreshStores();
-      if (selectedStore && selectedStore.id === updated.id) {
-        setSelectedStore(updated);
-      }
       setDeactivatingStore(null);
       showToast(
         `Comercio "${updated.name}" desactivado. Ha dejado de estar operativo para clientes.`,
@@ -368,10 +320,6 @@ export const SuperAdminStores: React.FC = () => {
     setUpdatingStoreId(suspendingStore.id);
     try {
       const updated = await suspendStore(suspendingStore.id);
-      refreshStores();
-      if (selectedStore && selectedStore.id === updated.id) {
-        setSelectedStore(updated);
-      }
       setSuspendingStore(null);
       showToast(
         `Comercio "${updated.name}" suspendido. El acceso está bloqueado para clientes.`,
@@ -448,6 +396,8 @@ export const SuperAdminStores: React.FC = () => {
           <span>Crear comercio</span>
         </button>
       </div>
+
+      {!selectedStore && <ActivityNotice warning={warning} retry={retry} />}
 
       {/* Barra de Búsqueda y Filtros */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-3 rounded-2xl bg-slate-900/90 border border-slate-800">
@@ -657,7 +607,7 @@ export const SuperAdminStores: React.FC = () => {
                           {/* Ver Detalle */}
                           <button
                             id={`btn-detalle-${st.id}`}
-                            onClick={() => setSelectedStore(st)}
+                            onClick={() => setSelectedId(st.id)}
                             title="Ver detalle del comercio"
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 text-[11px] font-medium transition cursor-pointer"
                           >
@@ -996,7 +946,7 @@ export const SuperAdminStores: React.FC = () => {
         <div
           id="modal-detalle-comercio"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
-          onClick={() => setSelectedStore(null)}
+          onClick={() => setSelectedId(null)}
         >
           <div
             className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700 p-6 sm:p-7 shadow-2xl space-y-6"
@@ -1028,7 +978,7 @@ export const SuperAdminStores: React.FC = () => {
               </div>
 
               <button
-                onClick={() => setSelectedStore(null)}
+                onClick={() => setSelectedId(null)}
                 aria-label="Cerrar modal de detalle"
                 className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
               >
@@ -1164,35 +1114,36 @@ export const SuperAdminStores: React.FC = () => {
                 <Activity className="w-3.5 h-3.5" />
                 <span>3. Actividad Resumida del Comercio</span>
               </h4>
+              <ActivityNotice warning={warning} retry={retry} />
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
                 <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-center">
                   <span className="text-[10px] text-slate-500 block">Visitas</span>
                   <span className="font-bold text-white text-sm">
-                    {selectedStore.activity.visitas?.toLocaleString() ?? '—'}
+                    <ActivityValue value={activity?.visitas} loading={isLoading} />
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-center">
                   <span className="text-[10px] text-slate-500 block">Pedidos</span>
                   <span className="font-bold text-cyan-400 text-sm">
-                    {selectedStore.activity.pedidos}
+                    <ActivityValue value={activity?.pedidos} loading={isLoading} />
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-center">
                   <span className="text-[10px] text-slate-500 block">Productos</span>
                   <span className="font-bold text-indigo-400 text-sm">
-                    {selectedStore.activity.productos}
+                    <ActivityValue value={activity?.productos} loading={isLoading} />
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-center">
                   <span className="text-[10px] text-slate-500 block">Importe de pedidos completados</span>
                   <span className="font-bold text-emerald-400 text-sm font-mono">
-                    Bs {selectedStore.activity.ventas.toLocaleString()}
+                    <ActivityValue value={activity?.ventas} loading={isLoading} money />
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-center col-span-2 sm:col-span-1">
                   <span className="text-[10px] text-slate-500 block">Última Actividad</span>
                   <span className="font-medium text-slate-300 text-[11px] block truncate">
-                    {selectedStore.activity.ultimaActividad}
+                    {isLoading ? '…' : activity?.ultimaActividad ?? 'No disponible'}
                   </span>
                 </div>
               </div>
@@ -1220,7 +1171,7 @@ export const SuperAdminStores: React.FC = () => {
                 {selectedStore.slug && (
                   <button
                     onClick={() => {
-                      setSelectedStore(null);
+                      setSelectedId(null);
                       navigate(`/tienda/${selectedStore.slug}`);
                     }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer"
@@ -1234,7 +1185,7 @@ export const SuperAdminStores: React.FC = () => {
                 <button
                   id={`btn-administrar-drawer-${selectedStore.id}`}
                   onClick={() => {
-                    setSelectedStore(null);
+                    setSelectedId(null);
                     navigate(`/admin/${selectedStore.id}`);
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition cursor-pointer shadow-xs"

@@ -15,6 +15,7 @@ import {
   PlanId,
   DirectStoreOwnerCredentials,
 } from '../types';
+import { readOrders, readProducts, readStores } from './superadminActivity';
 import { supabase } from './supabase';
 import { getStorePlan, normalizePlanId, PLAN_NAMES } from './storePlan';
 
@@ -145,12 +146,18 @@ function loadStoresFromStorage(): SuperAdminStoreRecord[] {
   return [];
 }
 
-function persistStores(stores: SuperAdminStoreRecord[]): void {
+function publishStores(stores: SuperAdminStoreRecord[], cache = true): void {
   // Los listeners del panel consultan este arreglo al recibir el evento.
   SUPERADMIN_STORES.splice(0, SUPERADMIN_STORES.length, ...stores);
   try {
     if (typeof window !== 'undefined') {
-      localStorage.setItem(SUPERADMIN_STORES_STORAGE_KEY, JSON.stringify(stores));
+      if (cache) {
+        try {
+          localStorage.setItem(SUPERADMIN_STORES_STORAGE_KEY, JSON.stringify(stores));
+        } catch {
+          console.warn('[Maxinego] No se pudo actualizar la copia local de comercios.');
+        }
+      }
       // Despachar el nuevo evento oficial y el evento legacy para compatibilidad
       window.dispatchEvent(new CustomEvent(SUPERADMIN_STORES_CHANGED_EVENT));
       window.dispatchEvent(new CustomEvent(LEGACY_SUPERADMIN_STORES_CHANGED_EVENT));
@@ -203,57 +210,37 @@ export function formatRelativeOrExactDate(dateStr: string | null | undefined): s
   });
 }
 
-/**
- * Consulta la base de datos Supabase para cargar los comercios reales existentes
- * y los combina con los datos canónicos de store_users, products y orders sin inyectar datos ficticios.
- */
-export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> {
+// El contenedor y su sección pueden montarse a la vez. Comparten una sola lectura.
+let pendingStores: Promise<SuperAdminStoreRecord[]> | null = null;
+let storesSynced = false;
+
+export function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> {
+  if (!pendingStores) {
+    pendingStores = syncStores().finally(() => { pendingStores = null; });
+  }
+  return pendingStores;
+}
+
+async function syncStores(): Promise<SuperAdminStoreRecord[]> {
   try {
-    const { data, error } = await supabase
-      .from('stores')
-      .select('id, name, slug, store_type, status, plan_id, logo_url, created_at, updated_at')
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      console.warn('[MAXINEGO SuperAdmin] Error al consultar comercios en Supabase:', error);
-      return loadStoresFromStorage();
-    }
-
-    if (!data || data.length === 0) {
-      persistStores([]);
+    const data = await readStores();
+    if (!data.length) {
+      storesSynced = true;
+      publishStores([]);
       return [];
     }
 
-    const { data: visits, error: trafficError } = await supabase.rpc('store_analytics', { p_tenant_id: null });
-    const measured = !trafficError && visits && typeof visits === 'object' && !Array.isArray(visits);
-
-    // Consulta canónica de usuarios administradores en store_users
-    const { data: storeUsersData, error: storeUsersError } = await supabase
-      .from('store_users')
-      .select('tenant_id, full_name, email, role, is_active')
-      .eq('is_active', true);
-
-    if (storeUsersError) {
-      console.warn('[MAXINEGO SuperAdmin] Advertencia al consultar store_users en Supabase:', storeUsersError);
-    }
-
-    // Consulta canónica de productos en products (conteo e indicadores por comercio)
-    const { data: productsData, error: productsError } = await supabase
-      .from('products')
-      .select('id, tenant_id, name, price, status, is_available, created_at, updated_at');
-
-    if (productsError) {
-      console.warn('[MAXINEGO SuperAdmin] Advertencia al consultar products en Supabase:', productsError);
-    }
-
-    // Consulta canónica de pedidos en orders (conteo y volumen transaccional por comercio)
-    const { data: ordersData, error: ordersError } = await supabase
-      .from('orders')
-      .select('id, tenant_id, total, status, created_at, updated_at');
-
-    if (ordersError) {
-      console.warn('[MAXINEGO SuperAdmin] Advertencia al consultar orders en Supabase:', ordersError);
-    }
+    const tenants = new Set(data.map(s => s.id));
+    const [ordersByTenant, productsByTenant, traffic, users] = await Promise.all([
+      readOrders(tenants),
+      readProducts(tenants),
+      supabase.rpc('store_analytics', { p_tenant_id: null }),
+      supabase.from('store_users').select('tenant_id, full_name, email, role, is_active').eq('is_active', true),
+    ]);
+    const visits = traffic.data;
+    const measured = !traffic.error && visits && typeof visits === 'object' && !Array.isArray(visits);
+    const storeUsersData = users.data;
+    if (users.error) console.warn('[Maxinego] No se pudo consultar el directorio de comercios.');
 
     // Mapeo canónico de dueño por tenant_id (priorizando rol 'admin')
     const ownerByTenant = new Map<string, { name: string; email: string }>();
@@ -266,37 +253,6 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
             email: su.email?.trim() || '',
           });
         }
-      }
-    }
-
-    // Mapeo canónico de productos por tenant_id
-    const productsByTenant = new Map<string, { count: number; latestDate?: string }>();
-    if (productsData && productsData.length > 0) {
-      for (const p of productsData) {
-        if (!p.tenant_id) continue;
-        const current = productsByTenant.get(p.tenant_id) || { count: 0, latestDate: undefined };
-        current.count += 1;
-        const pDate = p.updated_at || p.created_at;
-        if (pDate && (!current.latestDate || new Date(pDate).getTime() > new Date(current.latestDate).getTime())) {
-          current.latestDate = pDate;
-        }
-        productsByTenant.set(p.tenant_id, current);
-      }
-    }
-
-    // Mapeo canónico de pedidos por tenant_id
-    const ordersByTenant = new Map<string, { count: number; totalSales: number; latestDate?: string }>();
-    if (ordersData && ordersData.length > 0) {
-      for (const o of ordersData) {
-        if (!o.tenant_id) continue;
-        const current = ordersByTenant.get(o.tenant_id) || { count: 0, totalSales: 0, latestDate: undefined };
-        current.count += 1;
-        if (o.status === 'completado') current.totalSales += Number(o.total) || 0;
-        const oDate = o.created_at || o.updated_at;
-        if (oDate && (!current.latestDate || new Date(oDate).getTime() > new Date(current.latestDate).getTime())) {
-          current.latestDate = oDate;
-        }
-        ordersByTenant.set(o.tenant_id, current);
       }
     }
 
@@ -339,12 +295,12 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
       };
 
       // Métricas canónicas calculadas para este comercio
-      const prodInfo = productsByTenant.get(st.id);
-      const ordInfo = ordersByTenant.get(st.id);
+      const prodInfo = productsByTenant?.get(st.id);
+      const ordInfo = ordersByTenant?.get(st.id);
 
-      const storeProducts = prodInfo?.count || 0;
-      const storeOrders = ordInfo?.count || 0;
-      const storeVentas = Math.round((ordInfo?.totalSales || 0) * 100) / 100;
+      const storeProducts = productsByTenant ? (prodInfo?.count ?? 0) : null;
+      const storeOrders = ordersByTenant ? (ordInfo?.count ?? 0) : null;
+      const storeVentas = ordersByTenant ? (ordInfo?.cents ?? 0) / 100 : null;
       const storeVisitas = measured ? (visits[st.id] ?? 0) : null;
 
       // Calcular última actividad canónica a partir de eventos reales (pedidos, productos, comercios)
@@ -366,7 +322,8 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
         if (!isNaN(t)) candidateDates.push(t);
       }
 
-      const latestTimestamp = candidateDates.length > 0 ? Math.max(...candidateDates) : null;
+      const latestTimestamp = ordersByTenant && productsByTenant && candidateDates.length
+        ? Math.max(...candidateDates) : null;
       const ultimaActividad = latestTimestamp
         ? formatRelativeOrExactDate(new Date(latestTimestamp).toISOString())
         : 'Sin actividad registrada';
@@ -376,7 +333,7 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
         pedidos: storeOrders,
         productos: storeProducts,
         ventas: storeVentas,
-        ultimaActividad,
+        ultimaActividad: ordersByTenant && productsByTenant ? ultimaActividad : 'No disponible',
       };
 
       if (existing) {
@@ -424,11 +381,18 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
       return storeRec as SuperAdminStoreRecord;
     });
 
-    persistStores(merged);
+    storesSynced = true;
+    publishStores(merged);
     return merged;
   } catch (err) {
-    console.warn('[MAXINEGO SuperAdmin] Excepción al sincronizar comercios:', err);
-    return loadStoresFromStorage();
+    console.warn('[Maxinego] No se pudo completar la consulta de comercios.', err);
+    storesSynced = false;
+    const fallback = loadStoresFromStorage().map(store => ({
+      ...store,
+      activity: { visitas: null, pedidos: null, productos: null, ventas: null, ultimaActividad: 'No disponible' },
+    }));
+    publishStores(fallback, false);
+    return fallback;
   }
 }
 
@@ -551,7 +515,7 @@ export async function createSuperAdminStore(input: CreateStoreInput): Promise<{
 
     const current = getSuperAdminStores();
     const updatedList = [newStoreRecord, ...current.filter((s) => s.id !== store.id)];
-    persistStores(updatedList);
+    publishStores(updatedList);
 
     return {
       store: newStoreRecord,
@@ -626,7 +590,7 @@ export async function setStoreStatus(
   };
 
   const updatedList = current.map((s) => (s.id === id ? updatedStore : s));
-  persistStores(updatedList);
+  publishStores(updatedList);
   return updatedStore;
 }
 
@@ -678,12 +642,23 @@ export function getSuperAdminDashboardMetrics() {
     (s) => s.subscription.status === 'vencida' || s.subscription.status === 'cancelada'
   ).length;
 
-  // Actividad general acumulada con fuentes canónicas
-  const totalVisitas = SUPERADMIN_STORES.some(s => s.activity?.visitas == null)
-    ? null : SUPERADMIN_STORES.reduce((sum, s) => sum + (s.activity.visitas ?? 0), 0);
-  const totalPedidos = SUPERADMIN_STORES.reduce((sum, s) => sum + (s.activity?.pedidos || 0), 0);
-  const totalProductos = SUPERADMIN_STORES.reduce((sum, s) => sum + (s.activity?.productos || 0), 0);
-  const totalVentasBs = Math.round(SUPERADMIN_STORES.reduce((sum, s) => sum + (s.activity?.ventas || 0), 0) * 100) / 100;
+  // Nunca sumar un subconjunto ni mostrar datos de una sesión previa como ventas actuales.
+  function total(field: 'visitas' | 'pedidos' | 'productos' | 'ventas') {
+    if (!storesSynced) return null;
+    const scale = field === 'ventas' ? 100 : 1;
+    let sum = 0;
+    for (const store of SUPERADMIN_STORES) {
+      const value = store.activity?.[field];
+      if (value == null || !Number.isFinite(value)) return null;
+      sum += Math.round(value * scale);
+      if (!Number.isSafeInteger(sum)) return null;
+    }
+    return sum / scale;
+  }
+  const totalVisitas = total('visitas');
+  const totalPedidos = total('pedidos');
+  const totalProductos = total('productos');
+  const totalVentasBs = total('ventas');
 
   // Encontrar el evento canónico más reciente de toda la plataforma
   let globalLatestTimestamp = 0;
@@ -730,11 +705,12 @@ export function getSuperAdminDashboardMetrics() {
       vencidas: expiredSubscriptions,
     },
     activity: {
+      storesSynced,
       totalVisitas,
       totalPedidos,
       totalProductos,
       totalVentasBs,
-      ultimaActividadGeneral,
+      ultimaActividadGeneral: totalPedidos == null || totalProductos == null ? 'No disponible' : ultimaActividadGeneral,
     },
   };
 }

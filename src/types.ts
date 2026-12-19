@@ -273,9 +273,9 @@ export interface StoreOwnerDetails {
 
 export interface StoreActivityDetails {
   visitas: number | null;
-  pedidos: number;
-  productos: number;
-  ventas: number; // en Bs
+  pedidos: number | null;
+  productos: number | null;
+  ventas: number | null; // Bs. null si la consulta no se completó.
   ultimaActividad: string;
 }
 
