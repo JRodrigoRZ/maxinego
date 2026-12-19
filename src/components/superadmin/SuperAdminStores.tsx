@@ -38,6 +38,7 @@ import {
   fetchSuperAdminStores,
   CreateStoreInput,
 } from '../../lib/superadminService';
+import { RenewalDate } from './RenewalDate';
 import {
   SuperAdminStoreRecord,
   StoreType,
@@ -1220,9 +1221,7 @@ export const SuperAdminStores: React.FC = () => {
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
                   <span className="text-[10px] text-slate-500 block">Renovación</span>
-                  <span className="font-mono text-cyan-300 text-[11px]">
-                    {selectedStore.subscription.renewalDate}
-                  </span>
+                  <RenewalDate date={selectedStore.subscription.renewalDate} />
                 </div>
               </div>
 

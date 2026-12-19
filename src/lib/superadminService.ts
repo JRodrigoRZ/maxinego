@@ -92,6 +92,21 @@ const MOCK_SLUGS = new Set([
   'calzados-altiplano',
 ]);
 
+// Las versiones anteriores guardaban fechas fijas o estimadas. Conservamos
+// el valor original aparte para que nunca actúe como una renovación verificada.
+function readCachedStore(store: SuperAdminStoreRecord): SuperAdminStoreRecord {
+  const sub = store.subscription;
+  if (!sub || sub.renewalDate === null) return store;
+  return {
+    ...store,
+    subscription: {
+      ...sub,
+      ...(typeof sub.renewalDate === 'string' ? { legacyRenewalDate: sub.renewalDate } : {}),
+      renewalDate: null,
+    },
+  };
+}
+
 function loadStoresFromStorage(): SuperAdminStoreRecord[] {
   if (typeof window === 'undefined') {
     return [];
@@ -104,7 +119,7 @@ function loadStoresFromStorage(): SuperAdminStoreRecord[] {
       if (Array.isArray(parsed)) {
         const filtered = parsed.filter(
           (s) => s && !MOCK_STORE_IDS.has(s.id) && !MOCK_SLUGS.has(s.slug)
-        );
+        ).map(readCachedStore);
         return filtered;
       }
     }
@@ -116,7 +131,7 @@ function loadStoresFromStorage(): SuperAdminStoreRecord[] {
       if (Array.isArray(parsed)) {
         const filtered = parsed.filter(
           (s) => s && !MOCK_STORE_IDS.has(s.id) && !MOCK_SLUGS.has(s.slug)
-        );
+        ).map(readCachedStore);
         // Migración suave a la nueva clave
         try {
           localStorage.setItem(SUPERADMIN_STORES_STORAGE_KEY, JSON.stringify(filtered));
@@ -375,7 +390,7 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
           created_at: st.created_at,
           updated_at: st.updated_at,
           owner: ownerObj,
-          subscription: { ...existing.subscription, planId, planName },
+          subscription: { ...existing.subscription, planId, planName, renewalDate: null },
           activity: activityData,
         };
         if (latestTimestamp) storeRec._latestEventTimestamp = latestTimestamp;
@@ -398,7 +413,8 @@ export async function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> 
           planName,
           status: st.status === 'activo' ? 'activa' : st.status === 'prueba' ? 'prueba' : 'cancelada',
           startDate: st.created_at ? st.created_at.slice(0, 10) : '2026-09-01',
-          renewalDate: '2026-10-01',
+          // Supabase registra el plan y el alta, sin calendario de renovación.
+          renewalDate: null,
           billingCycle: 'mensual',
           paymentHistory: [],
         },
@@ -519,7 +535,7 @@ export async function createSuperAdminStore(input: CreateStoreInput): Promise<{
         planName: store.status === 'prueba' ? `${planName} (Prueba 14d)` : planName,
         status: subStatus,
         startDate: dateOnly,
-        renewalDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        renewalDate: null,
         billingCycle: 'mensual',
         paymentHistory: [
           {

@@ -284,7 +284,8 @@ export interface StoreSubscriptionDetails {
   planName: string;
   status: SubscriptionStatus;
   startDate: string;
-  renewalDate: string;
+  renewalDate: string | null;
+  legacyRenewalDate?: string; // Solo conservación local, sin valor de facturación.
   billingCycle: PlanBillingCycle;
   paymentHistory: PaymentHistoryRecord[];
 }

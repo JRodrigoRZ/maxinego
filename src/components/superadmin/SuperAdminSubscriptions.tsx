@@ -17,6 +17,7 @@ import {
   getSuperAdminStores,
   fetchSuperAdminStores,
 } from '../../lib/superadminService';
+import { RenewalDate } from './RenewalDate';
 import { SubscriptionStatus, SuperAdminStoreRecord } from '../../types';
 
 const statusBadgeStyles: Record<SubscriptionStatus, { label: string; bg: string; text: string; border: string }> = {
@@ -139,7 +140,7 @@ export const SuperAdminSubscriptions: React.FC = () => {
 
                   <div>
                     <span className="text-[10px] text-slate-500 uppercase font-semibold block">Renovación</span>
-                    <span className="font-mono text-cyan-300 font-semibold">{sub.renewalDate}</span>
+                    <RenewalDate date={sub.renewalDate} />
                   </div>
 
                   <div>
