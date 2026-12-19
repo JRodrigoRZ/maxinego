@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
+import { completedSales, formatSales } from '../../lib/storeSales';
 import {
   ShoppingBag,
   TrendingUp,
@@ -31,37 +32,25 @@ export const InicioResumen: React.FC<InicioResumenProps> = ({ store, onNavigateT
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const storeOrders = await fetchStoreOrders(store.id);
-      setOrders(storeOrders);
-    } catch (err: any) {
-      console.error('[InicioResumen] Error al cargar pedidos reales:', err);
-      setLoadError(err?.message || 'No se pudieron sincronizar los pedidos del comercio.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [store.id]);
+  const [refresh, setRefresh] = useState(0);
+  const loadData = () => setRefresh(value => value + 1);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let active = true;
+    setIsLoading(true);
+    setLoadError(null);
+    // Una copia local desactualizada no debe presentarse como ventas actuales.
+    fetchStoreOrders(store.id, true)
+      .then(rows => { if (active) setOrders(rows); })
+      .catch(() => {
+        if (active) setLoadError('No se pudieron sincronizar los pedidos del comercio.');
+      })
+      .finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
+  }, [store.id, refresh]);
 
-  // Ventas totales en Bs (pedidos no cancelados)
-  const totalSales = orders
-    .filter((o) => o.status !== 'cancelado')
-    .reduce((acc, curr) => acc + curr.total, 0);
-
-  // Total de pedidos no cancelados
-  const validOrdersCount = orders.filter((o) => o.status !== 'cancelado').length;
-
-  // Ticket promedio en Bolivianos
-  const avgTicket = validOrdersCount > 0 ? totalSales / validOrdersCount : 0;
-
-  // Pedidos completados
-  const completedOrdersCount = orders.filter((o) => o.status === 'completado').length;
+  const completed = completedSales(orders);
+  const sales = formatSales(completed);
 
   // Conteo por cada estado canónico de pedido
   const ordersByStatus: Record<OrderStatus, number> = {
@@ -134,7 +123,7 @@ export const InicioResumen: React.FC<InicioResumenProps> = ({ store, onNavigateT
                     {orders.length}
                   </div>
                   <p className="text-[11px] text-[#475569] dark:text-[#B8C6DA] mt-0.5 truncate">
-                    {completedOrdersCount} completados
+                    {completed.completedOrders} completados
                   </p>
                 </div>
               </div>
@@ -161,10 +150,10 @@ export const InicioResumen: React.FC<InicioResumenProps> = ({ store, onNavigateT
                     Ventas Totales
                   </span>
                   <div className="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-[#34D399] tracking-tight mt-0.5">
-                    Bs {totalSales.toLocaleString('es-BO')}
+                    {sales.total}
                   </div>
                   <p className="text-[11px] text-[#475569] dark:text-[#B8C6DA] mt-0.5 truncate">
-                    Pedidos no cancelados
+                    Solo pedidos completados
                   </p>
                 </div>
               </div>
@@ -191,10 +180,10 @@ export const InicioResumen: React.FC<InicioResumenProps> = ({ store, onNavigateT
                     Ticket Promedio
                   </span>
                   <div className="text-2xl sm:text-3xl font-extrabold text-[#14213D] dark:text-[#F8FAFC] tracking-tight mt-0.5">
-                    Bs {avgTicket.toFixed(1)}
+                    {sales.average}
                   </div>
                   <p className="text-[11px] text-[#475569] dark:text-[#B8C6DA] mt-0.5 truncate">
-                    Promedio por orden válida
+                    Por pedido completado
                   </p>
                 </div>
               </div>

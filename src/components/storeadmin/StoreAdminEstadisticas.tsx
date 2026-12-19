@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { RefreshCw, TrendingUp } from 'lucide-react';
 import type { Store, StoreStatistics } from '../../types';
 import { getStoreStatistics } from '../../lib/storeAdminService';
+import { formatSales } from '../../lib/storeSales';
 
 const format = new Intl.NumberFormat('es-BO');
-const amount = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const card = 'rounded-2xl border border-[#DEE7F2] bg-white p-4 dark:border-slate-800 dark:bg-slate-950/70';
 
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -19,6 +19,7 @@ function Metric({ label, value, hint }: { label: string; value: string; hint?: s
 
 export function StatisticsReport({ stats }: { stats: StoreStatistics }) {
   const visits = stats.last30DaysVisits;
+  const sales = formatSales(stats);
   return (
     <>
       <section className="space-y-3">
@@ -61,7 +62,8 @@ export function StatisticsReport({ stats }: { stats: StoreStatistics }) {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Metric label="Pedidos registrados" value={format.format(stats.totalOrders)} />
           <Metric label="Pedidos completados" value={format.format(stats.completedOrders)} />
-          <Metric label="Importe de pedidos completados" value={'Bs ' + amount.format(stats.completedAmount)} />
+          <Metric label="Importe de pedidos completados" value={sales.total}
+            hint={'Ticket promedio por pedido completado · ' + sales.average} />
           <Metric label="Solicitudes de cita" value={format.format(stats.appointments)} />
         </div>
       </section>
