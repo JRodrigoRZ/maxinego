@@ -52,6 +52,7 @@ import { CatalogoConfigEspecifica } from './storeadmin/CatalogoConfigEspecifica'
 import { StoreAdminPedidos } from './storeadmin/StoreAdminPedidos';
 import { StoreAdminPromociones } from './storeadmin/StoreAdminPromociones';
 import { StoreAdminEstadisticas } from './storeadmin/StoreAdminEstadisticas';
+import { StoreSubscription } from './SubscriptionLedger';
 import { ThemeToggle } from './ThemeToggle';
 
 interface StoreAdminAreaProps {
@@ -216,6 +217,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
   const currentStore = store;
   const planInfo = getStorePlan(currentStore);
+  const canReport = user?.profile === 'store_admin' && user.tenantId === currentStore.id && user.storeRole === 'admin';
 
   // Navegación jerárquica con grupos
   const isMiTiendaGroup = activeTab.startsWith('tienda_');
@@ -301,6 +303,16 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
         setMobileMenuOpen(false);
       },
     },
+    ...(canReport ? [{
+      id: 'suscripcion' as StoreAdminTab,
+      label: 'Mi suscripción',
+      icon: CreditCard,
+      isActive: activeTab === 'suscripcion',
+      onClick: () => {
+        setActiveTab('suscripcion');
+        setMobileMenuOpen(false);
+      },
+    }] : []),
   ];
 
   const renderSidebarContent = () => (
@@ -791,6 +803,12 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
               {/* PROMOCIONES */}
               {activeTab === 'promociones' && <StoreAdminPromociones store={currentStore} />}
+
+              {activeTab === 'suscripcion' && canReport && (
+                <React.Fragment key={currentStore.id}>
+                  <StoreSubscription tenantId={currentStore.id} plan={planInfo} />
+                </React.Fragment>
+              )}
 
               {/* ESTADÍSTICAS */}
               {activeTab === 'estadisticas' && <StoreAdminEstadisticas store={currentStore} />}

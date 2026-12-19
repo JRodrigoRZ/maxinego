@@ -14,8 +14,8 @@ El SQL de referencia exige Auth y Storage, sus roles y funciones, PostgreSQL 17 
 
 ## Cambios que recoge la referencia
 
-- Once tablas con RLS y 115 columnas, seis tipos enumerados, 42 restricciones de clave, unicidad o validación y 41 índices, incluidos los 14 implícitos de claves primarias y unicidad.
-- Ocho funciones de `public`, tres auxiliares de RLS y dos funciones de agenda en `maxinego_internal`, catorce disparadores de tabla, un disparador de eventos, 38 políticas de aplicación y nueve de `storage.objects`.
+- Doce tablas con RLS y 129 columnas, seis tipos enumerados, 51 restricciones de clave, unicidad o validación y 45 índices, incluidos los 15 implícitos de claves primarias y unicidad.
+- Ocho funciones de `public`, tres auxiliares de RLS, dos funciones de agenda y una de pagos en `maxinego_internal`, quince disparadores de tabla, un disparador de eventos, 41 políticas de aplicación y nueve de `storage.objects`.
 - `stores.plan_id` es obligatorio. La migración `formalize_basic_store_plans` registra `basic` únicamente en las tiendas que tenían el plan nulo y ya usaban Basic. Conserva los planes explícitos, las fechas originales y los demás campos. Se ejecuta en una transacción y comprueba el contenido de cada tienda antes de confirmar. Los dos disparadores de autorización permanecen activos. Las nuevas altas deben indicar un plan explícito (`free`, `basic` o `pro`).
 - Los profesionales y las promociones no tienen una política de lectura anónima directa. Los campos opcionales de profesionales admiten nulos. La modificación de profesionales distingue al administrador del personal de la tienda.
 - El servidor valida cada solicitud antes de llamar a `create_appointment_atomic` o `get_public_occupied_intervals` con `service_role`. Se conserva el bloqueo por profesional y fecha.
@@ -47,3 +47,11 @@ Los periodos incluyen el día actual en Bolivia. La consulta del comercio aplica
 Se compararon las definiciones del catálogo con una reconstrucción local en PostgreSQL 18, con sustitutos mínimos de Auth y Storage. Se normalizaron el formato de las definiciones y la representación de las restricciones de nulabilidad y dos conversiones de arreglos entre versiones. Se verificaron aislamiento de pedidos entre dos tiendas, denegación de cambios de plan, alta de cita, rechazo de solapamiento y protección de una base con una fila preexistente. Los datos de prueba eran ficticios. Los usuarios, objetos de Storage, archivos y registros comerciales de producción quedan fuera de esta referencia.
 
 Para una modificación futura, revisar la diferencia frente al catálogo activo y preparar un cambio incremental específico. Actualizar la referencia y sus comprobaciones en el mismo cambio. Nunca concatenar los archivos históricos ni usar la reconstrucción como actualización. La instantánea documenta los objetos de Maxinego, no sustituye un respaldo de datos ni exporta la configuración privada del proyecto.
+
+## Registro manual de pagos de suscripción
+
+La migración `record_subscription_payment` añade la tabla `public.subscription_payments` sin trasladar datos locales. En «Mi suscripción» el administrador activo del comercio informa la fecha de abono, el importe en Bs, el ciclo y la referencia bancaria. Se guarda el plan que tenía la tienda en ese momento. El personal y las sesiones anónimas no tienen acceso.
+
+En «Suscripciones», superadministración coteja los datos con el banco antes de marcar el abono como verificado. Los rechazos requieren un motivo visible para el comercio y permiten enviar un reporte corregido. Los reportes y las decisiones se conservan con autor y fecha de servidor. Cada reporte admite una sola decisión. La misma referencia, sin distinguir espacios o mayúsculas, solo se puede verificar una vez. No hay débitos, cambios de plan, renovaciones ni suspensiones automáticas.
+
+Las referencias bancarias se consultan con la sesión de Supabase y RLS. No se guardan en el historial local de la interfaz. Los registros históricos del navegador siguen separados.

@@ -1,0 +1,89 @@
+import { supabase } from './supabase';
+import { bookingClock, validBookingDate } from './bookingTime';
+import type { PlanBillingCycle, PlanId } from '../types';
+
+export interface SubscriptionPayment {
+  id: string;
+  tenant_id: string;
+  plan_id: PlanId;
+  cycle: PlanBillingCycle;
+  amount: number;
+  paid_on: string;
+  reference: string;
+  status: 'pending' | 'verified' | 'rejected';
+  reported_at: string;
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+}
+
+export interface PaymentInput {
+  amount: string;
+  paidOn: string;
+  reference: string;
+  cycle: PlanBillingCycle;
+}
+
+export type Review = { status: 'verified'; bankConfirmed: boolean } | { status: 'rejected'; reason: string };
+
+const fields = 'id,tenant_id,plan_id,cycle,amount,paid_on,reference,status,reported_at,reviewed_at,rejection_reason';
+const table = 'subscription_payments';
+const uncertain = 'No se pudo confirmar la operación. Actualiza el historial antes de volver a intentarlo.';
+
+export function reportFields(tenantId: string, input: PaymentInput) {
+  const amount = input.amount.trim().replace(',', '.');
+  const reference = input.reference.trim();
+  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
+    throw new Error('Indica el importe en Bs con hasta dos decimales.');
+  }
+  if (!validBookingDate(input.paidOn) || input.paidOn > bookingClock().today) {
+    throw new Error('Indica una fecha válida que no sea futura.');
+  }
+  if (reference.length < 3 || reference.length > 80 || !/[a-z0-9]/i.test(reference) || /[\r\n\t]/.test(reference)) {
+    throw new Error('Indica la referencia bancaria de 3 a 80 caracteres.');
+  }
+  if (!['mensual','semestral','anual'].includes(input.cycle)) throw new Error('Selecciona el ciclo del plan.');
+  return { tenant_id: tenantId, amount: Number(amount), paid_on: input.paidOn, reference, cycle: input.cycle };
+}
+
+// Lecturas con la sesión actual. No se copian referencias bancarias al almacenamiento local.
+export async function listPayments(tenantId?: string): Promise<SubscriptionPayment[]> {
+  const rows: SubscriptionPayment[] = [];
+  for (;;) {
+    let query = supabase.from(table).select(fields)
+      .order('reported_at', { ascending: false }).order('id', { ascending: false });
+    if (tenantId) query = query.eq('tenant_id', tenantId);
+    const { data, error } = await query.range(rows.length, rows.length + 199);
+    if (error || !data || data.some(p => tenantId && p.tenant_id !== tenantId)) {
+      throw new Error('No se pudo consultar el historial de pagos.');
+    }
+    rows.push(...data as SubscriptionPayment[]);
+    if (data.length < 200) return rows;
+  }
+}
+
+export async function reportPayment(tenantId: string, input: PaymentInput) {
+  const payload = reportFields(tenantId, input);
+  const { data, error } = await supabase.from(table).insert(payload).select(fields).single();
+  if (error?.code === '23505') throw new Error('Esta referencia ya está pendiente o verificada. Revisa el historial.');
+  if (error || !data || !data.id || data.tenant_id !== tenantId || data.status !== 'pending'
+    || data.paid_on !== payload.paid_on || data.reference !== payload.reference
+    || data.amount !== payload.amount || data.cycle !== payload.cycle) throw new Error(uncertain);
+  return data as SubscriptionPayment;
+}
+
+export async function reviewPayment(payment: SubscriptionPayment, decision: Review) {
+  if (payment.status !== 'pending') throw new Error('El reporte ya fue revisado.');
+  const verified = decision.status === 'verified';
+  const reason = decision.status === 'rejected' ? decision.reason.trim() : null;
+  if (decision.status === 'verified' && !decision.bankConfirmed) throw new Error('Primero comprueba el abono en el banco.');
+  if (!verified && (!reason || reason.length < 3 || reason.length > 300)) throw new Error('Indica el motivo del rechazo.');
+  const { data, error } = await supabase.from(table)
+    .update({ status: decision.status, bank_confirmed: verified, rejection_reason: reason })
+    .eq('tenant_id', payment.tenant_id).eq('id', payment.id).eq('status', 'pending')
+    .select(fields).single();
+  if (error?.code === '23505') throw new Error('La referencia ya se verificó. Revisa el movimiento antes de continuar.');
+  if (error?.code === 'PGRST116') throw new Error('El reporte dejó de estar pendiente o no tienes acceso. Actualiza la lista.');
+  if (error || !data || data.id !== payment.id || data.tenant_id !== payment.tenant_id
+    || data.status !== decision.status || !data.reviewed_at || data.rejection_reason !== reason) throw new Error(uncertain);
+  return data as SubscriptionPayment;
+}

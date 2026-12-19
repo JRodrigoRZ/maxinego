@@ -4,6 +4,7 @@ import {
   getSuperAdminStores,
   fetchSuperAdminStores,
 } from '../../lib/superadminService';
+import { PaymentHistory, PaymentRefresh, usePaymentLedger } from '../SubscriptionLedger';
 import { RenewalDate } from './RenewalDate';
 import { SubscriptionPayments } from './SubscriptionPayments';
 import { SubscriptionStatus, SuperAdminStoreRecord } from '../../types';
@@ -18,6 +19,12 @@ const statusBadgeStyles: Record<SubscriptionStatus, { label: string; bg: string;
 export const SuperAdminSubscriptions: React.FC = () => {
   const [stores, setStores] = useState<SuperAdminStoreRecord[]>(() => getSuperAdminStores());
   const [expandedStoreId, setExpandedStoreId] = useState<string | null>(null);
+  const ledger = usePaymentLedger();
+  const [onlyPending, setOnlyPending] = useState(false);
+  const pending = new Map<string, number>();
+  for (const row of ledger.rows) {
+    if (row.status === 'pending') pending.set(row.tenant_id, (pending.get(row.tenant_id) ?? 0) + 1);
+  }
   const [statusFilter, setStatusFilter] = useState<string>('todos');
 
   useEffect(() => {
@@ -50,6 +57,7 @@ export const SuperAdminSubscriptions: React.FC = () => {
   };
 
   const filteredStores = stores.filter((store) => {
+    if (onlyPending && !pending.has(store.id)) return false;
     if (statusFilter !== 'todos' && store.subscription.status !== statusFilter) return false;
     return true;
   });
@@ -88,6 +96,17 @@ export const SuperAdminSubscriptions: React.FC = () => {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900 p-3 text-slate-200">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={onlyPending} onChange={e => setOnlyPending(e.target.checked)} />
+          Solo comercios con pagos pendientes {ledger.loading || ledger.error ? '' : '(' + pending.size + ')'}
+        </label>
+        <PaymentRefresh ledger={ledger} />
+      </div>
+      {onlyPending && !ledger.loading && !ledger.error && !filteredStores.length && (
+        <p className="text-sm text-slate-400">No hay pagos pendientes con estos filtros.</p>
+      )}
+
       {/* Lista de Suscripciones con Acordeón de Historial de Pagos */}
       <div className="space-y-3">
         {filteredStores.map((store) => {
@@ -101,9 +120,10 @@ export const SuperAdminSubscriptions: React.FC = () => {
               className="rounded-2xl bg-slate-900/80 border border-slate-800 overflow-hidden transition"
             >
               {/* Fila Principal */}
-              <div
+              <button
+                type="button" aria-expanded={isExpanded}
                 onClick={() => toggleExpand(store.id)}
-                className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-850/50 cursor-pointer transition"
+                className="w-full text-left p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-850/50 cursor-pointer transition"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300">
@@ -139,16 +159,25 @@ export const SuperAdminSubscriptions: React.FC = () => {
                     </span>
                   </div>
 
+                  {pending.has(store.id) && (
+                    <span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900">
+                      Por revisar · {pending.get(store.id)}
+                    </span>
+                  )}
                   <div className="text-slate-400">
                     {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                   </div>
                 </div>
-              </div>
+              </button>
 
               {/* Detalle Desplegable: Historial de Pagos */}
               {isExpanded && (
                 <div className="px-4 sm:px-6 pb-5 pt-2 border-t border-slate-800/80 bg-slate-950/60">
-                  <SubscriptionPayments history={sub.paymentHistory} />
+                  <div className="space-y-4 pt-2 text-slate-200">
+                    <p className="text-xs text-slate-400">Compara cada reporte con el movimiento bancario. La revisión registra el pago sin modificar el plan ni la renovación.</p>
+                    <PaymentHistory ledger={ledger} tenantId={store.id} review />
+                    {!!sub.paymentHistory?.length && <SubscriptionPayments history={sub.paymentHistory} />}
+                  </div>
                 </div>
               )}
             </div>

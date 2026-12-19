@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura tras guard_appointment_service.
+-- Comparación de solo lectura con la estructura tras record_subscription_payment.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -11,18 +11,31 @@ WITH tablas AS (
     OR (schemaname = 'storage' AND tablename = 'objects')
 ), controles (objeto, esperado, actual) AS (
   VALUES
-    ('tablas', 11, (SELECT count(*) FROM tablas)),
-    ('tablas con RLS', 11, (SELECT count(*) FROM tablas WHERE relrowsecurity AND NOT relforcerowsecurity)),
-    ('columnas', 115, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
-    ('columnas no nulas', 91, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped AND attnotnull)),
+    ('tablas', 12, (SELECT count(*) FROM tablas)),
+    ('tablas con RLS', 12, (SELECT count(*) FROM tablas WHERE relrowsecurity AND NOT relforcerowsecurity)),
+    ('columnas', 129, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
+    ('columnas no nulas', 102, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped AND attnotnull)),
     ('tipos enumerados', 6, (SELECT count(*) FROM pg_type WHERE typnamespace='public'::regnamespace AND typtype='e')),
-    ('restricciones PK/FK/UNIQUE/CHECK', 42, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
-    ('claves foráneas', 16, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
-    ('índices', 41, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
+    ('restricciones PK/FK/UNIQUE/CHECK', 51, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
+    ('claves foráneas', 17, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
+    ('índices', 45, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
     ('funciones públicas', 8, (SELECT count(*) FROM rutinas)),
-    ('disparadores activos', 14, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
-    ('políticas public', 38, (SELECT count(*) FROM reglas WHERE schemaname='public')),
+    ('disparadores activos', 15, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
+    ('políticas public', 41, (SELECT count(*) FROM reglas WHERE schemaname='public')),
     ('políticas storage.objects', 9, (SELECT count(*) FROM reglas WHERE schemaname='storage')),
+    ('acceso a pagos de suscripción', 1, (SELECT count(*) FROM tablas WHERE oid=to_regclass('public.subscription_payments')
+      AND relrowsecurity AND NOT has_any_column_privilege('anon',oid,'SELECT,INSERT,UPDATE')
+      AND NOT has_table_privilege('authenticated',oid,'DELETE,TRUNCATE,INSERT,UPDATE')
+      AND has_table_privilege('authenticated',oid,'SELECT')
+      AND has_column_privilege('authenticated',oid,'reference','INSERT')
+      AND NOT has_column_privilege('authenticated',oid,'status','INSERT')
+      AND has_column_privilege('authenticated',oid,'status','UPDATE')
+      AND NOT has_column_privilege('authenticated',oid,'amount','UPDATE'))),
+    ('políticas de pagos', 3, (SELECT count(*) FROM reglas WHERE schemaname='public'
+      AND tablename='subscription_payments' AND policyname IN ('subscription_read','subscription_report','subscription_review'))),
+    ('auditoría de pagos', 1, (SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+      WHERE t.tgrelid=to_regclass('public.subscription_payments') AND t.tgenabled='O'
+        AND t.tgname='trg_subscription_payment' AND NOT p.prosecdef AND 'search_path=pg_catalog'=ANY(p.proconfig))),
     ('disponibilidad del servicio al reservar', 1, (SELECT count(*) FROM pg_trigger t
       JOIN pg_proc p ON p.oid=t.tgfoid
       WHERE p.oid=to_regprocedure('maxinego_internal.guard_appointment_service()')

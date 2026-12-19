@@ -39,8 +39,10 @@ import {
   CreateStoreInput,
 } from '../../lib/superadminService';
 import { RenewalDate } from './RenewalDate';
+import { PaymentHistory, PaymentRefresh, usePaymentLedger } from '../SubscriptionLedger';
 import { SubscriptionPayments } from './SubscriptionPayments';
 import {
+  PaymentHistoryRecord,
   SuperAdminStoreRecord,
   StoreType,
   StoreStatus,
@@ -1226,8 +1228,8 @@ export const SuperAdminStores: React.FC = () => {
                 </div>
               </div>
 
-              <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3">
-                <SubscriptionPayments history={selectedStore.subscription.paymentHistory} />
+              <div key={selectedStore.id} className="rounded-xl bg-slate-950/80 border border-slate-800 p-3">
+                <StorePaymentDetail tenantId={selectedStore.id} history={selectedStore.subscription.paymentHistory} />
               </div>
             </div>
 
@@ -1621,3 +1623,17 @@ export const SuperAdminStores: React.FC = () => {
     </div>
   );
 };
+
+function StorePaymentDetail({ tenantId, history }: { tenantId: string; history?: PaymentHistoryRecord[] }) {
+  const ledger = usePaymentLedger(tenantId);
+  return (
+    <div className="space-y-3 text-slate-200">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="font-semibold">Pagos de la suscripción</h4>
+        <PaymentRefresh ledger={ledger} />
+      </div>
+      <PaymentHistory ledger={ledger} tenantId={tenantId} />
+      {!!history?.length && <SubscriptionPayments history={history} />}
+    </div>
+  );
+}

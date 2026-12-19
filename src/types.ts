@@ -314,6 +314,10 @@ export interface SuperAdminUserRecord {
 // ----------------------------------------------------------------------------
 
 export type StoreAdminTab =
+  | 'suscripcion'
+  | 'inicio_resumen'
+  | `tienda_${StoreAdminSubTabMiTienda}`
+  | `catalogo_${StoreAdminSubTabCatalogo}`
   | 'inicio'
   | 'mi_tienda'
   | 'catalogo'

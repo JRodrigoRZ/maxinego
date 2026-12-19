@@ -1,0 +1,84 @@
+// node --import tsx --test scripts/test-subscription-payments.ts
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { SubscriptionPayment } from '../src/lib/subscriptionPayments';
+
+process.env.VITE_SUPABASE_URL = 'https://payments.invalid';
+process.env.VITE_SUPABASE_ANON_KEY = 'test';
+const form = { amount: '49,50', paidOn: '2024-02-29', reference: ' ABC-123 ', cycle: 'mensual' as const };
+const payload = { tenant_id: 'store', amount: 49.5, paid_on: form.paidOn, reference: 'ABC-123', cycle: form.cycle };
+const row: SubscriptionPayment = {
+  ...payload, id: 'p1', plan_id: 'basic', status: 'pending', rejection_reason: null,
+  reported_at: '2024-03-01T12:00:00Z', reviewed_at: null,
+};
+
+test('El comercio solo puede enviar los datos del abono', async t => {
+  const api = await import('../src/lib/subscriptionPayments');
+  const input = { ...form, status: 'verified', plan_id: 'pro', bank_confirmed: true, reported_by: 'otro' };
+  assert.deepEqual(api.reportFields('store', input), payload);
+  for (const change of [{ amount: '-1' }, { amount: '0' }, { amount: '0.001' },
+    { paidOn: '2999-01-01' }, { paidOn: '2025-02-29' }, { reference: '  ' }]) {
+    assert.throws(() => api.reportFields('store', { ...form, ...change }));
+  }
+  let response = Response.json(row);
+  t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+    assert.equal(new URL(input).hostname, 'payments.invalid');
+    assert.equal(new URL(input).pathname, '/rest/v1/subscription_payments');
+    assert.equal(init.method, 'POST');
+    assert.deepEqual(JSON.parse(String(init.body)), payload);
+    return response;
+  });
+  assert.deepEqual(await api.reportPayment('store', input), row);
+  response = Response.json({ code: '23505' }, { status: 409 });
+  await assert.rejects(api.reportPayment('store', input), /referencia/);
+  response = Response.json({ ...row, tenant_id: 'otra' });
+  await assert.rejects(api.reportPayment('store', input), /confirmar/);
+});
+
+test('Revisión bancaria sobre un único pendiente y detección de decisiones simultáneas', async t => {
+  const api = await import('../src/lib/subscriptionPayments');
+  const checked = { status: 'verified' as const, bankConfirmed: true };
+  const rejected = { status: 'rejected' as const, reason: 'Importe diferente' };
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    calls++;
+    const query = new URL(url).searchParams;
+    assert.equal(query.get('tenant_id'), 'eq.store');
+    if (init.method === 'GET') return Response.json([row]);
+    assert.equal(init.method, 'PATCH');
+    assert.equal(query.get('id'), 'eq.p1');
+    assert.equal(query.get('status'), 'eq.pending');
+    const body = JSON.parse(String(init.body));
+    const verifying = body.status === 'verified';
+    assert.deepEqual(body, { status: body.status, bank_confirmed: verifying, rejection_reason: verifying ? null : rejected.reason });
+    if (calls > 3) return Response.json({ code: 'PGRST116' }, { status: 406 });
+    return Response.json({ ...row, ...body, reviewed_at: '2024-03-02T12:00:00Z' });
+  });
+  await assert.rejects(api.reviewPayment(row, { ...checked, bankConfirmed: false }), /banco/);
+  await assert.rejects(api.reviewPayment(row, { ...rejected, reason: ' ' }), /motivo/);
+  assert.equal(calls, 0);
+  assert.deepEqual(await api.listPayments('store'), [row]);
+  const result = await api.reviewPayment(row, checked);
+  assert.equal(result.status, 'verified');
+  await assert.rejects(api.reviewPayment(result, rejected), /revisado/);
+  assert.equal((await api.reviewPayment(row, rejected)).rejection_reason, rejected.reason);
+  await assert.rejects(api.reviewPayment(row, checked), /pendiente/);
+});
+
+test('Pantallas de comercio y revisión muestran solo el historial correspondiente', async () => {
+  const { PaymentHistory, StoreSubscription } = await import('../src/components/SubscriptionLedger');
+  const report = renderToStaticMarkup(createElement(StoreSubscription, { tenantId: 'store', plan: 'basic' }));
+  for (const label of ['Fecha del pago','Importe en Bs','Ciclo pagado','Referencia bancaria','Enviar reporte']) assert.ok(report.includes(label));
+  const ledger = { rows: [row, { ...row, id: 'p2', tenant_id: 'otra', reference: 'PRIVADO' },
+    { ...row, id: 'p3', status: 'rejected' as const, rejection_reason: 'Importe diferente' }],
+    loading: false, error: false, refresh: async () => {}, accept: () => {} };
+  const render = (review: boolean) => renderToStaticMarkup(createElement(PaymentHistory, { ledger, tenantId: 'store', review }));
+  const html = render(false);
+  assert.match(html, /Pendiente/);
+  assert.match(html, /Importe diferente/);
+  assert.doesNotMatch(html, /PRIVADO|Verificar abono|Rechazar/);
+  assert.equal(render(true).match(/Verificar abono/g)?.length, 1);
+  assert.match(render(true), /Rechazar/);
+});

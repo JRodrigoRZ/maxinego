@@ -2,17 +2,16 @@ import React from 'react';
 import { Receipt } from 'lucide-react';
 import type { PaymentHistoryRecord } from '../../types';
 
-// El historial solo procede del navegador. Las altas anteriores podían generar
-// referencias y estados locales sin que se hubiera verificado ningún cobro.
+// El historial antiguo se conserva separado de los reportes verificados en Supabase.
 export function SubscriptionPayments({ history }: { history?: PaymentHistoryRecord[] }) {
   const records = Array.isArray(history) ? history.filter(Boolean) : [];
   return (
     <section className="space-y-2">
       <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
         <Receipt className="w-3.5 h-3.5 text-indigo-400" />
-        Pagos de la suscripción
+        Historial local anterior
       </h4>
-      <p className="text-xs text-slate-400">Sin pagos verificados</p>
+      <p className="text-xs text-slate-400">Sin pagos verificados en el historial local.</p>
       {records.length > 0 && (
         <>
           <p className="text-[11px] text-amber-300">
