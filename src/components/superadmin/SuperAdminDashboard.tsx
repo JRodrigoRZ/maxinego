@@ -16,6 +16,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { ActivityNotice, ActivityValue, useActivitySummary } from './ActivitySummary';
+import { useUserDirectory } from './useUserDirectory';
 import { useVerifiedSummary } from '../SubscriptionBadges';
 import { useBookingClock } from '../../lib/useBookingClock';
 import { countPaymentTerms } from '../../lib/subscriptionStatus';
@@ -29,6 +30,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   onNavigateSection,
 }) => {
   const { stores, metrics, isLoading, warning, retry } = useActivitySummary();
+  const directory = useUserDirectory();
+  const counts = directory.data?.summary;
   const payments = useVerifiedSummary();
   const { today } = useBookingClock();
   const terms = isLoading || payments.loading || payments.error
@@ -157,44 +160,46 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               <div className="flex items-center gap-2 text-indigo-400">
                 <Users className="w-4 h-4" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                  Usuarios
+                  Cuentas
                 </h3>
               </div>
-              <span className="text-xl font-bold text-white">{metrics.users.total}</span>
+              <span className="text-xl font-bold text-white">{counts?.all ?? '—'}</span>
             </div>
-            <p className="text-xs text-slate-400 mb-3">
-              Distribución por rol de usuario:
-            </p>
-
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between p-2 rounded-lg bg-slate-950/70 border border-slate-800/60">
-                <span className="text-slate-300 flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-indigo-400" /> SuperAdmin
-                </span>
-                <span className="font-bold text-indigo-400">{metrics.users.superadmins}</span>
+            {directory.loading ? (
+              <p role="status" className="text-xs text-slate-400">Consultando cuentas…</p>
+            ) : !counts ? (
+              <div role="alert" className="text-xs text-amber-300">
+                No se pudieron consultar las cuentas.{' '}
+                <button className="underline" onClick={directory.retry}>Reintentar</button>
               </div>
-
-              <div className="flex items-center justify-between p-2 rounded-lg bg-slate-950/70 border border-slate-800/60">
-                <span className="text-slate-300 flex items-center gap-1.5">
-                  <StoreIcon className="w-3.5 h-3.5 text-cyan-400" /> Admin de Comercio
-                </span>
-                <span className="font-bold text-cyan-400">{metrics.users.storeAdmins}</span>
+            ) : (
+              <div className="space-y-2 text-xs text-slate-300">
+                <p className="text-slate-400">{counts.withActiveRole} con rol activo. Una cuenta puede tener varios roles.</p>
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/70 p-2">
+                  <span className="flex items-center gap-1.5"><ShieldCheck className="size-3.5 text-indigo-400" /> Superadministración</span>
+                  <strong className="text-indigo-300">{counts.superadmin}</strong>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/70 p-2">
+                  <span className="flex items-center gap-1.5"><StoreIcon className="size-3.5 text-cyan-400" /> Administradores</span>
+                  <strong className="text-cyan-300">{counts.admin}</strong>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/70 p-2">
+                  <span className="flex items-center gap-1.5"><Users className="size-3.5 text-sky-400" /> Personal</span>
+                  <strong className="text-sky-300">{counts.staff}</strong>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/70 p-2">
+                  <span className="flex items-center gap-1.5"><ShoppingBag className="size-3.5 text-emerald-400" /> Perfil de cliente público</span>
+                  <strong className="text-emerald-300">{counts.public_client}</strong>
+                </div>
               </div>
-
-              <div className="flex items-center justify-between p-2 rounded-lg bg-slate-950/70 border border-slate-800/60">
-                <span className="text-slate-300 flex items-center gap-1.5">
-                  <ShoppingBag className="w-3.5 h-3.5 text-emerald-400" /> Clientes
-                </span>
-                <span className="font-bold text-emerald-400">{metrics.users.publicClients}</span>
-              </div>
-            </div>
+            )}
           </div>
 
           <button
             onClick={() => onNavigateSection('usuarios')}
             className="mt-4 pt-3 border-t border-slate-800 text-xs text-indigo-400 hover:text-indigo-300 font-medium inline-flex items-center justify-between w-full transition cursor-pointer"
           >
-            <span>Administrar usuarios</span>
+            <span>Ver directorio de usuarios</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         </div>

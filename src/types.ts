@@ -297,17 +297,21 @@ export interface SuperAdminStoreRecord extends Store {
   activity: StoreActivityDetails;
 }
 
-export interface SuperAdminUserRecord {
-  id: string;
-  fullName: string;
-  email: string;
-  phone?: string;
-  profile: MaxinegoProfile; // exactamente los 3 perfiles
+export interface DirectoryMembership {
   tenantId: string | null;
   storeName: string | null;
-  storeSlug?: string | null;
+  storeSlug: string | null;
+  role: StoreUserRole;
+  active: boolean;
+}
+
+export interface SuperAdminUserRecord {
+  id: string;
+  fullName: string | null;
+  email: string | null;
   createdAt: string;
-  lastActive: string;
+  lastSignIn: string | null;
+  memberships: DirectoryMembership[];
 }
 
 // ----------------------------------------------------------------------------

@@ -2,14 +2,13 @@
  * CentralBo — Servicio de Datos para el Panel SuperAdmin Global
  * Módulo 3 — Panel SuperAdmin Global
  * 
- * Centraliza la información general de comercios, usuarios, planes,
+ * Centraliza la información general de comercios, planes,
  * suscripciones, actividad y configuración global para el MVP.
  */
 
 import {
   PlanDefinition,
   SuperAdminStoreRecord,
-  SuperAdminUserRecord,
   StoreStatus,
   StoreType,
   PlanId,
@@ -585,11 +584,6 @@ export async function suspendStore(id: string): Promise<SuperAdminStoreRecord> {
 }
 
 // ----------------------------------------------------------------------------
-// 3. USUARIOS REGISTRADOS (CON DISTINCIÓN CLARA DE LOS 3 PERFILES OFICIALES)
-// ----------------------------------------------------------------------------
-export const SUPERADMIN_USERS: SuperAdminUserRecord[] = [];
-
-// ----------------------------------------------------------------------------
 // MÉTRICAS Y RESUMEN DEL DASHBOARD
 // ----------------------------------------------------------------------------
 export function getSuperAdminDashboardMetrics() {
@@ -598,15 +592,6 @@ export function getSuperAdminDashboardMetrics() {
   const inactiveStores = SUPERADMIN_STORES.filter((s) => s.status === 'inactivo').length;
   const suspendedStores = SUPERADMIN_STORES.filter((s) => s.status === 'suspendido').length;
   const trialStores = SUPERADMIN_STORES.filter((s) => s.status === 'prueba').length;
-
-  const baseUsers = SUPERADMIN_USERS;
-  const storeOwnersCount = SUPERADMIN_STORES.filter((s) => s.owner?.email).length;
-  const totalUsers = baseUsers.length > 0 ? baseUsers.length : storeOwnersCount;
-  const superAdminUsers = baseUsers.filter((u) => u.profile === 'superadmin').length;
-  const storeAdminUsers = baseUsers.length > 0
-    ? baseUsers.filter((u) => u.profile === 'store_admin').length
-    : storeOwnersCount;
-  const publicClientUsers = baseUsers.filter((u) => u.profile === 'public_client').length;
 
   const totalPlans = MAXINEGO_PLANS.length;
   // Nunca sumar un subconjunto ni mostrar datos de una sesión previa como ventas actuales.
@@ -653,12 +638,6 @@ export function getSuperAdminDashboardMetrics() {
       inactivos: inactiveStores,
       suspendidos: suspendedStores,
       prueba: trialStores,
-    },
-    users: {
-      total: totalUsers,
-      superadmins: superAdminUsers,
-      storeAdmins: storeAdminUsers,
-      publicClients: publicClientUsers,
     },
     plans: {
       total: totalPlans,
