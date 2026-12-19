@@ -50,7 +50,7 @@ test('Renovación en superadministración sin modificar tiendas ni pagos', async
   });
 
   const svc = await import('../src/lib/superadminService');
-  const { SuperAdminSubscriptions } = await import('../src/components/superadmin/SuperAdminSubscriptions');
+  const { SubscriptionList } = await import('../src/components/superadmin/SuperAdminSubscriptions');
   const memory = new Map<string, string>();
   const local = {
     getItem: (k: string) => memory.get(k) ?? null,
@@ -62,7 +62,10 @@ test('Renovación en superadministración sin modificar tiendas ni pagos', async
     Reflect.deleteProperty(globalThis, 'window');
     Reflect.deleteProperty(globalThis, 'localStorage');
   });
-  const screen = () => renderToStaticMarkup(createElement(SuperAdminSubscriptions));
+  const screen = () => renderToStaticMarkup(createElement(SubscriptionList, {
+    stores: svc.getSuperAdminStores(),
+    ledger: { rows: [], renewals: new Map(), loading: false, error: false, refresh: async () => {}, accept: () => {} },
+  }));
   const history: PaymentHistoryRecord[] = [
     { id: 'pay-1783080000000', date: '2026-07-03', amount: 49, currency: 'Bs',
       period: 'Primer Mes', reference: 'REG-BOB-12345', status: 'completado' },
@@ -140,6 +143,7 @@ test('Renovación en superadministración sin modificar tiendas ni pagos', async
         });
         assert.equal(created.status, status);
         assert.equal(created.subscription.planId, planId);
+        assert.equal(created.subscription.status, { activo: 'activa', inactivo: 'inactiva', suspendido: 'suspendida', prueba: 'prueba' }[status]);
         assert.equal(created.subscription.renewalDate, null);
         assert.equal(credentials.storeId, store.id);
         assert.deepEqual(created.subscription.paymentHistory, []);

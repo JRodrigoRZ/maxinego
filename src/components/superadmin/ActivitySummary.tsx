@@ -32,14 +32,19 @@ export function useActivitySummary() {
     }
     window.addEventListener(SUPERADMIN_STORES_CHANGED_EVENT, update);
     window.addEventListener(LEGACY_SUPERADMIN_STORES_CHANGED_EVENT, update);
-    void fetchSuperAdminStores().then(() => {
-      if (mounted) {
-        update();
-        setLoading(false);
-      }
-    });
+    function sync() {
+      void fetchSuperAdminStores().then(() => {
+        if (mounted) {
+          update();
+          setLoading(false);
+        }
+      });
+    }
+    sync();
+    window.addEventListener('focus', sync);
     return () => {
       mounted = false;
+      window.removeEventListener('focus', sync);
       window.removeEventListener(SUPERADMIN_STORES_CHANGED_EVENT, update);
       window.removeEventListener(LEGACY_SUPERADMIN_STORES_CHANGED_EVENT, update);
     };

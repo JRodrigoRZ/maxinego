@@ -46,7 +46,7 @@ test('Revisión bancaria sobre un único pendiente y detección de decisiones si
     calls++;
     const query = new URL(url).searchParams;
     assert.equal(query.get('tenant_id'), 'eq.store');
-    if (init.method === 'GET') return Response.json([row]);
+    if (init.method === 'GET') return Response.json([row], { headers: { 'Content-Range': '0-0/1' } });
     assert.equal(init.method, 'PATCH');
     assert.equal(query.get('id'), 'eq.p1');
     assert.equal(query.get('status'), 'eq.pending');

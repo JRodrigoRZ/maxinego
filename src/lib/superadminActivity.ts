@@ -1,35 +1,10 @@
 import { supabase } from './supabase';
 import type { Store } from '../types';
+import { readPages } from './readPages';
 
-type Page<T> = { data: T[] | null; error: unknown; count: number | null };
 type Item = { id: string; tenant_id: string; created_at: string; updated_at: string };
 type OrderRow = Item & { status: string; total: number };
 type Summary = { count: number; cents: number; latestDate?: string };
-
-// El límite del servidor puede ser menor que el tamaño solicitado. Solo se publica
-// el resultado completo, aun cuando un error ocurra después de la primera página.
-async function readPages<T extends { id: string }>(
-  page: (from: number, to: number) => PromiseLike<Page<T>>,
-  consume: (row: T) => void,
-) {
-  const seen = new Set<string>();
-  const pageSize = 500;
-  let expected: number | null = null;
-  do {
-    const { data, count, error } = await page(seen.size, seen.size + pageSize - 1);
-    if (error || !Array.isArray(data) || count == null || !Number.isSafeInteger(count) ||
-        (expected !== null && expected !== count) || seen.size + data.length > count ||
-        (!data.length && seen.size < count)) {
-      throw new Error('Consulta incompleta o datos modificados durante la lectura.');
-    }
-    expected = count;
-    for (const row of data) {
-      if (!row?.id || seen.has(row.id)) throw new Error('Fila ausente o repetida.');
-      seen.add(row.id);
-      consume(row);
-    }
-  } while (seen.size < expected);
-}
 
 export async function readStores() {
   const stores: Store[] = [];

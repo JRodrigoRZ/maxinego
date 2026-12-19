@@ -15,6 +15,7 @@ import {
   PlanId,
   DirectStoreOwnerCredentials,
 } from '../types';
+import { subscriptionStatus } from './subscriptionStatus';
 import { readOrders, readProducts, readStores } from './superadminActivity';
 import { supabase } from './supabase';
 import { getStorePlan, normalizePlanId, PLAN_NAMES } from './storePlan';
@@ -97,11 +98,12 @@ const MOCK_SLUGS = new Set([
 // el valor original aparte para que nunca actúe como una renovación verificada.
 function readCachedStore(store: SuperAdminStoreRecord): SuperAdminStoreRecord {
   const sub = store.subscription;
-  if (!sub || sub.renewalDate === null) return store;
+  if (!sub) return store;
   return {
     ...store,
     subscription: {
       ...sub,
+      status: subscriptionStatus(store.status),
       ...(typeof sub.renewalDate === 'string' ? { legacyRenewalDate: sub.renewalDate } : {}),
       renewalDate: null,
     },
@@ -336,24 +338,6 @@ async function syncStores(): Promise<SuperAdminStoreRecord[]> {
         ultimaActividad: ordersByTenant && productsByTenant ? ultimaActividad : 'No disponible',
       };
 
-      if (existing) {
-        const storeRec: any = {
-          ...st,
-          name: st.name,
-          slug: st.slug,
-          store_type: st.store_type,
-          status: st.status as StoreStatus,
-          logo_url: st.logo_url,
-          created_at: st.created_at,
-          updated_at: st.updated_at,
-          owner: ownerObj,
-          subscription: { ...existing.subscription, planId, planName, renewalDate: null },
-          activity: activityData,
-        };
-        if (latestTimestamp) storeRec._latestEventTimestamp = latestTimestamp;
-        return storeRec as SuperAdminStoreRecord;
-      }
-
       const storeRec: any = {
         id: st.id,
         plan_id: st.plan_id,
@@ -366,14 +350,14 @@ async function syncStores(): Promise<SuperAdminStoreRecord[]> {
         updated_at: st.updated_at,
         owner: ownerObj,
         subscription: {
+          ...existing?.subscription,
           planId,
           planName,
-          status: st.status === 'activo' ? 'activa' : st.status === 'prueba' ? 'prueba' : 'cancelada',
-          startDate: st.created_at ? st.created_at.slice(0, 10) : '2026-09-01',
-          // Supabase registra el plan y el alta, sin calendario de renovación.
+          status: subscriptionStatus(st.status),
+          startDate: st.created_at?.slice(0, 10) ?? 'Sin fecha registrada',
           renewalDate: null,
-          billingCycle: 'mensual',
-          paymentHistory: [],
+          billingCycle: existing?.subscription?.billingCycle ?? 'mensual',
+          paymentHistory: existing?.subscription?.paymentHistory ?? [],
         },
         activity: activityData,
       };
@@ -469,8 +453,7 @@ export async function createSuperAdminStore(input: CreateStoreInput): Promise<{
 
     const planId = normalizePlanId(store.plan_id) ?? normalizePlanId(result.plan_id) ?? input.planId;
     const planName = PLAN_NAMES[planId];
-    const subStatus =
-      store.status === 'prueba' ? 'prueba' : store.status === 'activo' ? 'activa' : 'vencida';
+    const subStatus = subscriptionStatus(store.status);
     const dateOnly = store.created_at
       ? store.created_at.slice(0, 10)
       : new Date().toISOString().slice(0, 10);
@@ -495,7 +478,7 @@ export async function createSuperAdminStore(input: CreateStoreInput): Promise<{
       },
       subscription: {
         planId,
-        planName: store.status === 'prueba' ? `${planName} (Prueba 14d)` : planName,
+        planName,
         status: subStatus,
         startDate: dateOnly,
         renewalDate: null,
@@ -572,20 +555,15 @@ export async function setStoreStatus(
   const confirmedStore = result.store;
   const now = confirmedStore?.updated_at || new Date().toISOString();
 
-  let subStatus = existing.subscription.status;
-  if (newStatus === 'activo' && (subStatus === 'cancelada' || subStatus === 'vencida')) {
-    subStatus = 'activa';
-  } else if (newStatus === 'inactivo' || newStatus === 'suspendido') {
-    if (subStatus === 'activa') subStatus = 'cancelada';
-  }
+  const confirmedStatus: StoreStatus = confirmedStore?.status ?? newStatus;
 
   const updatedStore: SuperAdminStoreRecord = {
     ...existing,
-    status: newStatus,
+    status: confirmedStatus,
     updated_at: now,
     subscription: {
       ...existing.subscription,
-      status: subStatus,
+      status: subscriptionStatus(confirmedStatus),
     },
   };
 
@@ -631,17 +609,6 @@ export function getSuperAdminDashboardMetrics() {
   const publicClientUsers = baseUsers.filter((u) => u.profile === 'public_client').length;
 
   const totalPlans = MAXINEGO_PLANS.length;
-  const totalSubscriptions = SUPERADMIN_STORES.length;
-  const activeSubscriptions = SUPERADMIN_STORES.filter(
-    (s) => s.subscription.status === 'activa'
-  ).length;
-  const trialSubscriptions = SUPERADMIN_STORES.filter(
-    (s) => s.subscription.status === 'prueba'
-  ).length;
-  const expiredSubscriptions = SUPERADMIN_STORES.filter(
-    (s) => s.subscription.status === 'vencida' || s.subscription.status === 'cancelada'
-  ).length;
-
   // Nunca sumar un subconjunto ni mostrar datos de una sesión previa como ventas actuales.
   function total(field: 'visitas' | 'pedidos' | 'productos' | 'ventas') {
     if (!storesSynced) return null;
@@ -699,10 +666,11 @@ export function getSuperAdminDashboardMetrics() {
       proName: 'Pro (Bs 99/mes)',
     },
     subscriptions: {
-      total: totalSubscriptions,
-      activas: activeSubscriptions,
-      prueba: trialSubscriptions,
-      vencidas: expiredSubscriptions,
+      total: totalStores,
+      activas: activeStores,
+      prueba: trialStores,
+      suspendidas: suspendedStores,
+      inactivas: inactiveStores,
     },
     activity: {
       storesSynced,

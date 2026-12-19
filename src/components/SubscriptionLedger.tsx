@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Clock, RefreshCw, XCircle } from 'lucide-react';
+import { PaymentBadge } from './SubscriptionBadges';
+import { useBookingClock } from '../lib/useBookingClock';
 import { bookingClock } from '../lib/bookingTime';
 import { listPayments, renewalByStore, renewalPreview, reportPayment, reviewPayment } from '../lib/subscriptionPayments';
 import type { PaymentInput, SubscriptionPayment } from '../lib/subscriptionPayments';
@@ -168,7 +170,8 @@ export function PaymentHistory({ ledger, tenantId, review = false }: {
 
 export function StoreSubscription({ tenantId, plan }: { tenantId: string; plan: string }) {
   const ledger = usePaymentLedger(tenantId);
-  const renewal = ledger.renewals.get(tenantId);
+  const { today } = useBookingClock();
+  const renewal = ledger.loading || ledger.error ? null : ledger.renewals.get(tenantId);
   const [form, setForm] = useState<PaymentInput>(() => ({
     amount: '', reference: '', paidOn: bookingClock().today, cycle: 'mensual',
   }));
@@ -196,7 +199,8 @@ export function StoreSubscription({ tenantId, plan }: { tenantId: string; plan: 
         <span className="rounded-lg bg-blue-100 px-3 py-1 text-xs font-bold text-blue-900">Plan {plan.toUpperCase()}</span>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50 p-4 text-sm text-blue-950 dark:bg-blue-950 dark:text-blue-100">
-        <span>Próxima renovación</span>
+        <PaymentBadge source={ledger} tenantId={tenantId} today={today} />
+        <span>{renewal && renewal.renewal_on < today ? 'Fecha de renovación' : 'Próxima renovación'}</span>
         {renewal ? (
           <time className="font-bold tabular-nums" dateTime={renewal.renewal_on}>{day(renewal.renewal_on)}</time>
         ) : <span>{ledger.loading ? 'Consultando…' : ledger.error ? 'No disponible' : 'Sin fecha registrada'}</span>}

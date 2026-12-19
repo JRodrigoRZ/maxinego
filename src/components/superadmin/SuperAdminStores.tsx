@@ -38,13 +38,14 @@ import {
 } from '../../lib/superadminService';
 import { ActivityNotice, ActivityValue, useActivitySummary } from './ActivitySummary';
 import { RenewalDate } from './RenewalDate';
+import { PaymentBadge, SubscriptionBadge, useVerifiedSummary } from '../SubscriptionBadges';
+import { useBookingClock } from '../../lib/useBookingClock';
 import { PaymentHistory, PaymentRefresh, usePaymentLedger } from '../SubscriptionLedger';
 import { SubscriptionPayments } from './SubscriptionPayments';
 import {
   SuperAdminStoreRecord,
   StoreType,
   StoreStatus,
-  SubscriptionStatus,
   PlanId,
   DirectStoreOwnerCredentials,
 } from '../../types';
@@ -99,13 +100,6 @@ const statusBadges: Record<
   },
 };
 
-const subStatusBadges: Record<SubscriptionStatus, { label: string; text: string }> = {
-  activa: { label: 'Activa', text: 'text-emerald-400' },
-  prueba: { label: 'Trial 14d', text: 'text-cyan-400' },
-  vencida: { label: 'Vencida', text: 'text-amber-400' },
-  cancelada: { label: 'Cancelada', text: 'text-rose-400' },
-};
-
 interface ToastNotification {
   id: number;
   message: string;
@@ -118,6 +112,8 @@ export const SuperAdminStores: React.FC = () => {
 
   // Lista de comercios cargados
   const { stores, metrics, isLoading, warning, retry } = useActivitySummary();
+  const payments = useVerifiedSummary();
+  const { today } = useBookingClock();
 
   // Filtros y búsqueda
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -398,6 +394,9 @@ export const SuperAdminStores: React.FC = () => {
       </div>
 
       {!selectedStore && <ActivityNotice warning={warning} retry={retry} />}
+      {!selectedStore && payments.error && (
+        <ActivityNotice warning="No se pudo consultar la vigencia de los pagos." retry={payments.retry} />
+      )}
 
       {/* Barra de Búsqueda y Filtros */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-3 rounded-2xl bg-slate-900/90 border border-slate-800">
@@ -499,7 +498,6 @@ export const SuperAdminStores: React.FC = () => {
                   const Icon = typeIcons[st.store_type] || ShoppingBag;
                   const statusBadge = statusBadges[st.status] || statusBadges.activo;
                   const StatusIcon = statusBadge.icon;
-                  const subBadge = subStatusBadges[st.subscription.status] || subStatusBadges.activa;
 
                   return (
                     <tr
@@ -554,9 +552,12 @@ export const SuperAdminStores: React.FC = () => {
                       <td className="py-3.5 px-3 whitespace-nowrap">
                         <div className="flex flex-col">
                           <span className="font-bold text-white">Plan {st.subscription.planName}</span>
-                          <span className={`text-[10px] font-semibold ${subBadge.text}`}>
-                            {subBadge.label}
-                          </span>
+                          {isLoading || !metrics.activity.storesSynced ? <span>Estado no disponible</span> : (
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              <SubscriptionBadge status={st.subscription.status} />
+                              <PaymentBadge source={payments} tenantId={st.id} today={today} />
+                            </div>
+                          )}
                         </div>
                       </td>
 
@@ -1156,7 +1157,7 @@ export const SuperAdminStores: React.FC = () => {
                 <span>4. Información de Suscripción</span>
               </h4>
               <div key={selectedStore.id}>
-                <StorePaymentDetail store={selectedStore} />
+                <StorePaymentDetail store={selectedStore} synced={!isLoading && metrics.activity.storesSynced} />
               </div>
             </div>
 
@@ -1551,7 +1552,8 @@ export const SuperAdminStores: React.FC = () => {
   );
 };
 
-function StorePaymentDetail({ store }: { store: SuperAdminStoreRecord }) {
+function StorePaymentDetail({ store, synced }: { store: SuperAdminStoreRecord; synced: boolean }) {
+  const { today } = useBookingClock();
   const { id: tenantId, subscription } = store;
   const ledger = usePaymentLedger(tenantId);
   const history = subscription.paymentHistory;
@@ -1564,9 +1566,10 @@ function StorePaymentDetail({ store }: { store: SuperAdminStoreRecord }) {
         </div>
         <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
           <span className="text-[10px] text-slate-500 block">Estado</span>
-          <span className="font-bold text-emerald-400 uppercase text-[10px]">
-            {subscription.status}
-          </span>
+          <div className="mt-1 flex flex-wrap items-start gap-1">
+            {synced ? <SubscriptionBadge status={subscription.status} /> : <span>Estado no disponible</span>}
+            <PaymentBadge source={ledger} tenantId={tenantId} today={today} />
+          </div>
         </div>
         <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
           <span className="text-[10px] text-slate-500 block">Inicio</span>
@@ -1576,7 +1579,8 @@ function StorePaymentDetail({ store }: { store: SuperAdminStoreRecord }) {
         </div>
         <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
           <span className="text-[10px] text-slate-500 block">Renovación</span>
-          <RenewalDate date={ledger.renewals.get(tenantId)?.renewal_on ?? null} />
+          {ledger.loading ? 'Consultando…' : ledger.error ? 'No disponible' :
+            <RenewalDate date={ledger.renewals.get(tenantId)?.renewal_on ?? null} />}
         </div>
       </div>
       <div className="space-y-3 text-slate-200 rounded-xl bg-slate-950/80 border border-slate-800 p-3">

@@ -1,3 +1,4 @@
+import { readPages } from './readPages';
 import { supabase } from './supabase';
 import { bookingClock, validBookingDate } from './bookingTime';
 import type { PlanBillingCycle, PlanId } from '../types';
@@ -42,8 +43,10 @@ export function renewalPreview(paidOn: string, cycle: PlanBillingCycle) {
 
 // La fecha la asigna Supabase en la misma transacción que verifica el abono.
 // El orden de llegada de los reportes puede diferir del orden de verificación.
-export function renewalByStore(rows: SubscriptionPayment[]) {
-  const latest = new Map<string, SubscriptionPayment & { renewal_on: string; reviewed_at: string }>();
+type RenewalRow = Pick<SubscriptionPayment, 'id' | 'tenant_id' | 'status' | 'reviewed_at' | 'renewal_on'>;
+
+export function renewalByStore<T extends RenewalRow>(rows: T[]) {
+  const latest = new Map<string, T & { renewal_on: string; reviewed_at: string }>();
   for (const row of rows) {
     if (row.status !== 'verified' || !row.reviewed_at || !validBookingDate(row.renewal_on)) continue;
     const current = latest.get(row.tenant_id);
@@ -72,20 +75,40 @@ export function reportFields(tenantId: string, input: PaymentInput) {
   return { tenant_id: tenantId, amount: Number(amount), paid_on: input.paidOn, reference, cycle: input.cycle };
 }
 
+function checkRenewal(row: RenewalRow) {
+  if (!row.tenant_id || (row.status === 'verified' &&
+    (!row.reviewed_at || !Number.isFinite(Date.parse(row.reviewed_at)) || !validBookingDate(row.renewal_on)))) {
+    throw new Error('No se pudo comprobar la renovación.');
+  }
+}
+
+// El resumen no necesita importes ni referencias bancarias.
+export async function listVerifiedRenewals() {
+  const rows: RenewalRow[] = [];
+  await readPages<RenewalRow>((from, to) => supabase.from(table)
+    .select('id,tenant_id,status,reviewed_at,renewal_on', { count: 'exact' })
+    .eq('status', 'verified').order('id').range(from, to), row => {
+      checkRenewal(row);
+      if (row.status !== 'verified') throw new Error('Estado de pago inesperado.');
+      rows.push(row);
+    });
+  return renewalByStore(rows);
+}
+
 // Lecturas con la sesión actual. No se copian referencias bancarias al almacenamiento local.
 export async function listPayments(tenantId?: string): Promise<SubscriptionPayment[]> {
   const rows: SubscriptionPayment[] = [];
-  for (;;) {
-    let query = supabase.from(table).select(fields)
+  await readPages<SubscriptionPayment>((from, to) => {
+    let query = supabase.from(table).select(fields, { count: 'exact' })
       .order('reported_at', { ascending: false }).order('id', { ascending: false });
     if (tenantId) query = query.eq('tenant_id', tenantId);
-    const { data, error } = await query.range(rows.length, rows.length + 199);
-    if (error || !data || data.some(p => tenantId && p.tenant_id !== tenantId)) {
-      throw new Error('No se pudo consultar el historial de pagos.');
-    }
-    rows.push(...data as SubscriptionPayment[]);
-    if (data.length < 200) return rows;
-  }
+    return query.range(from, to);
+  }, row => {
+    if (tenantId && row.tenant_id !== tenantId) throw new Error('No se pudo consultar el historial de pagos.');
+    checkRenewal(row);
+    rows.push(row);
+  });
+  return rows;
 }
 
 export async function reportPayment(tenantId: string, input: PaymentInput) {

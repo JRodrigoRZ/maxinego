@@ -237,7 +237,8 @@ export type SuperAdminSection =
 
 export type PlanId = 'free' | 'basic' | 'pro';
 export type PlanBillingCycle = 'mensual' | 'semestral' | 'anual';
-export type SubscriptionStatus = 'activa' | 'prueba' | 'vencida' | 'cancelada';
+// Estado operativo. La vigencia de los pagos se calcula por separado.
+export type SubscriptionStatus = 'activa' | 'prueba' | 'suspendida' | 'inactiva';
 
 export interface PlanDefinition {
   id: PlanId;

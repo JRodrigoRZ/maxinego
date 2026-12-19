@@ -1,25 +1,27 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Store as StoreIcon } from 'lucide-react';
-import {
-  getSuperAdminStores,
-  fetchSuperAdminStores,
-} from '../../lib/superadminService';
+import { useBookingClock } from '../../lib/useBookingClock';
+import type { SuperAdminStoreRecord } from '../../types';
+import { paymentTerm } from '../../lib/subscriptionStatus';
+import { ActivityNotice, useActivitySummary } from './ActivitySummary';
+import { PaymentBadge, SubscriptionBadge } from '../SubscriptionBadges';
 import { PaymentHistory, PaymentRefresh, usePaymentLedger } from '../SubscriptionLedger';
 import { RenewalDate } from './RenewalDate';
 import { SubscriptionPayments } from './SubscriptionPayments';
-import { SubscriptionStatus, SuperAdminStoreRecord } from '../../types';
-
-const statusBadgeStyles: Record<SubscriptionStatus, { label: string; bg: string; text: string; border: string }> = {
-  activa: { label: 'Activa', bg: 'bg-emerald-500/15', text: 'text-emerald-400', border: 'border-emerald-500/30' },
-  prueba: { label: 'Periodo de Prueba', bg: 'bg-cyan-500/15', text: 'text-cyan-400', border: 'border-cyan-500/30' },
-  vencida: { label: 'Vencida', bg: 'bg-amber-500/15', text: 'text-amber-400', border: 'border-amber-500/30' },
-  cancelada: { label: 'Cancelada', bg: 'bg-rose-500/15', text: 'text-rose-400', border: 'border-rose-500/30' },
-};
 
 export const SuperAdminSubscriptions: React.FC = () => {
-  const [stores, setStores] = useState<SuperAdminStoreRecord[]>(() => getSuperAdminStores());
-  const [expandedStoreId, setExpandedStoreId] = useState<string | null>(null);
+  const { stores, isLoading, metrics, warning, retry } = useActivitySummary();
   const ledger = usePaymentLedger();
+  if (isLoading) return <p role="status" className="text-slate-300">Consultando suscripciones…</p>;
+  if (!metrics.activity.storesSynced) return <ActivityNotice warning={warning} retry={retry} />;
+  return <SubscriptionList stores={stores} ledger={ledger} />;
+};
+
+export function SubscriptionList({ stores, ledger }: {
+  stores: SuperAdminStoreRecord[]; ledger: ReturnType<typeof usePaymentLedger>;
+}) {
+  const { today } = useBookingClock();
+  const [expandedStoreId, setExpandedStoreId] = useState<string | null>(null);
   const [onlyPending, setOnlyPending] = useState(false);
   const pending = new Map<string, number>();
   for (const row of ledger.rows) {
@@ -27,37 +29,19 @@ export const SuperAdminSubscriptions: React.FC = () => {
   }
   const [statusFilter, setStatusFilter] = useState<string>('todos');
 
-  useEffect(() => {
-    let mounted = true;
-    fetchSuperAdminStores().then((loaded) => {
-      if (mounted) {
-        setStores(loaded);
-      }
-    });
-
-    let lastHandled = 0;
-    const handleStoresChanged = () => {
-      const now = Date.now();
-      if (now - lastHandled < 50) return;
-      lastHandled = now;
-      setStores(getSuperAdminStores());
-    };
-    window.addEventListener('maxinego:superadmin_stores_changed', handleStoresChanged);
-    window.addEventListener('centralbo:superadmin_stores_changed', handleStoresChanged);
-
-    return () => {
-      mounted = false;
-      window.removeEventListener('maxinego:superadmin_stores_changed', handleStoresChanged);
-      window.removeEventListener('centralbo:superadmin_stores_changed', handleStoresChanged);
-    };
-  }, []);
+  const [paymentFilter, setPaymentFilter] = useState('todos');
+  const paymentsReady = !ledger.loading && !ledger.error;
+  const waitingForFilter = !paymentsReady && (onlyPending || paymentFilter !== 'todos');
 
   const toggleExpand = (storeId: string) => {
     setExpandedStoreId(expandedStoreId === storeId ? null : storeId);
   };
 
   const filteredStores = stores.filter((store) => {
+    if (waitingForFilter && (ledger.error || !ledger.rows.length)) return false;
     if (onlyPending && !pending.has(store.id)) return false;
+    if (paymentFilter !== 'todos' &&
+        paymentTerm(ledger.renewals.get(store.id)?.renewal_on, today) !== paymentFilter) return false;
     if (statusFilter !== 'todos' && store.subscription.status !== statusFilter) return false;
     return true;
   });
@@ -70,17 +54,17 @@ export const SuperAdminSubscriptions: React.FC = () => {
           <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
             <span>Suscripciones de Comercios</span>
             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              {filteredStores.length} Registros
+              {waitingForFilter ? (ledger.loading ? 'Consultando…' : 'No disponible') : filteredStores.length + ' registros'}
             </span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Seguimiento de planes, vigencia, estado de renovación e historial de pagos.
+            El estado de la tienda y la vigencia del último pago verificado se muestran por separado.
           </p>
         </div>
 
         {/* Filtro de Estado */}
-        <div className="flex items-center gap-2 text-xs">
-          <label htmlFor="subscription-status-filter" className="text-slate-400">Estado:</label>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <label htmlFor="subscription-status-filter" className="text-slate-400">Tienda</label>
           <select
             id="subscription-status-filter"
             value={statusFilter}
@@ -89,9 +73,17 @@ export const SuperAdminSubscriptions: React.FC = () => {
           >
             <option value="todos">Todos los estados</option>
             <option value="activa">Activas</option>
-            <option value="prueba">En Prueba</option>
-            <option value="vencida">Vencidas</option>
-            <option value="cancelada">Canceladas</option>
+            <option value="prueba">En prueba</option>
+            <option value="suspendida">Suspendidas</option>
+            <option value="inactiva">Inactivas</option>
+          </select>
+          <label htmlFor="payment-filter" className="text-slate-400">Pago</label>
+          <select id="payment-filter" value={paymentFilter} onChange={e => setPaymentFilter(e.target.value)}
+            className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200">
+            <option value="todos">Todos</option>
+            <option value="vigente">Pago vigente</option>
+            <option value="vencido">Periodo vencido</option>
+            <option value="sin_pago">Sin pago verificado</option>
           </select>
         </div>
       </div>
@@ -103,16 +95,15 @@ export const SuperAdminSubscriptions: React.FC = () => {
         </label>
         <PaymentRefresh ledger={ledger} />
       </div>
-      {onlyPending && !ledger.loading && !ledger.error && !filteredStores.length && (
-        <p className="text-sm text-slate-400">No hay pagos pendientes con estos filtros.</p>
+      {paymentsReady && !filteredStores.length && (
+        <p className="text-sm text-slate-400">No hay comercios con estos filtros.</p>
       )}
 
       {/* Lista de Suscripciones con Acordeón de Historial de Pagos */}
       <div className="space-y-3">
         {filteredStores.map((store) => {
           const sub = store.subscription;
-          const renewal = ledger.renewals.get(store.id);
-          const badge = statusBadgeStyles[sub.status] || statusBadgeStyles.activa;
+          const renewal = paymentsReady ? ledger.renewals.get(store.id) : undefined;
           const isExpanded = expandedStoreId === store.id;
 
           return (
@@ -134,8 +125,7 @@ export const SuperAdminSubscriptions: React.FC = () => {
                     <h3 className="font-bold text-white text-sm">{store.name}</h3>
                     <div className="flex items-center gap-2 mt-0.5">
                       <span className="text-xs text-indigo-400 font-medium">Plan {sub.planName}</span>
-                      <span className="text-slate-600">•</span>
-                      <span className="text-[11px] text-slate-400">Ciclo {renewal?.cycle ?? sub.billingCycle}</span>
+                      {renewal && <span className="text-[11px] text-slate-400">· Ciclo {renewal.cycle}</span>}
                     </div>
                   </div>
                 </div>
@@ -149,18 +139,16 @@ export const SuperAdminSubscriptions: React.FC = () => {
 
                   <div>
                     <span className="text-[10px] text-slate-500 uppercase font-semibold block">Renovación</span>
-                    <RenewalDate date={renewal?.renewal_on ?? null} />
+                    {paymentsReady ? <RenewalDate date={renewal?.renewal_on ?? null} /> :
+                      <span className="text-slate-400">{ledger.loading ? 'Consultando…' : 'No disponible'}</span>}
                   </div>
 
-                  <div>
-                    <span
-                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${badge.bg} ${badge.text} ${badge.border}`}
-                    >
-                      {badge.label}
-                    </span>
+                  <div className="flex flex-col items-start gap-1">
+                    <SubscriptionBadge status={sub.status} />
+                    <PaymentBadge source={ledger} tenantId={store.id} today={today} />
                   </div>
 
-                  {pending.has(store.id) && (
+                  {paymentsReady && pending.has(store.id) && (
                     <span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900">
                       Por revisar · {pending.get(store.id)}
                     </span>
@@ -187,4 +175,4 @@ export const SuperAdminSubscriptions: React.FC = () => {
       </div>
     </div>
   );
-};
+}

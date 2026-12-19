@@ -16,6 +16,9 @@ import {
   Loader2,
 } from 'lucide-react';
 import { ActivityNotice, ActivityValue, useActivitySummary } from './ActivitySummary';
+import { useVerifiedSummary } from '../SubscriptionBadges';
+import { useBookingClock } from '../../lib/useBookingClock';
+import { countPaymentTerms } from '../../lib/subscriptionStatus';
 import { SuperAdminSection } from '../../types';
 
 interface SuperAdminDashboardProps {
@@ -25,7 +28,11 @@ interface SuperAdminDashboardProps {
 export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   onNavigateSection,
 }) => {
-  const { metrics, isLoading, warning, retry } = useActivitySummary();
+  const { stores, metrics, isLoading, warning, retry } = useActivitySummary();
+  const payments = useVerifiedSummary();
+  const { today } = useBookingClock();
+  const terms = isLoading || payments.loading || payments.error
+    ? null : countPaymentTerms(stores, payments.renewals, today);
 
   if (!isLoading && !metrics.activity.storesSynced) {
     return <ActivityNotice warning={warning} retry={retry} />;
@@ -246,26 +253,41 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                   Suscripciones
                 </h3>
               </div>
-              <span className="text-xl font-bold text-white">{metrics.subscriptions.total}</span>
+              <span className="text-xl font-bold text-white">{isLoading ? '…' : metrics.subscriptions.total}</span>
             </div>
             <p className="text-xs text-slate-400 mb-3">
-              Estado de cobros y periodos de facturación:
+              Estado de la tienda y vigencia del último pago verificado.
             </p>
 
             <div className="space-y-2 text-xs">
               <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-950/20 border border-emerald-800/40">
                 <span className="text-emerald-300">Activas</span>
-                <span className="font-bold text-emerald-400">{metrics.subscriptions.activas}</span>
+                <span className="font-bold text-emerald-400">{isLoading ? '…' : metrics.subscriptions.activas}</span>
               </div>
 
               <div className="flex items-center justify-between p-2 rounded-lg bg-cyan-950/20 border border-cyan-800/40">
-                <span className="text-cyan-300">Periodo de Prueba</span>
-                <span className="font-bold text-cyan-400">{metrics.subscriptions.prueba}</span>
+                <span className="text-cyan-300">En prueba</span>
+                <span className="font-bold text-cyan-400">{isLoading ? '…' : metrics.subscriptions.prueba}</span>
               </div>
 
               <div className="flex items-center justify-between p-2 rounded-lg bg-slate-950/70 border border-slate-800/60">
-                <span className="text-slate-400">Vencidas / Canceladas</span>
-                <span className="font-bold text-rose-400">{metrics.subscriptions.vencidas}</span>
+                <span className="text-slate-400">Suspendidas</span>
+                <span className="font-bold text-rose-400">{isLoading ? '…' : metrics.subscriptions.suspendidas}</span>
+              </div>
+              <div className="flex items-center justify-between p-2 rounded-lg bg-slate-950/70 border border-slate-800/60">
+                <span className="text-slate-400">Inactivas</span>
+                <span className="font-bold text-slate-300">{isLoading ? '…' : metrics.subscriptions.inactivas}</span>
+              </div>
+              <div className="space-y-1 border-t border-slate-700 pt-2 text-slate-300">
+                {terms ? (
+                  <>
+                    <div className="flex justify-between"><span>Pago vigente</span><strong>{terms.vigente}</strong></div>
+                    <div className="flex justify-between"><span>Periodo vencido</span><strong>{terms.vencido}</strong></div>
+                    <div className="flex justify-between"><span>Sin pago verificado</span><strong>{terms.sin_pago}</strong></div>
+                  </>
+                ) : payments.error ? (
+                  <ActivityNotice warning="No se pudo consultar la vigencia de los pagos." retry={payments.retry} />
+                ) : <span>Consultando pagos…</span>}
               </div>
             </div>
           </div>
