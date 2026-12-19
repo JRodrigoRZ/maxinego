@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'node:crypto';
+import { registrationPhone } from '../../src/lib/ownerContact.js';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://wuerdwkcpurbtcwyqjep.supabase.co';
 const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
@@ -244,13 +245,17 @@ export default async function handler(req: any, res: any) {
       ? body.slug.trim()
       : targetStoreName;
     const targetOwnerName = body.ownerName || body.adminName || body.fullName || 'Administrador';
-    const targetPhone = body.ownerPhone || body.phone || body.telefono || '';
+    const targetPhone = registrationPhone(body.ownerPhone || body.phone || body.telefono);
     const targetStoreType = body.store_type || body.vertical || 'general';
     const targetPlanId = body.planId || body.plan || 'basic';
     const targetStatus = body.status || 'activo';
 
     if (typeof targetEmail !== 'string' || !targetEmail.trim()) {
       return res.status(400).json({ success: false, error: 'El correo electrónico es obligatorio' });
+    }
+
+    if (!targetPhone) {
+      return res.status(400).json({ success: false, error: 'Ingresa un teléfono de contacto válido del propietario.' });
     }
 
     const cleanEmail = targetEmail.trim().toLowerCase();
@@ -416,6 +421,7 @@ export default async function handler(req: any, res: any) {
     const resultStore = {
       ...(insertedStore || {}),
       id: createdStoreId,
+      ownerUserId: userId,
       name: targetStoreName,
       storeName: targetStoreName,
       store_name: targetStoreName,

@@ -262,9 +262,10 @@ export interface PaymentHistoryRecord {
 }
 
 export interface StoreOwnerDetails {
+  userId?: string | null;
   name: string;
   email: string;
-  phone: string;
+  phone: string; // Copia histórica local. El contacto se consulta solo en superadministración.
   socials?: {
     whatsapp?: string;
     instagram?: string;

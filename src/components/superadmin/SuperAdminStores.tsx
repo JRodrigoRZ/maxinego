@@ -37,6 +37,8 @@ import {
   CreateStoreInput,
 } from '../../lib/superadminService';
 import { ActivityNotice, ActivityValue, useActivitySummary } from './ActivitySummary';
+import { ownerPhoneLabel, registrationPhone } from '../../lib/ownerContact';
+import { useOwnerPhones } from './useUserDirectory';
 import { RenewalDate } from './RenewalDate';
 import { PaymentBadge, SubscriptionBadge, useVerifiedSummary } from '../SubscriptionBadges';
 import { useBookingClock } from '../../lib/useBookingClock';
@@ -113,6 +115,10 @@ export const SuperAdminStores: React.FC = () => {
   // Lista de comercios cargados
   const { stores, metrics, isLoading, warning, retry } = useActivitySummary();
   const payments = useVerifiedSummary();
+  const phones = useOwnerPhones();
+  const phoneFor = (store: SuperAdminStoreRecord) => ownerPhoneLabel(
+    phones.data, store.id, store.owner.userId, isLoading || phones.loading, metrics.activity.storesSynced,
+  );
   const { today } = useBookingClock();
 
   // Filtros y búsqueda
@@ -239,8 +245,8 @@ export const SuperAdminStores: React.FC = () => {
     } else if (!newStoreForm.ownerEmail.includes('@')) {
       errors.ownerEmail = 'Ingresa un correo electrónico válido';
     }
-    if (!newStoreForm.ownerPhone.trim()) {
-      errors.ownerPhone = 'El teléfono o WhatsApp de contacto es requerido';
+    if (!registrationPhone(newStoreForm.ownerPhone)) {
+      errors.ownerPhone = 'Ingresa un teléfono o WhatsApp válido del propietario, con 7 a 15 dígitos.';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -257,6 +263,7 @@ export const SuperAdminStores: React.FC = () => {
       showToast(`Comercio "${created.name}" y dueño creados exitosamente en Supabase`, 'success');
       // Abrir modal de confirmación con credenciales iniciales generadas solo tras éxito confirmado
       setCreatedCredentials(credentials);
+      phones.retry();
     } catch (err: unknown) {
       console.error('[CentralBo] Error al crear comercio y dueño:', err);
       const message =
@@ -394,6 +401,9 @@ export const SuperAdminStores: React.FC = () => {
       </div>
 
       {!selectedStore && <ActivityNotice warning={warning} retry={retry} />}
+      {!selectedStore && !phones.loading && !phones.data && (
+        <ActivityNotice warning="No se pudieron consultar los teléfonos de los propietarios." retry={phones.retry} />
+      )}
       {!selectedStore && payments.error && (
         <ActivityNotice warning="No se pudo consultar la vigencia de los pagos." retry={payments.retry} />
       )}
@@ -569,7 +579,7 @@ export const SuperAdminStores: React.FC = () => {
                               <div>
                                 <span className="text-slate-200 block font-semibold leading-tight">{st.owner.name}</span>
                                 <span className="text-[11px] text-slate-400 block font-mono">{st.owner.email}</span>
-                                <span className="text-[10px] text-slate-500 block">{st.owner.phone}</span>
+                                <span className="text-[10px] text-slate-500 block">{phoneFor(st)}</span>
                               </div>
 
                               {/* Estado del Acceso del Dueño */}
@@ -890,7 +900,7 @@ export const SuperAdminStores: React.FC = () => {
                     </label>
                     <input
                       id="create-owner-phone"
-                      type="text"
+                      type="tel"
                       value={newStoreForm.ownerPhone}
                       onChange={(e) => {
                         setNewStoreForm({ ...newStoreForm, ownerPhone: e.target.value });
@@ -898,7 +908,7 @@ export const SuperAdminStores: React.FC = () => {
                           setCreateFormErrors({ ...createFormErrors, ownerPhone: '' });
                         }
                       }}
-                      placeholder="+591 70000000"
+                      placeholder="Número de contacto del propietario"
                       className={`w-full px-3 py-2 rounded-xl bg-slate-950/90 border text-slate-200 placeholder-slate-500 focus:outline-hidden ${
                         createFormErrors.ownerPhone ? 'border-rose-500' : 'border-slate-800 focus:border-indigo-500'
                       }`}
@@ -1058,7 +1068,10 @@ export const SuperAdminStores: React.FC = () => {
                     </div>
                     <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
                       <span className="text-[11px] text-slate-500 block">Teléfono / WhatsApp</span>
-                      <span className="font-medium text-emerald-400 font-mono text-[11px]">{selectedStore.owner.phone}</span>
+                      <span className="font-medium text-emerald-400 font-mono text-[11px]">{phoneFor(selectedStore)}</span>
+                      {!phones.loading && !phones.data && (
+                        <button type="button" onClick={phones.retry} className="ml-2 text-xs text-indigo-300 underline">Reintentar</button>
+                      )}
                     </div>
                   </div>
 
@@ -1091,7 +1104,7 @@ export const SuperAdminStores: React.FC = () => {
                   </div>
 
                   {/* Redes sociales */}
-                  {selectedStore.owner.socials && (
+                  {(selectedStore.owner.socials?.instagram || selectedStore.owner.socials?.facebook) && (
                     <div className="p-3 rounded-xl bg-slate-950/50 border border-slate-800 text-xs flex flex-wrap items-center gap-4">
                       <span className="text-slate-400 text-[11px]">Redes sociales registradas:</span>
                       {selectedStore.owner.socials.instagram && (
@@ -1099,9 +1112,6 @@ export const SuperAdminStores: React.FC = () => {
                       )}
                       {selectedStore.owner.socials.facebook && (
                         <span className="text-cyan-400">Facebook: {selectedStore.owner.socials.facebook}</span>
-                      )}
-                      {selectedStore.owner.socials.whatsapp && (
-                        <span className="text-emerald-400">WhatsApp: {selectedStore.owner.socials.whatsapp}</span>
                       )}
                     </div>
                   )}
@@ -1395,7 +1405,7 @@ export const SuperAdminStores: React.FC = () => {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400 font-medium">WhatsApp / Teléfono:</span>
-                <span className="font-mono text-emerald-400">{createdCredentials.ownerPhone}</span>
+                <span className="font-mono text-emerald-400">{registrationPhone(createdCredentials.ownerPhone) || 'Sin teléfono registrado'}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400 font-medium">Perfil asignado:</span>

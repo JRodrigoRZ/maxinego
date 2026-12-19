@@ -2,11 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Store, StoreUser, SuperAdminUserRecord } from '../types.js';
 import { readPages } from '../lib/readPages.js';
 import { matchesRole, summarizeUsers } from '../lib/userDirectory.js';
+import { registrationPhone, type OwnerContact } from '../lib/ownerContact.js';
 
 type StoreRef = Pick<Store, 'id' | 'name' | 'slug'>;
 type Membership = Pick<StoreUser, 'id' | 'user_id' | 'tenant_id' | 'role' | 'is_active' | 'full_name'>;
 
-async function readAccounts(client: SupabaseClient) {
+async function readAccounts(client: SupabaseClient, phones?: Map<string, string>) {
   const accounts = new Map<string, SuperAdminUserRecord>();
   const perPage = 100;
   let expected: number | undefined;
@@ -20,6 +21,10 @@ async function readAccounts(client: SupabaseClient) {
     }
     for (const account of data.users) {
       if (!account.id || accounts.has(account.id)) throw new Error('Página de cuentas inconsistente.');
+      if (phones) {
+        const phone = registrationPhone(account.user_metadata?.phone);
+        if (phone) phones.set(account.id, phone);
+      }
       const name = account.user_metadata?.full_name;
       accounts.set(account.id, {
         id: account.id,
@@ -43,7 +48,7 @@ async function readAccounts(client: SupabaseClient) {
 }
 
 // Solo servidor. El llamante ya validó la sesión y la identidad global configurada.
-export async function readUserDirectory(client: SupabaseClient, userId: string, detail: boolean) {
+export async function readUserDirectory(client: SupabaseClient, userId: string, view: 'summary' | 'users' | 'owner-phones') {
   const { data, error } = await client.from('store_users').select('id')
     .eq('user_id', userId).eq('role', 'superadmin').eq('is_active', true).limit(1);
   if (error) throw new Error('No se pudo comprobar el rol global.');
@@ -51,8 +56,9 @@ export async function readUserDirectory(client: SupabaseClient, userId: string, 
 
   const stores = new Map<string, StoreRef>();
   const links: Membership[] = [];
+  const phones = view === 'owner-phones' ? new Map<string, string>() : undefined;
   const [accounts] = await Promise.all([
-    readAccounts(client),
+    readAccounts(client, phones),
     readPages<StoreRef>((from, to) => client.from('stores')
       .select('id,name,slug', { count: 'exact' }).order('id').range(from, to),
       store => stores.set(store.id, store)),
@@ -77,9 +83,20 @@ export async function readUserDirectory(client: SupabaseClient, userId: string, 
   const caller = accounts.get(userId);
   if (!caller || !matchesRole(caller, 'superadmin')) return null;
 
+  // Estos datos solo se envían a la ficha de comercios. Los roles proceden de
+  // store_users, nunca de los metadatos editables de la cuenta.
+  if (phones) {
+    const contacts: OwnerContact[] = [];
+    for (const link of links) {
+      if (link.role !== 'admin' || !link.is_active) continue;
+      contacts.push({ tenantId: link.tenant_id, userId: link.user_id, phone: phones.get(link.user_id) ?? null });
+    }
+    return { contacts };
+  }
+
   const users = Array.from(accounts.values());
   const summary = summarizeUsers(users, stores.size);
-  if (!detail) return { summary };
+  if (view === 'summary') return { summary };
   users.sort((a, b) => (a.fullName || a.email || a.id).localeCompare(b.fullName || b.email || b.id, 'es'));
   return { summary, users };
 }

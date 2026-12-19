@@ -69,7 +69,8 @@ async function requireSuperadmin(req: any, res: any) {
 }
 
 export default async function handler(req: any, res: any) {
-  const directory = req.query?.view === 'users';
+  const ownerPhones = req.query?.view === 'owner-phones';
+  const directory = ownerPhones || req.query?.view === 'users';
   if (directory) {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Vary', 'Authorization');
@@ -99,7 +100,8 @@ export default async function handler(req: any, res: any) {
 
   if (directory) {
     try {
-      const result = await readUserDirectory(auth.client, auth.userId, req.query.detail === '1');
+      const view = ownerPhones ? 'owner-phones' : req.query.detail === '1' ? 'users' : 'summary';
+      const result = await readUserDirectory(auth.client, auth.userId, view);
       if (!result) return res.status(403).json({ success: false, error: 'Se requiere superadministración activa.' });
       return res.status(200).json({ success: true, ...result });
     } catch {

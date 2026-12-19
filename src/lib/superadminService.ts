@@ -15,6 +15,8 @@ import {
   DirectStoreOwnerCredentials,
 } from '../types';
 import { subscriptionStatus } from './subscriptionStatus';
+import { isExamplePhone } from './ownerContact';
+import { readPages } from './readPages';
 import { readOrders, readProducts, readStores } from './superadminActivity';
 import { supabase } from './supabase';
 import { getStorePlan, normalizePlanId, PLAN_NAMES } from './storePlan';
@@ -96,6 +98,13 @@ const MOCK_SLUGS = new Set([
 // Las versiones anteriores guardaban fechas fijas o estimadas. Conservamos
 // el valor original aparte para que nunca actúe como una renovación verificada.
 function readCachedStore(store: SuperAdminStoreRecord): SuperAdminStoreRecord {
+  // Nunca presentar los números de ejemplo de versiones anteriores como contactos.
+  if (store.owner) {
+    const owner = { ...store.owner };
+    if (isExamplePhone(owner.phone)) owner.phone = '';
+    if (isExamplePhone(owner.socials?.whatsapp)) owner.socials = { ...owner.socials, whatsapp: '' };
+    store = { ...store, owner };
+  }
   const sub = store.subscription;
   if (!sub) return store;
   return {
@@ -222,6 +231,28 @@ export function fetchSuperAdminStores(): Promise<SuperAdminStoreRecord[]> {
   return pendingStores;
 }
 
+type StoreAdmin = {
+  id: string; user_id: string; tenant_id: string; role: string; is_active: boolean;
+  full_name: string | null; email: string | null;
+};
+
+async function readStoreAdmins() {
+  const admins = new Map<string, StoreAdmin>();
+  try {
+    await readPages<StoreAdmin>((from, to) => supabase.from('store_users')
+      .select('id,user_id,tenant_id,full_name,email,role,is_active', { count: 'exact' })
+      .eq('role', 'admin').eq('is_active', true).order('created_at').order('id').range(from, to),
+      row => {
+        if (row.role !== 'admin' || !row.is_active || !row.user_id || !row.tenant_id) return;
+        if (!admins.has(row.tenant_id)) admins.set(row.tenant_id, row);
+      });
+    return admins;
+  } catch {
+    console.warn('[Maxinego] No se pudo consultar el directorio de comercios.');
+    return null;
+  }
+}
+
 async function syncStores(): Promise<SuperAdminStoreRecord[]> {
   try {
     const data = await readStores();
@@ -232,66 +263,30 @@ async function syncStores(): Promise<SuperAdminStoreRecord[]> {
     }
 
     const tenants = new Set(data.map(s => s.id));
-    const [ordersByTenant, productsByTenant, traffic, users] = await Promise.all([
+    const [ordersByTenant, productsByTenant, traffic, admins] = await Promise.all([
       readOrders(tenants),
       readProducts(tenants),
       supabase.rpc('store_analytics', { p_tenant_id: null }),
-      supabase.from('store_users').select('tenant_id, full_name, email, role, is_active').eq('is_active', true),
+      readStoreAdmins(),
     ]);
     const visits = traffic.data;
     const measured = !traffic.error && visits && typeof visits === 'object' && !Array.isArray(visits);
-    const storeUsersData = users.data;
-    if (users.error) console.warn('[Maxinego] No se pudo consultar el directorio de comercios.');
-
-    // Mapeo canónico de dueño por tenant_id (priorizando rol 'admin')
-    const ownerByTenant = new Map<string, { name: string; email: string }>();
-    if (storeUsersData && storeUsersData.length > 0) {
-      for (const su of storeUsersData) {
-        if (!su.tenant_id) continue;
-        if (!ownerByTenant.has(su.tenant_id) || su.role === 'admin') {
-          ownerByTenant.set(su.tenant_id, {
-            name: su.full_name?.trim() || '',
-            email: su.email?.trim() || '',
-          });
-        }
-      }
-    }
-
     const localStores = loadStoresFromStorage();
     const localMap = new Map(localStores.map((s) => [s.id, s]));
-
-    const isPlaceholderName = (n?: string) => !n || n === 'Dueño de Comercio';
-    const isPlaceholderEmail = (e?: string) => !e || e === 'contacto@centralbo.com';
 
     const merged: SuperAdminStoreRecord[] = data.map((st) => {
       const existing = localMap.get(st.id);
       const planId = getStorePlan(st);
       const planName = PLAN_NAMES[planId];
-      const canonicalOwner = ownerByTenant.get(st.id);
-
-      // Prioridad canónica de datos del dueño:
-      // 1. Supabase public.store_users (fuente de verdad oficial)
-      // 2. Caché local previo si contenía un valor real y no genérico
-      // 3. Fallback neutro y transparente (sin datos ficticios inventados)
-      const ownerName =
-        canonicalOwner?.name ||
-        (!isPlaceholderName(existing?.owner?.name) ? existing?.owner?.name : '') ||
-        'Propietario no asignado';
-
-      const ownerEmail =
-        canonicalOwner?.email ||
-        (!isPlaceholderEmail(existing?.owner?.email) ? existing?.owner?.email : '') ||
-        'Sin correo registrado';
-
-      const ownerPhone =
-        existing?.owner?.phone && existing.owner.phone !== '+591 70000000'
-          ? existing.owner.phone
-          : (existing?.owner?.phone || '+591 70000000');
-
+      const admin = admins?.get(st.id);
+      // La ficha obtiene el teléfono en memoria con el par comercio/usuario.
+      // Conservar los datos locales históricos sin usarlos como fuente ni guardar números nuevos.
       const ownerObj = {
-        name: ownerName,
-        email: ownerEmail,
-        phone: ownerPhone,
+        userId: admins ? admin?.user_id ?? null : undefined,
+        name: admin ? admin.full_name?.trim() || 'Administrador' :
+          admins ? 'Propietario no asignado' : existing?.owner?.name || 'Administrador no disponible',
+        email: admin?.email?.trim() || (!admins && existing?.owner?.email) || 'Sin correo registrado',
+        phone: existing?.owner?.phone || '',
         ...(existing?.owner?.socials ? { socials: existing.owner.socials } : {}),
       };
 
@@ -470,10 +465,8 @@ export async function createSuperAdminStore(input: CreateStoreInput): Promise<{
       owner: {
         name: input.ownerName.trim(),
         email: input.ownerEmail.trim().toLowerCase(),
-        phone: input.ownerPhone.trim(),
-        socials: {
-          whatsapp: input.ownerPhone.trim(),
-        },
+        userId: store.ownerUserId,
+        phone: '',
       },
       subscription: {
         planId,
