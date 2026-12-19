@@ -2177,7 +2177,7 @@ export async function saveStoreShipping(
 // 6. PEDIDOS PROGRAMADOS
 // ----------------------------------------------------------------------------
 export const DEFAULT_STORE_SCHEDULED_ORDERS: StoreScheduledOrdersSettings = {
-  enabled: true,
+  enabled: false,
   minAdvanceHours: 2, // Mínimo 2 horas de anticipación
   maxAdvanceDays: 7, // Hasta 7 días a futuro
   availableSlots: [
@@ -2263,8 +2263,9 @@ export async function fetchStoreScheduledOrders(
       .eq('id', tenantId)
       .maybeSingle();
 
-    if (!error && data && isValidScheduledOrdersSettings(data.scheduled_orders)) {
-      const remoteScheduled = data.scheduled_orders as StoreScheduledOrdersSettings;
+    if (!error && data) {
+      const remoteScheduled = isValidScheduledOrdersSettings(data.scheduled_orders)
+        ? data.scheduled_orders : structuredClone(DEFAULT_STORE_SCHEDULED_ORDERS);
       // Actualizar la caché local del tenant con el valor canónico
       saveToStorage(tenantId, 'scheduled_orders', remoteScheduled);
       return remoteScheduled;
@@ -2362,9 +2363,9 @@ export async function saveStoreScheduledOrders(
 // El efectivo contraentrega NO aparece automáticamente; solo cuando el admin lo activa.
 // ----------------------------------------------------------------------------
 export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
-  cashOnDelivery: false, // NO aparece automáticamente
-  bankTransfer: true,
-  qrSimple: true,
+  cashOnDelivery: false,
+  bankTransfer: false,
+  qrSimple: false,
   bankDetails: {
     bankName: '',
     accountNumber: '',
@@ -2450,8 +2451,9 @@ export async function fetchStorePaymentSettings(
       .eq('id', tenantId)
       .maybeSingle();
 
-    if (!error && data && isValidPaymentSettings(data.payment_settings)) {
-      const remoteSettings = data.payment_settings as StorePaymentSettings;
+    if (!error && data) {
+      const remoteSettings = isValidPaymentSettings(data.payment_settings)
+        ? data.payment_settings : structuredClone(DEFAULT_PAYMENT_SETTINGS);
       // Actualizar la caché local del tenant con el valor canónico
       saveToStorage(tenantId, 'payment_settings', remoteSettings);
       return remoteSettings;

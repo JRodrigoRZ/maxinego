@@ -1,5 +1,7 @@
 import { recordTraffic } from '../../lib/storeTraffic';
 import React, { useState, useEffect } from 'react';
+import { checkoutError, checkoutPayments, orderWindow } from '../../lib/checkoutOptions';
+import { useBookingClock } from '../../lib/useBookingClock';
 import {
   X,
   Truck,
@@ -156,14 +158,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   // PAGO MEDIANTE QR (MÓDULO 2):
   // Solo se presenta si el comercio habilitó QR y registró una imagen auténtica de su código QR.
   // Regla estricta: Si el comercio todavía no tiene un QR registrado, no presentar el pago QR como disponible.
-  const hasValidStoreQr = Boolean(
-    effectivePaymentSettings.qrSimple &&
-      effectivePaymentSettings.qrImageUrl &&
-      typeof effectivePaymentSettings.qrImageUrl === 'string' &&
-      effectivePaymentSettings.qrImageUrl.trim().length > 0
-  );
-
-  if (hasValidStoreQr) {
+  const payments = checkoutPayments(effectivePaymentSettings);
+  if (payments.includes('qr')) {
     availablePaymentOptions.push({
       id: 'qr',
       label: 'Pago mediante QR',
@@ -172,7 +168,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     });
   }
 
-  if (effectivePaymentSettings.bankTransfer) {
+  if (payments.includes('transferencia')) {
     availablePaymentOptions.push({
       id: 'transferencia',
       label: 'Transferencia Bancaria',
@@ -181,7 +177,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     });
   }
 
-  if (effectivePaymentSettings.cashOnDelivery) {
+  if (payments.includes('contra_entrega')) {
     availablePaymentOptions.push({
       id: 'contra_entrega',
       label: 'Efectivo Contraentrega',
@@ -207,13 +203,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   // Pedidos programados
   const [isScheduled, setIsScheduled] = useState(false);
-  const today = new Date();
-  const tomorrow = new Date(Date.now() + 86400000);
-  const defaultDateStr = tomorrow.toISOString().split('T')[0];
-  const [scheduledDate, setScheduledDate] = useState(defaultDateStr);
-  const [scheduledSlot, setScheduledSlot] = useState(
-    scheduledSettings.availableSlots[0] || '12:00 - 13:00'
-  );
+  const clock = useBookingClock();
+  const deliveryWindow = orderWindow(scheduledSettings);
+  const [scheduledDate, setScheduledDate] = useState('');
+  const [scheduledSlot, setScheduledSlot] = useState('');
+  const eligibleSlots = deliveryWindow?.slotsFor(scheduledDate) ?? [];
+  const startScheduling = (enabled: boolean) => {
+    setIsScheduled(enabled);
+    if (!enabled || !deliveryWindow) return;
+    const date = deliveryWindow.slotsFor(clock.tomorrow).length ? clock.tomorrow : deliveryWindow.minDate;
+    setScheduledDate(date);
+    setScheduledSlot(deliveryWindow.slotsFor(date)[0] ?? '');
+  };
 
   // Método de pago
   const [paymentMethod, setPaymentMethod] = useState<CheckoutPaymentMethod>(() => {
@@ -465,8 +466,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     const cleanGeneralNotes = generalNotes.trim().slice(0, 300);
     const cleanPickupNotes = pickupNotes.trim().slice(0, 300);
 
-    if (availablePaymentOptions.length > 0 && !availablePaymentOptions.some((opt) => opt.id === paymentMethod)) {
-      setFormError('Por favor selecciona un método de pago disponible.');
+    const optionError = checkoutError(
+      { paymentMethod, isScheduled, scheduledDate, scheduledSlot }, effectivePaymentSettings, scheduledSettings
+    );
+    if (optionError) {
+      setFormError(optionError);
       return;
     }
 
@@ -1225,7 +1229,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
 
             {/* 3. PEDIDOS PROGRAMADOS (Si la tienda los configuró) */}
-            {scheduledSettings.enabled && (
+            {(deliveryWindow || isScheduled) && (
               <div className="space-y-3 pt-3 border-t border-stone-200/80 dark:border-stone-800">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
@@ -1248,7 +1252,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <input
                       type="checkbox"
                       checked={isScheduled}
-                      onChange={(e) => setIsScheduled(e.target.checked)}
+                      onChange={(e) => startScheduling(e.target.checked)}
                       className="sr-only peer"
                     />
                     <div className="w-9 h-5 bg-stone-300 dark:bg-stone-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-stone-900 dark:peer-checked:bg-white" />
@@ -1259,7 +1263,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-950 border border-stone-200/90 dark:border-stone-800 space-y-3 animate-in fade-in duration-150">
                     <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-stone-700 dark:text-stone-300">
                       <Calendar className="w-3.5 h-3.5" />
-                      <span>Seleccionar Fecha y Horario</span>
+                      <span>Hora de Bolivia · Anticipación mínima de {scheduledSettings.minAdvanceHours} h</span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1267,9 +1271,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         <label className="text-[10px] text-stone-500 dark:text-stone-400">Fecha de Entrega/Retiro:</label>
                         <input
                           type="date"
-                          min={today.toISOString().split('T')[0]}
+                          min={deliveryWindow?.minDate}
+                          max={deliveryWindow?.maxDate}
+                          required
                           value={scheduledDate}
-                          onChange={(e) => setScheduledDate(e.target.value)}
+                          onChange={(e) => {
+                            setScheduledDate(e.target.value);
+                            setScheduledSlot(deliveryWindow?.slotsFor(e.target.value)[0] ?? '');
+                          }}
                           className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 text-stone-900 dark:text-white text-xs focus:outline-none focus:border-stone-400"
                         />
                       </div>
@@ -1277,11 +1286,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       <div className="space-y-1">
                         <label className="text-[10px] text-stone-500 dark:text-stone-400">Franja Horaria:</label>
                         <select
-                          value={scheduledSlot}
+                          value={eligibleSlots.includes(scheduledSlot) ? scheduledSlot : ''}
+                          required
                           onChange={(e) => setScheduledSlot(e.target.value)}
                           className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 text-stone-900 dark:text-white text-xs focus:outline-none focus:border-stone-400"
                         >
-                          {scheduledSettings.availableSlots.map((slot) => (
+                          <option value="" disabled>{eligibleSlots.length ? 'Selecciona una franja' : 'Sin horarios disponibles'}</option>
+                          {eligibleSlots.map((slot) => (
                             <option key={slot} value={slot}>
                               {slot}
                             </option>
@@ -1289,7 +1300,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         </select>
                       </div>
                     </div>
-
+                    {!eligibleSlots.includes(scheduledSlot) && (
+                      <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">
+                        Elige otra fecha u horario disponible, o desactiva la programación para pedir ahora.
+                      </p>
+                    )}
                     {scheduledSettings.specialConditions && (
                       <p className="text-[10px] text-stone-500 dark:text-stone-400 italic">
                         Condición del comercio: {scheduledSettings.specialConditions}

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { checkoutError } from '../../src/lib/checkoutOptions.js';
 
 const supabaseUrl =
   process.env.VITE_SUPABASE_URL ||
@@ -298,7 +299,7 @@ export default async function handler(req: any, res: any) {
     // FASE 4 & 16: Validación del comercio (tenant)
     const { data: store, error: storeError } = await supabase
       .from('stores')
-      .select('id, name, slug, status, shipping, profile')
+      .select('id, name, slug, status, shipping, profile, scheduled_orders, payment_settings')
       .eq('id', tenantId)
       .single();
 
@@ -315,6 +316,10 @@ export default async function handler(req: any, res: any) {
         error: 'El comercio no se encuentra disponible para recibir pedidos actualmente.',
       });
     }
+
+    const validateOptions = () => checkoutError(body, store.payment_settings, store.scheduled_orders);
+    const optionError = validateOptions();
+    if (optionError) return res.status(400).json({ success: false, error: optionError });
 
     // FASE 5 & 16: Validación estricta de productos pertenecientes al tenant y obtención de precio canónico
     const uniqueProductIds = Array.from(
@@ -663,6 +668,10 @@ export default async function handler(req: any, res: any) {
       subtotal: serverItemsSubtotal, discount: discountAmount, shippingCost: cleanShippingCost,
       appliedPromotion,
     };
+    // El cálculo de precios puede haber consumido los últimos segundos del plazo.
+    const expired = validateOptions();
+    if (expired) return res.status(400).json({ success: false, error: expired });
+
     const { data: order, error: saveError } = await supabase.rpc('create_order_atomic', {
       p_id: cleanOrderId, p_tenant_id: cleanTenantId, p_customer_name: cleanCustomerName,
       p_customer_phone: cleanCustomerPhone, p_customer_email: cleanCustomerEmail,

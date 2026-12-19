@@ -13,6 +13,9 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
   process.env.VITE_SUPABASE_URL = 'https://orders.invalid';
   process.env.VITE_SUPABASE_ANON_KEY = 'test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test';
+  t.mock.method(Date, 'now', () => Date.parse('2030-01-05T14:00:00Z'));
+  const schedule = { enabled: true, minAdvanceHours: 3, maxAdvanceDays: 5, availableSlots: ['12:00 - 13:00'] };
+  const payments = { qrSimple: true, qrImageUrl: 'https://orders.invalid/qr', cashOnDelivery: true, bankTransfer: false };
   let saved: any;
   let reply: 'ok' | 'fail' | 'partial' = 'ok';
   let old = false;
@@ -37,6 +40,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     const method = init?.method || 'GET';
     assert.equal(url.host, 'orders.invalid');
     if (url.pathname.endsWith('/stores')) return Response.json({ id: store, status: 'activo', name: 'Ejemplo', slug: 'ejemplo',
+      scheduled_orders: schedule, payment_settings: payments,
       profile: { phone: '00000001', whatsapp: '00000002' } });
     if (url.pathname.endsWith('/products')) return Response.json([{
       id: product, tenant_id: store, status: 'activo', is_available: true, price: 20, name: 'Menú original',
@@ -121,6 +125,25 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     assert.equal(saved.p_checkout.shippingCost, 0);
     assert.equal(saved.p_total, 39.6);
   });
+  await t.test('El servidor usa la configuración de la tienda y rechaza cambios sin escribir', async () => {
+    const before = mutations;
+    for (const override of [
+      { scheduledDate: '2030-01-04' }, { scheduledDate: '2030-01-05' },
+      { scheduledDate: '2030-01-11' }, { scheduledSlot: '13:00 - 14:00' },
+      { paymentMethod: 'transferencia', payment_settings: { bankTransfer: true } },
+      { paymentMethod: 'acordado' },
+    ]) {
+      assert.equal((await send({ ...request, ...override })).code, 400);
+    }
+    schedule.enabled = false;
+    assert.equal((await send({ ...request, scheduled_orders: { enabled: true } })).code, 400);
+    schedule.enabled = true;
+    payments.qrImageUrl = ' ';
+    assert.equal((await send(request)).code, 400);
+    payments.qrImageUrl = 'https://orders.invalid/qr';
+    assert.equal(mutations, before);
+  });
+
 
   await t.test('No se acepta una entrega incompleta ni un guardado sin verificar', async () => {
     const before = mutations;

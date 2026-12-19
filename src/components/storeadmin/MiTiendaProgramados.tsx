@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { validDeliverySlot } from '../../lib/checkoutOptions';
 import {
   CalendarClock,
   Clock,
@@ -62,6 +63,12 @@ export const MiTiendaProgramados: React.FC<MiTiendaProgramadosProps> = ({ store 
   const handleAddSlot = () => {
     const trimmed = newSlotInput.trim();
     if (!trimmed || scheduled.availableSlots.includes(trimmed)) return;
+    setSavedSuccess(false);
+    if (!validDeliverySlot(trimmed)) {
+      setSaveError('Usa el formato 17:00 - 18:00, con una hora final posterior al inicio.');
+      return;
+    }
+    setSaveError(null);
     setScheduled((prev) => ({
       ...prev,
       availableSlots: [...prev.availableSlots, trimmed],
@@ -83,6 +90,10 @@ export const MiTiendaProgramados: React.FC<MiTiendaProgramadosProps> = ({ store 
     setSavedSuccess(false);
 
     try {
+      if (scheduled.enabled && (!scheduled.availableSlots.length || !scheduled.availableSlots.every(validDeliverySlot))) {
+        setSaveError('Para activar la programación, agrega al menos una franja válida y revisa las existentes.');
+        return;
+      }
       const result = await saveStoreScheduledOrders(store.id, scheduled);
       if (result.success) {
         setSavedSuccess(true);
