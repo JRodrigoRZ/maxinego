@@ -10,13 +10,13 @@ process.env.VITE_SUPABASE_ANON_KEY = 'test';
 const form = { amount: '49,50', paidOn: '2024-02-29', reference: ' ABC-123 ', cycle: 'mensual' as const };
 const payload = { tenant_id: 'store', amount: 49.5, paid_on: form.paidOn, reference: 'ABC-123', cycle: form.cycle };
 const row: SubscriptionPayment = {
-  ...payload, id: 'p1', plan_id: 'basic', status: 'pending', rejection_reason: null,
+  ...payload, id: 'p1', plan_id: 'basic', status: 'pending', renewal_on: null, rejection_reason: null,
   reported_at: '2024-03-01T12:00:00Z', reviewed_at: null,
 };
 
 test('El comercio solo puede enviar los datos del abono', async t => {
   const api = await import('../src/lib/subscriptionPayments');
-  const input = { ...form, status: 'verified', plan_id: 'pro', bank_confirmed: true, reported_by: 'otro' };
+  const input = { ...form, status: 'verified', plan_id: 'pro', renewal_on: '2099-12-31', bank_confirmed: true, reported_by: 'otro' };
   assert.deepEqual(api.reportFields('store', input), payload);
   for (const change of [{ amount: '-1' }, { amount: '0' }, { amount: '0.001' },
     { paidOn: '2999-01-01' }, { paidOn: '2025-02-29' }, { reference: '  ' }]) {
@@ -53,8 +53,10 @@ test('Revisión bancaria sobre un único pendiente y detección de decisiones si
     const body = JSON.parse(String(init.body));
     const verifying = body.status === 'verified';
     assert.deepEqual(body, { status: body.status, bank_confirmed: verifying, rejection_reason: verifying ? null : rejected.reason });
-    if (calls > 3) return Response.json({ code: 'PGRST116' }, { status: 406 });
-    return Response.json({ ...row, ...body, reviewed_at: '2024-03-02T12:00:00Z' });
+    assert.ok(query.get('select')?.split(',').includes('renewal_on'));
+    if (calls === 4) return Response.json({ ...row, ...body, reviewed_at: '2024-03-02T12:00:00Z' });
+    if (calls > 4) return Response.json({ code: 'PGRST116' }, { status: 406 });
+    return Response.json({ ...row, ...body, renewal_on: verifying ? '2024-03-29' : null, reviewed_at: '2024-03-02T12:00:00Z' });
   });
   await assert.rejects(api.reviewPayment(row, { ...checked, bankConfirmed: false }), /banco/);
   await assert.rejects(api.reviewPayment(row, { ...rejected, reason: ' ' }), /motivo/);
@@ -62,8 +64,10 @@ test('Revisión bancaria sobre un único pendiente y detección de decisiones si
   assert.deepEqual(await api.listPayments('store'), [row]);
   const result = await api.reviewPayment(row, checked);
   assert.equal(result.status, 'verified');
+  assert.equal(result.renewal_on, '2024-03-29');
   await assert.rejects(api.reviewPayment(result, rejected), /revisado/);
   assert.equal((await api.reviewPayment(row, rejected)).rejection_reason, rejected.reason);
+  await assert.rejects(api.reviewPayment(row, checked), /confirmar/);
   await assert.rejects(api.reviewPayment(row, checked), /pendiente/);
 });
 
@@ -71,7 +75,8 @@ test('Pantallas de comercio y revisión muestran solo el historial correspondien
   const { PaymentHistory, StoreSubscription } = await import('../src/components/SubscriptionLedger');
   const report = renderToStaticMarkup(createElement(StoreSubscription, { tenantId: 'store', plan: 'basic' }));
   for (const label of ['Fecha del pago','Importe en Bs','Ciclo pagado','Referencia bancaria','Enviar reporte']) assert.ok(report.includes(label));
-  const ledger = { rows: [row, { ...row, id: 'p2', tenant_id: 'otra', reference: 'PRIVADO' },
+  assert.match(report, /Próxima renovación/);
+  const ledger = { renewals: new Map(), rows: [row, { ...row, id: 'p2', tenant_id: 'otra', reference: 'PRIVADO' },
     { ...row, id: 'p3', status: 'rejected' as const, rejection_reason: 'Importe diferente' }],
     loading: false, error: false, refresh: async () => {}, accept: () => {} };
   const render = (review: boolean) => renderToStaticMarkup(createElement(PaymentHistory, { ledger, tenantId: 'store', review }));
@@ -81,4 +86,37 @@ test('Pantallas de comercio y revisión muestran solo el historial correspondien
   assert.doesNotMatch(html, /PRIVADO|Verificar abono|Rechazar/);
   assert.equal(render(true).match(/Verificar abono/g)?.length, 1);
   assert.match(render(true), /Rechazar/);
+});
+
+test('La renovación se obtiene de pagos verificados de cada comercio, sin depender del orden de reporte', async () => {
+  const { renewalByStore } = await import('../src/lib/subscriptionPayments');
+  const { PaymentHistory } = await import('../src/components/SubscriptionLedger');
+  const verified = { ...row, status: 'verified' as const, reviewed_at: '2027-03-02T12:00:00Z', renewal_on: '2028-02-29' };
+  const rows: SubscriptionPayment[] = [
+    verified, { ...verified, id: 'p2', reviewed_at: '2027-03-01T12:00:00Z', renewal_on: '2028-03-01' },
+    { ...verified, id: 'p3', tenant_id: 'otra', renewal_on: '2030-12-31' },
+    { ...row, id: 'p4', renewal_on: '2031-01-01' },
+    { ...verified, id: 'p5', status: 'rejected', renewal_on: '2032-01-01' },
+    { ...verified, id: 'p6', tenant_id: 'sinFecha', renewal_on: null },
+    { ...verified, id: 'p7', tenant_id: 'sinFecha', renewal_on: '2027-02-29' },
+  ];
+  const renewals = renewalByStore(rows);
+  assert.equal(renewals.size, 2);
+  assert.equal(renewals.get('store')?.renewal_on, '2028-02-29');
+  assert.equal(renewalByStore([...rows].reverse()).get('store')?.renewal_on, '2028-02-29');
+  assert.equal(renewals.get('otra')?.renewal_on, '2030-12-31');
+  const ledger = { renewals, rows, loading: false, error: false, refresh: async () => {}, accept: () => {} };
+  const html = renderToStaticMarkup(createElement(PaymentHistory, { ledger, tenantId: 'store' }));
+  assert.match(html, /29\/02\/2028/);
+  assert.doesNotMatch(html, /2030|2031|2032/);
+});
+
+test('Vista previa desde la fecha del abono, incluidos fines de mes y años bisiestos', async () => {
+  const { renewalPreview } = await import('../src/lib/subscriptionPayments');
+  assert.equal(renewalPreview('2024-01-31', 'mensual'), '2024-02-29');
+  assert.equal(renewalPreview('2025-01-31', 'mensual'), '2025-02-28');
+  assert.equal(renewalPreview('2024-02-29', 'anual'), '2025-02-28');
+  assert.equal(renewalPreview('2025-03-31', 'semestral'), '2025-09-30');
+  assert.equal(renewalPreview('2026-12-12', 'mensual'), '2027-01-12');
+  assert.throws(() => renewalPreview('2025-02-29', 'mensual'));
 });

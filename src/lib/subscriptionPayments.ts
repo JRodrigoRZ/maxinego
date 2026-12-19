@@ -13,6 +13,7 @@ export interface SubscriptionPayment {
   status: 'pending' | 'verified' | 'rejected';
   reported_at: string;
   reviewed_at: string | null;
+  renewal_on: string | null;
   rejection_reason: string | null;
 }
 
@@ -25,9 +26,35 @@ export interface PaymentInput {
 
 export type Review = { status: 'verified'; bankConfirmed: boolean } | { status: 'rejected'; reason: string };
 
-const fields = 'id,tenant_id,plan_id,cycle,amount,paid_on,reference,status,reported_at,reviewed_at,rejection_reason';
+const fields = 'id,tenant_id,plan_id,cycle,amount,paid_on,reference,status,reported_at,reviewed_at,renewal_on,rejection_reason';
 const table = 'subscription_payments';
 const uncertain = 'No se pudo confirmar la operación. Actualiza el historial antes de volver a intentarlo.';
+
+// Solo para anticipar el resultado antes de confirmar. La fecha persistida viene de Supabase.
+export function renewalPreview(paidOn: string, cycle: PlanBillingCycle) {
+  const months = { mensual: 1, semestral: 6, anual: 12 }[cycle];
+  if (!validBookingDate(paidOn) || !months) throw new Error('Fecha o ciclo no válido.');
+  const [year, month, day] = paidOn.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(year, month + months, 0));
+  lastDay.setUTCDate(Math.min(day, lastDay.getUTCDate()));
+  return lastDay.toISOString().slice(0, 10);
+}
+
+// La fecha la asigna Supabase en la misma transacción que verifica el abono.
+// El orden de llegada de los reportes puede diferir del orden de verificación.
+export function renewalByStore(rows: SubscriptionPayment[]) {
+  const latest = new Map<string, SubscriptionPayment & { renewal_on: string; reviewed_at: string }>();
+  for (const row of rows) {
+    if (row.status !== 'verified' || !row.reviewed_at || !validBookingDate(row.renewal_on)) continue;
+    const current = latest.get(row.tenant_id);
+    // PostgREST devuelve las marcas de la sesión en UTC, con precisión de microsegundos.
+    if (!current || row.reviewed_at > current.reviewed_at
+      || (row.reviewed_at === current.reviewed_at && row.id > current.id)) {
+      latest.set(row.tenant_id, { ...row, renewal_on: row.renewal_on, reviewed_at: row.reviewed_at });
+    }
+  }
+  return latest;
+}
 
 export function reportFields(tenantId: string, input: PaymentInput) {
   const amount = input.amount.trim().replace(',', '.');
@@ -84,6 +111,7 @@ export async function reviewPayment(payment: SubscriptionPayment, decision: Revi
   if (error?.code === '23505') throw new Error('La referencia ya se verificó. Revisa el movimiento antes de continuar.');
   if (error?.code === 'PGRST116') throw new Error('El reporte dejó de estar pendiente o no tienes acceso. Actualiza la lista.');
   if (error || !data || data.id !== payment.id || data.tenant_id !== payment.tenant_id
+    || (verified ? data.renewal_on !== renewalPreview(payment.paid_on, payment.cycle) : data.renewal_on !== null)
     || data.status !== decision.status || !data.reviewed_at || data.rejection_reason !== reason) throw new Error(uncertain);
   return data as SubscriptionPayment;
 }

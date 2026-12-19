@@ -111,6 +111,7 @@ export const SuperAdminSubscriptions: React.FC = () => {
       <div className="space-y-3">
         {filteredStores.map((store) => {
           const sub = store.subscription;
+          const renewal = ledger.renewals.get(store.id);
           const badge = statusBadgeStyles[sub.status] || statusBadgeStyles.activa;
           const isExpanded = expandedStoreId === store.id;
 
@@ -134,7 +135,7 @@ export const SuperAdminSubscriptions: React.FC = () => {
                     <div className="flex items-center gap-2 mt-0.5">
                       <span className="text-xs text-indigo-400 font-medium">Plan {sub.planName}</span>
                       <span className="text-slate-600">•</span>
-                      <span className="text-[11px] text-slate-400">Ciclo {sub.billingCycle}</span>
+                      <span className="text-[11px] text-slate-400">Ciclo {renewal?.cycle ?? sub.billingCycle}</span>
                     </div>
                   </div>
                 </div>
@@ -148,7 +149,7 @@ export const SuperAdminSubscriptions: React.FC = () => {
 
                   <div>
                     <span className="text-[10px] text-slate-500 uppercase font-semibold block">Renovación</span>
-                    <RenewalDate date={sub.renewalDate} />
+                    <RenewalDate date={renewal?.renewal_on ?? null} />
                   </div>
 
                   <div>
@@ -174,7 +175,7 @@ export const SuperAdminSubscriptions: React.FC = () => {
               {isExpanded && (
                 <div className="px-4 sm:px-6 pb-5 pt-2 border-t border-slate-800/80 bg-slate-950/60">
                   <div className="space-y-4 pt-2 text-slate-200">
-                    <p className="text-xs text-slate-400">Compara cada reporte con el movimiento bancario. La revisión registra el pago sin modificar el plan ni la renovación.</p>
+                    <p className="text-xs text-slate-400">Compara cada reporte con el movimiento bancario. Al verificar el abono se actualiza la fecha de renovación según el ciclo pagado. El plan se mantiene.</p>
                     <PaymentHistory ledger={ledger} tenantId={store.id} review />
                     {!!sub.paymentHistory?.length && <SubscriptionPayments history={sub.paymentHistory} />}
                   </div>

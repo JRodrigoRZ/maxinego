@@ -14,7 +14,7 @@ El SQL de referencia exige Auth y Storage, sus roles y funciones, PostgreSQL 17 
 
 ## Cambios que recoge la referencia
 
-- Doce tablas con RLS y 129 columnas, seis tipos enumerados, 51 restricciones de clave, unicidad o validación y 45 índices, incluidos los 15 implícitos de claves primarias y unicidad.
+- Doce tablas con RLS y 130 columnas, seis tipos enumerados, 51 restricciones de clave, unicidad o validación y 45 índices, incluidos los 15 implícitos de claves primarias y unicidad.
 - Ocho funciones de `public`, tres auxiliares de RLS, dos funciones de agenda y una de pagos en `maxinego_internal`, quince disparadores de tabla, un disparador de eventos, 41 políticas de aplicación y nueve de `storage.objects`.
 - `stores.plan_id` es obligatorio. La migración `formalize_basic_store_plans` registra `basic` únicamente en las tiendas que tenían el plan nulo y ya usaban Basic. Conserva los planes explícitos, las fechas originales y los demás campos. Se ejecuta en una transacción y comprueba el contenido de cada tienda antes de confirmar. Los dos disparadores de autorización permanecen activos. Las nuevas altas deben indicar un plan explícito (`free`, `basic` o `pro`).
 - Los profesionales y las promociones no tienen una política de lectura anónima directa. Los campos opcionales de profesionales admiten nulos. La modificación de profesionales distingue al administrador del personal de la tienda.
@@ -52,6 +52,12 @@ Para una modificación futura, revisar la diferencia frente al catálogo activo 
 
 La migración `record_subscription_payment` añade la tabla `public.subscription_payments` sin trasladar datos locales. En «Mi suscripción» el administrador activo del comercio informa la fecha de abono, el importe en Bs, el ciclo y la referencia bancaria. Se guarda el plan que tenía la tienda en ese momento. El personal y las sesiones anónimas no tienen acceso.
 
-En «Suscripciones», superadministración coteja los datos con el banco antes de marcar el abono como verificado. Los rechazos requieren un motivo visible para el comercio y permiten enviar un reporte corregido. Los reportes y las decisiones se conservan con autor y fecha de servidor. Cada reporte admite una sola decisión. La misma referencia, sin distinguir espacios o mayúsculas, solo se puede verificar una vez. No hay débitos, cambios de plan, renovaciones ni suspensiones automáticas.
+En «Suscripciones», superadministración coteja los datos con el banco antes de marcar el abono como verificado. Los rechazos requieren un motivo visible para el comercio y permiten enviar un reporte corregido. Los reportes y las decisiones se conservan con autor y fecha de servidor. Cada reporte admite una sola decisión. La misma referencia, sin distinguir espacios o mayúsculas, solo se puede verificar una vez. No hay débitos, cambios de plan ni suspensiones automáticas.
 
 Las referencias bancarias se consultan con la sesión de Supabase y RLS. No se guardan en el historial local de la interfaz. Los registros históricos del navegador siguen separados.
+
+## Fecha de renovación
+
+La migración `renew_verified_subscription` añade la columna generada `renewal_on`. Solo los pagos verificados generan una fecha. Supabase suma uno, seis o doce meses de calendario a la fecha del abono (`paid_on`) y ajusta al último día del mes si ese día no existe.
+
+En ambos paneles se muestra el resultado de la última verificación del comercio, ordenada por `reviewed_at` y después por `id` en caso de empate. No se acumulan días de ciclos anteriores. Antes de confirmar, el panel muestra la nueva fecha y avisa si adelanta el vencimiento. Los pagos anteriores conservan su propia fecha. Un rechazo no sustituye la renovación vigente y los comercios sin pagos verificados siguen sin fecha registrada.

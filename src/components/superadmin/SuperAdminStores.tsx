@@ -42,7 +42,6 @@ import { RenewalDate } from './RenewalDate';
 import { PaymentHistory, PaymentRefresh, usePaymentLedger } from '../SubscriptionLedger';
 import { SubscriptionPayments } from './SubscriptionPayments';
 import {
-  PaymentHistoryRecord,
   SuperAdminStoreRecord,
   StoreType,
   StoreStatus,
@@ -1205,31 +1204,8 @@ export const SuperAdminStores: React.FC = () => {
                 <CreditCard className="w-3.5 h-3.5" />
                 <span>4. Información de Suscripción</span>
               </h4>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs mb-3">
-                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                  <span className="text-[10px] text-slate-500 block">Plan</span>
-                  <span className="font-semibold text-white">{selectedStore.subscription.planName}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                  <span className="text-[10px] text-slate-500 block">Estado</span>
-                  <span className="font-bold text-emerald-400 uppercase text-[10px]">
-                    {selectedStore.subscription.status}
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                  <span className="text-[10px] text-slate-500 block">Inicio</span>
-                  <span className="font-mono text-slate-300 text-[11px]">
-                    {selectedStore.subscription.startDate}
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                  <span className="text-[10px] text-slate-500 block">Renovación</span>
-                  <RenewalDate date={selectedStore.subscription.renewalDate} />
-                </div>
-              </div>
-
-              <div key={selectedStore.id} className="rounded-xl bg-slate-950/80 border border-slate-800 p-3">
-                <StorePaymentDetail tenantId={selectedStore.id} history={selectedStore.subscription.paymentHistory} />
+              <div key={selectedStore.id}>
+                <StorePaymentDetail store={selectedStore} />
               </div>
             </div>
 
@@ -1624,16 +1600,42 @@ export const SuperAdminStores: React.FC = () => {
   );
 };
 
-function StorePaymentDetail({ tenantId, history }: { tenantId: string; history?: PaymentHistoryRecord[] }) {
+function StorePaymentDetail({ store }: { store: SuperAdminStoreRecord }) {
+  const { id: tenantId, subscription } = store;
   const ledger = usePaymentLedger(tenantId);
+  const history = subscription.paymentHistory;
   return (
-    <div className="space-y-3 text-slate-200">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="font-semibold">Pagos de la suscripción</h4>
-        <PaymentRefresh ledger={ledger} />
+    <>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs mb-3">
+        <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+          <span className="text-[10px] text-slate-500 block">Plan</span>
+          <span className="font-semibold text-white">{subscription.planName}</span>
+        </div>
+        <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+          <span className="text-[10px] text-slate-500 block">Estado</span>
+          <span className="font-bold text-emerald-400 uppercase text-[10px]">
+            {subscription.status}
+          </span>
+        </div>
+        <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+          <span className="text-[10px] text-slate-500 block">Inicio</span>
+          <span className="font-mono text-slate-300 text-[11px]">
+            {subscription.startDate}
+          </span>
+        </div>
+        <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+          <span className="text-[10px] text-slate-500 block">Renovación</span>
+          <RenewalDate date={ledger.renewals.get(tenantId)?.renewal_on ?? null} />
+        </div>
       </div>
-      <PaymentHistory ledger={ledger} tenantId={tenantId} />
-      {!!history?.length && <SubscriptionPayments history={history} />}
-    </div>
+      <div className="space-y-3 text-slate-200 rounded-xl bg-slate-950/80 border border-slate-800 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="font-semibold">Pagos de la suscripción</h4>
+          <PaymentRefresh ledger={ledger} />
+        </div>
+        <PaymentHistory ledger={ledger} tenantId={tenantId} />
+        {!!history?.length && <SubscriptionPayments history={history} />}
+      </div>
+    </>
   );
 }

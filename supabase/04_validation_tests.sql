@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura tras record_subscription_payment.
+-- Comparación de solo lectura con la estructura tras renew_verified_subscription.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -13,7 +13,7 @@ WITH tablas AS (
   VALUES
     ('tablas', 12, (SELECT count(*) FROM tablas)),
     ('tablas con RLS', 12, (SELECT count(*) FROM tablas WHERE relrowsecurity AND NOT relforcerowsecurity)),
-    ('columnas', 129, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
+    ('columnas', 130, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
     ('columnas no nulas', 102, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped AND attnotnull)),
     ('tipos enumerados', 6, (SELECT count(*) FROM pg_type WHERE typnamespace='public'::regnamespace AND typtype='e')),
     ('restricciones PK/FK/UNIQUE/CHECK', 51, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
@@ -31,6 +31,11 @@ WITH tablas AS (
       AND NOT has_column_privilege('authenticated',oid,'status','INSERT')
       AND has_column_privilege('authenticated',oid,'status','UPDATE')
       AND NOT has_column_privilege('authenticated',oid,'amount','UPDATE'))),
+    ('renovación calculada por Supabase', 1, (SELECT count(*) FROM pg_attribute a
+      WHERE a.attrelid=to_regclass('public.subscription_payments') AND a.attname='renewal_on'
+        AND a.atttypid='date'::regtype AND a.attgenerated='s' AND NOT a.attisdropped
+        AND has_column_privilege('authenticated',a.attrelid,'renewal_on','SELECT')
+        AND NOT has_column_privilege('authenticated',a.attrelid,'renewal_on','INSERT,UPDATE'))),
     ('políticas de pagos', 3, (SELECT count(*) FROM reglas WHERE schemaname='public'
       AND tablename='subscription_payments' AND policyname IN ('subscription_read','subscription_report','subscription_review'))),
     ('auditoría de pagos', 1, (SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid

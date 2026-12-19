@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Clock, RefreshCw, XCircle } from 'lucide-react';
 import { bookingClock } from '../lib/bookingTime';
-import { listPayments, reportPayment, reviewPayment } from '../lib/subscriptionPayments';
+import { listPayments, renewalByStore, renewalPreview, reportPayment, reviewPayment } from '../lib/subscriptionPayments';
 import type { PaymentInput, SubscriptionPayment } from '../lib/subscriptionPayments';
 import type { PlanBillingCycle } from '../types';
 
@@ -44,7 +44,8 @@ export function usePaymentLedger(tenantId?: string) {
     setLoading(false);
     setRows(prev => [row, ...prev.filter(p => p.id !== row.id)]);
   }
-  return { rows, loading, error, refresh, accept };
+  const renewals = useMemo(() => renewalByStore(rows), [rows]);
+  return { rows, renewals, loading, error, refresh, accept };
 }
 type Ledger = ReturnType<typeof usePaymentLedger>;
 
@@ -91,13 +92,24 @@ function Decision({ payment, ledger }: { payment: SubscriptionPayment; ledger: L
     </div>
   );
   const approving = mode === 'verified';
+  const previous = ledger.renewals.get(payment.tenant_id)?.renewal_on;
+  const next = approving ? renewalPreview(payment.paid_on, payment.cycle) : null;
   return (
     <form onSubmit={submit} className="space-y-3 border-t border-slate-700 pt-3">
+      {next && (
+        <div className="rounded-lg bg-slate-800 p-3 text-sm text-slate-100">
+          <p>Nueva renovación el <strong>{day(next)}</strong> · Ciclo {payment.cycle} desde el pago del {day(payment.paid_on)}.</p>
+          {previous && next < previous && (
+            <p role="alert" className="mt-1 text-amber-300">Esta fecha acorta la vigencia actual, que termina el {day(previous)}.</p>
+          )}
+          {next < bookingClock().today && <p className="mt-1 text-amber-300">La fecha calculada ya pasó.</p>}
+        </div>
+      )}
       {approving ? (
         <label className="flex items-start gap-2 text-sm text-slate-200">
           <input type="checkbox" className="mt-1" checked={checked} required disabled={busy}
             onChange={e => setChecked(e.target.checked)} />
-          Comprobé en el banco el abono de Bs {money.format(payment.amount)}, su fecha y su referencia.
+          Comprobé en el banco el abono de Bs {money.format(payment.amount)}, su fecha y su referencia. Confirmo el ciclo {payment.cycle} para renovar la suscripción.
         </label>
       ) : (
         <label className="block text-slate-200">Motivo visible para el comercio
@@ -110,7 +122,7 @@ function Decision({ payment, ledger }: { payment: SubscriptionPayment; ledger: L
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={busy || ledger.error || ledger.loading || (approving ? !checked : reason.trim().length < 3)}
           className={button + (approving ? ' bg-emerald-700 text-white' : ' bg-rose-700 text-white')}>
-          {busy ? 'Guardando…' : approving ? 'Confirmar verificación' : 'Confirmar rechazo'}
+          {busy ? 'Guardando…' : approving ? 'Verificar y renovar' : 'Confirmar rechazo'}
         </button>
         <button type="button" disabled={busy} onClick={() => choose(null)} className={button}>Cancelar</button>
       </div>
@@ -140,6 +152,9 @@ export function PaymentHistory({ ledger, tenantId, review = false }: {
             <p>Pago del {day(row.paid_on)} · Plan {row.plan_id.toUpperCase()} · Ciclo {row.cycle}</p>
             <p className="break-all">Referencia bancaria <strong className="font-mono">{row.reference}</strong></p>
             {row.reviewed_at && <p className="opacity-80">Revisión del {day(bookingClock(Date.parse(row.reviewed_at)).today)}</p>}
+            {row.status === 'verified' && row.renewal_on && (
+              <p className="font-semibold">Renovación registrada para el <time dateTime={row.renewal_on}>{day(row.renewal_on)}</time></p>
+            )}
             {row.rejection_reason && <p className="break-words rounded-lg bg-rose-100 p-2 text-rose-900">
               Motivo del rechazo · {row.rejection_reason}
             </p>}
@@ -153,6 +168,7 @@ export function PaymentHistory({ ledger, tenantId, review = false }: {
 
 export function StoreSubscription({ tenantId, plan }: { tenantId: string; plan: string }) {
   const ledger = usePaymentLedger(tenantId);
+  const renewal = ledger.renewals.get(tenantId);
   const [form, setForm] = useState<PaymentInput>(() => ({
     amount: '', reference: '', paidOn: bookingClock().today, cycle: 'mensual',
   }));
@@ -179,10 +195,16 @@ export function StoreSubscription({ tenantId, plan }: { tenantId: string; plan: 
         <h2 className="text-xl font-bold">Mi suscripción</h2>
         <span className="rounded-lg bg-blue-100 px-3 py-1 text-xs font-bold text-blue-900">Plan {plan.toUpperCase()}</span>
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50 p-4 text-sm text-blue-950 dark:bg-blue-950 dark:text-blue-100">
+        <span>Próxima renovación</span>
+        {renewal ? (
+          <time className="font-bold tabular-nums" dateTime={renewal.renewal_on}>{day(renewal.renewal_on)}</time>
+        ) : <span>{ledger.loading ? 'Consultando…' : ledger.error ? 'No disponible' : 'Sin fecha registrada'}</span>}
+      </div>
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <form onSubmit={submit} className={card} onChange={() => { setSent(false); setError(''); }}>
           <h3 className="font-bold">Reportar un pago</h3>
-          <p className="text-sm opacity-80">Ingresa los datos de un abono ya realizado a Maxinego. El equipo comprobará el movimiento en el banco. Este formulario no realiza cobros.</p>
+          <p className="text-sm opacity-80">Ingresa los datos de un abono ya realizado a Maxinego. El equipo comprobará el movimiento en el banco. El ciclo se cuenta desde la fecha del pago. Este formulario no realiza cobros.</p>
           <fieldset disabled={busy} className="grid gap-3 text-sm font-medium sm:grid-cols-2">
             <label>Fecha del pago
               <input className={inputStyle} type="date" max={bookingClock().today} required value={form.paidOn}

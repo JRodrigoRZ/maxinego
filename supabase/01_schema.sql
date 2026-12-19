@@ -1237,6 +1237,15 @@ CREATE TABLE public.subscription_payments (
   reviewed_at timestamptz,
   bank_confirmed boolean NOT NULL DEFAULT false,
   rejection_reason text,
+  renewal_on date GENERATED ALWAYS AS (
+    CASE WHEN status = 'verified' THEN
+      (paid_on + CASE cycle
+        WHEN 'mensual' THEN interval '1 month'
+        WHEN 'semestral' THEN interval '6 months'
+        WHEN 'anual' THEN interval '12 months'
+      END)::date
+    END
+  ) STORED,
   CONSTRAINT subscription_decision CHECK (
     (status='pending' AND reviewed_by IS NULL AND reviewed_at IS NULL AND NOT bank_confirmed AND rejection_reason IS NULL)
     OR (reviewed_by IS NOT NULL AND reviewed_by <> reported_by AND reviewed_at IS NOT NULL AND (
