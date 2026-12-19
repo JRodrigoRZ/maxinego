@@ -15,10 +15,12 @@ El SQL de referencia exige Auth y Storage, sus roles y funciones, PostgreSQL 17 
 ## Cambios que recoge la referencia
 
 - Once tablas con RLS y 115 columnas, seis tipos enumerados, 42 restricciones de clave, unicidad o validación y 41 índices, incluidos los 14 implícitos de claves primarias y unicidad.
-- Once funciones de `public`, once disparadores de tabla, un disparador de eventos, 38 políticas de aplicación y nueve de `storage.objects`.
+- Ocho funciones de `public`, tres auxiliares de `maxinego_internal`, once disparadores de tabla, un disparador de eventos, 38 políticas de aplicación y nueve de `storage.objects`.
 - `stores.plan_id` permite nulos históricos. Dos disparadores exigen un plan válido y una operación autorizada al insertar o cambiarlo. El esquema no rellena valores históricos.
 - Los profesionales y las promociones no tienen una política de lectura anónima directa. Los campos opcionales de profesionales admiten nulos. La modificación de profesionales distingue al administrador del personal de la tienda.
-- La reserva utiliza el bloqueo por profesional y fecha de la función activa y devuelve la fila insertada. Las concesiones representan el catálogo observado, incluidos los permisos de ejecución de `create_appointment_atomic` para `anon`, `authenticated` y `service_role`. El endurecimiento de permisos requiere una revisión aparte. No se ha cambiado ningún privilegio de producción.
+- El servidor valida cada solicitud antes de llamar a `create_appointment_atomic` o `get_public_occupied_intervals` con `service_role`. Se conserva el bloqueo por profesional y fecha.
+- La migración `restrict_function_access` mantiene las políticas existentes y mueve sus tres auxiliares a `maxinego_internal`. Mantener este esquema fuera de los esquemas expuestos por la API. La política de comprobantes necesita ejecutar `get_user_tenant_ids` también como `anon`. Sin sesión, la función no devuelve tiendas.
+- La protección de Supabase Auth frente a contraseñas filtradas se configura por separado en el panel y requiere Pro o superior.
 - Los permisos de imágenes, comprobantes y métricas reflejan el catálogo actual. No se incorporan las políticas antiguas de modificación de imágenes ni la función retirada `is_tenant_member`.
 
 ## Pedidos completos

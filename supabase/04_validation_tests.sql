@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura observada el 18 de diciembre de 2026.
+-- Comparación de solo lectura con la estructura tras restrict_function_access.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -19,7 +19,7 @@ WITH tablas AS (
     ('restricciones PK/FK/UNIQUE/CHECK', 42, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
     ('claves foráneas', 16, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
     ('índices', 41, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
-    ('funciones', 11, (SELECT count(*) FROM rutinas)),
+    ('funciones públicas', 8, (SELECT count(*) FROM rutinas)),
     ('disparadores activos', 11, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
     ('políticas public', 38, (SELECT count(*) FROM reglas WHERE schemaname='public')),
     ('políticas storage.objects', 9, (SELECT count(*) FROM reglas WHERE schemaname='storage')),
@@ -48,9 +48,21 @@ WITH tablas AS (
     ('función de creación de citas', 1, (SELECT count(*) FROM rutinas WHERE proname='create_appointment_atomic'
       AND prosecdef AND prosrc LIKE '%pg_advisory_xact_lock%' AND prosrc LIKE '%hashtext%'
       AND prosrc LIKE '%RETURNING%')),
-    ('roles con ejecución de citas', 3, (SELECT count(*) FROM rutinas CROSS JOIN
-      (VALUES ('anon'),('authenticated'),('service_role')) AS a(rol)
-      WHERE proname='create_appointment_atomic' AND has_function_privilege(rol::name,oid,'EXECUTE'))),
+    ('agenda reservada al servidor', 2, (SELECT count(*) FROM rutinas
+      WHERE proname IN ('create_appointment_atomic','get_public_occupied_intervals')
+      AND has_function_privilege('service_role',oid,'EXECUTE')
+      AND NOT has_function_privilege('anon',oid,'EXECUTE')
+      AND NOT has_function_privilege('authenticated',oid,'EXECUTE'))),
+    ('funciones privilegiadas expuestas', 0, (SELECT count(*) FROM rutinas WHERE prosecdef AND
+      (has_function_privilege('anon',oid,'EXECUTE') OR has_function_privilege('authenticated',oid,'EXECUTE')))),
+    ('auxiliares internos de RLS', 3, (SELECT count(*) FROM pg_proc
+      WHERE pronamespace=to_regnamespace('maxinego_internal')
+      AND proname IN ('get_user_tenant_ids','is_superadmin','is_tenant_admin')
+      AND has_function_privilege('authenticated',oid,'EXECUTE')
+      AND has_function_privilege('anon',oid,'EXECUTE') = (proname='get_user_tenant_ids'))),
+    ('ruta fija de actualización', 1, (SELECT count(*) FROM pg_proc
+      WHERE oid=to_regprocedure('public.update_updated_at_column()')
+      AND 'search_path=pg_catalog'=ANY(proconfig))),
     ('lectura anónima de profesionales y promociones', 0, (SELECT count(*) FROM reglas
       WHERE schemaname='public' AND tablename IN ('professionals','promotions')
       AND cmd IN ('SELECT','ALL') AND roles && ARRAY['anon','public']::name[])),
