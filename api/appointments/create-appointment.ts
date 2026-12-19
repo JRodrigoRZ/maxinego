@@ -9,6 +9,8 @@ const supabaseUrl =
 const supabaseServiceRoleKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
 
+const SERVICE_UNAVAILABLE = 'Este servicio ya no está disponible para reservas. Actualiza el catálogo y elige otro servicio.';
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function isValidUUID(str: unknown): boolean {
@@ -168,7 +170,7 @@ export default async function handler(req: any, res: any) {
     // 3. Validar que el servicio exista en public.products, pertenezca al tenant y obtener su duración canónica
     const { data: productData, error: prodErr } = await supabase
       .from('products')
-      .select('id, tenant_id, name, status, attributes')
+      .select('id, tenant_id, name, status, is_available, attributes')
       .eq('id', serviceId)
       .eq('tenant_id', tenantId)
       .maybeSingle();
@@ -185,6 +187,10 @@ export default async function handler(req: any, res: any) {
         success: false,
         error: 'El servicio solicitado no se encuentra activo actualmente.',
       });
+    }
+
+    if (productData.is_available !== true) {
+      return res.status(409).json({ success: false, error: SERVICE_UNAVAILABLE });
     }
 
     const prodAttributes = productData.attributes || {};
@@ -285,6 +291,11 @@ export default async function handler(req: any, res: any) {
         p_notes: cleanNotes,
       }
     );
+
+    // El comercio puede pausar el servicio después de la lectura inicial.
+    if (atomicErr?.code === '23514' && atomicErr.message === 'APPOINTMENT_SERVICE_UNAVAILABLE') {
+      return res.status(409).json({ success: false, error: SERVICE_UNAVAILABLE });
+    }
 
     if (!atomicErr && atomicResult?.success === false && (
       atomicResult.error === 'OVERLAP_CONFLICT_APPOINTMENT' ||

@@ -37,7 +37,7 @@ test('El servidor rechaza horas vencidas o imposibles sin escribir en Supabase',
     calls.push(table);
     if (table === 'stores') return Response.json([{ id: tenantId, status: 'activo' }]);
     if (table === 'products') return Response.json([{ id: serviceId, tenant_id: tenantId, name: 'Consulta',
-      status: 'activo', attributes: { is_service: true, duration_minutes: 45 } }]);
+      status: 'activo', is_available: true, attributes: { is_service: true, duration_minutes: 45 } }]);
     now += 60_000;
     return Response.json([{ id: professionalId, tenant_id: tenantId, name: 'Prueba', is_active: true,
       service_ids: [serviceId], schedule: [{ dayOfWeek: 1, isOpen: true, startTime: '09:00', endTime: '17:00' }] }]);

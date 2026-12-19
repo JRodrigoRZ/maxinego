@@ -24,7 +24,7 @@ test('Alta de citas sin llamadas externas', async (t) => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only';
   const reads = {
     stores: { id: tenantId, name: 'Tienda', status: 'activo' },
-    products: { id: serviceId, tenant_id: tenantId, name: row.service_name, status: 'activo',
+    products: { id: serviceId, tenant_id: tenantId, name: row.service_name, status: 'activo', is_available: true,
       attributes: { is_service: true, duration_minutes: 45 } },
     professionals: { id: professionalId, tenant_id: tenantId, name: row.professional_name,
       is_active: true, service_ids: [serviceId],
@@ -35,7 +35,10 @@ test('Alta de citas sin llamadas externas', async (t) => {
   let clientReply: () => Response;
   t.mock.method(globalThis, 'fetch', async (url: string | URL | Request) => {
     if (String(url) === '/api/appointments/create-appointment') return clientReply();
-    const path = new URL(String(url)).pathname;
+    const { pathname: path, searchParams } = new URL(String(url));
+    if (path === '/rest/v1/products') {
+      assert.ok(searchParams.get('select')?.split(',').includes('is_available'));
+    }
     calls.push(path);
     if (path === '/rest/v1/rpc/create_appointment_atomic') return rpc();
     const table = path.split('/').pop() as keyof typeof reads;
@@ -74,6 +77,35 @@ test('Alta de citas sin llamadas externas', async (t) => {
     memory.clear();
   });
 
+  async function verifyUnavailable() {
+    const { code, body } = await submit();
+    assert.equal(code, 409);
+    assert.equal(body.success, false);
+    assert.equal(body.appointment, undefined);
+    assert.match(body.error, /servicio ya no está disponible/);
+    clientReply = () => Response.json(body, { status: code });
+    const result = await createStoreAppointment(tenantId, request);
+    assert.equal(result.success, false);
+    assert.equal(result.error, body.error);
+    assert.equal(memory.size, 0);
+  }
+
+  await t.test('Formulario anterior a la pausa y reactivación posterior', async () => {
+    reads.products.is_available = false;
+    await verifyUnavailable();
+    assert.deepEqual(calls, ['/rest/v1/stores', '/rest/v1/products']);
+    reads.products.is_available = true;
+    assert.equal((await submit()).code, 201);
+  });
+
+  await t.test('Pausa entre la lectura y el guardado sin segundo intento', async () => {
+    rpc = () => Response.json({
+      code: '23514', message: 'APPOINTMENT_SERVICE_UNAVAILABLE',
+    }, { status: 400 });
+    await verifyUnavailable();
+    assert.deepEqual(calls.slice(3), ['/rest/v1/rpc/create_appointment_atomic']);
+  });
+
   for (const error of ['OVERLAP_CONFLICT_APPOINTMENT', 'OVERLAP_CONFLICT_BLOCK']) {
     await t.test(error, async () => {
       rpc = () => Response.json({ success: false, error });
@@ -84,6 +116,7 @@ test('Alta de citas sin llamadas externas', async (t) => {
   }
 
   const failures: Record<string, () => Response> = {
+    'otra restricción': () => Response.json({ code: '23514', message: 'OTHER_CHECK' }, { status: 400 }),
     'tabla ausente': () => Response.json({ code: 'PGRST205' }, { status: 404 }),
     'función ausente': () => Response.json({ code: 'PGRST202' }, { status: 404 }),
     'respuesta vacía': () => Response.json(null),
