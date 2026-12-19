@@ -505,7 +505,6 @@ export async function createSuperAdminStore(input: CreateStoreInput): Promise<{
 
     const planId = normalizePlanId(store.plan_id) ?? normalizePlanId(result.plan_id) ?? input.planId;
     const planName = PLAN_NAMES[planId];
-    const planPrice = MAXINEGO_PLANS.find(p => p.id === planId)?.monthlyPrice ?? 0;
     const subStatus =
       store.status === 'prueba' ? 'prueba' : store.status === 'activo' ? 'activa' : 'vencida';
     const dateOnly = store.created_at
@@ -537,17 +536,8 @@ export async function createSuperAdminStore(input: CreateStoreInput): Promise<{
         startDate: dateOnly,
         renewalDate: null,
         billingCycle: 'mensual',
-        paymentHistory: [
-          {
-            id: `pay-${Date.now()}`,
-            date: dateOnly,
-            amount: store.status === 'prueba' ? 0 : planPrice,
-            currency: 'Bs',
-            period: store.status === 'prueba' ? 'Prueba Inicial 14 días' : 'Primer Mes',
-            status: 'completado',
-            reference: `REG-BOB-${Math.floor(10000 + Math.random() * 90000)}`,
-          },
-        ],
+        // El alta confirma la creación del comercio, sin acreditar ningún pago.
+        paymentHistory: [],
       },
       activity: {
         visitas: 0,

@@ -1,27 +1,15 @@
 import React, { useState, useEffect } from 'react';
+import { ChevronDown, ChevronUp, Store as StoreIcon } from 'lucide-react';
 import {
-  TrendingUp,
-  CreditCard,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  Ban,
-  ChevronDown,
-  ChevronUp,
-  Receipt,
-  Store as StoreIcon,
-} from 'lucide-react';
-import {
-  SUPERADMIN_STORES,
   getSuperAdminStores,
   fetchSuperAdminStores,
 } from '../../lib/superadminService';
 import { RenewalDate } from './RenewalDate';
+import { SubscriptionPayments } from './SubscriptionPayments';
 import { SubscriptionStatus, SuperAdminStoreRecord } from '../../types';
 
 const statusBadgeStyles: Record<SubscriptionStatus, { label: string; bg: string; text: string; border: string }> = {
-  activa: { label: 'Activa / Al Día', bg: 'bg-emerald-500/15', text: 'text-emerald-400', border: 'border-emerald-500/30' },
+  activa: { label: 'Activa', bg: 'bg-emerald-500/15', text: 'text-emerald-400', border: 'border-emerald-500/30' },
   prueba: { label: 'Periodo de Prueba', bg: 'bg-cyan-500/15', text: 'text-cyan-400', border: 'border-cyan-500/30' },
   vencida: { label: 'Vencida', bg: 'bg-amber-500/15', text: 'text-amber-400', border: 'border-amber-500/30' },
   cancelada: { label: 'Cancelada', bg: 'bg-rose-500/15', text: 'text-rose-400', border: 'border-rose-500/30' },
@@ -92,7 +80,7 @@ export const SuperAdminSubscriptions: React.FC = () => {
             className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 focus:outline-hidden focus:border-indigo-500"
           >
             <option value="todos">Todos los estados</option>
-            <option value="activa">Activas / Al Día</option>
+            <option value="activa">Activas</option>
             <option value="prueba">En Prueba</option>
             <option value="vencida">Vencidas</option>
             <option value="cancelada">Canceladas</option>
@@ -160,59 +148,7 @@ export const SuperAdminSubscriptions: React.FC = () => {
               {/* Detalle Desplegable: Historial de Pagos */}
               {isExpanded && (
                 <div className="px-4 sm:px-6 pb-5 pt-2 border-t border-slate-800/80 bg-slate-950/60">
-                  <div className="flex items-center justify-between mb-3">
-                    <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-                      <Receipt className="w-3.5 h-3.5 text-indigo-400" />
-                      <span>Historial de Pagos Registrados</span>
-                    </h4>
-                    <span className="text-[11px] text-slate-500">
-                      {sub.paymentHistory.length} comprobante(s)
-                    </span>
-                  </div>
-
-                  {sub.paymentHistory.length === 0 ? (
-                    <p className="text-xs text-slate-500 italic py-2">
-                      Sin registros de pago aún.
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs text-slate-300">
-                        <thead className="bg-slate-900 text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
-                          <tr>
-                            <th className="py-2.5 px-3">Fecha</th>
-                            <th className="py-2.5 px-3">Período</th>
-                            <th className="py-2.5 px-3">Monto</th>
-                            <th className="py-2.5 px-3">Referencia</th>
-                            <th className="py-2.5 px-3 text-right">Estado</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800/50">
-                          {sub.paymentHistory.map((pay) => (
-                            <tr key={pay.id} className="hover:bg-slate-900/40">
-                              <td className="py-2.5 px-3 font-mono text-[11px]">{pay.date}</td>
-                              <td className="py-2.5 px-3 text-slate-200">{pay.period}</td>
-                              <td className="py-2.5 px-3 font-mono font-bold text-emerald-400">
-                                {pay.currency} {pay.amount}
-                              </td>
-                              <td className="py-2.5 px-3 font-mono text-[10px] text-slate-400">
-                                {pay.reference}
-                              </td>
-                              <td className="py-2.5 px-3 text-right">
-                                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 font-semibold">
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  Completado
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-
-                  <div className="mt-3 text-[11px] text-slate-500">
-                    * Registro informativo de facturación y conciliación manual de suscripciones.
-                  </div>
+                  <SubscriptionPayments history={sub.paymentHistory} />
                 </div>
               )}
             </div>

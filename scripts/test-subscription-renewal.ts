@@ -4,6 +4,8 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { RenewalDate } from '../src/components/superadmin/RenewalDate';
+import { SubscriptionPayments } from '../src/components/superadmin/SubscriptionPayments';
+import type { PaymentHistoryRecord } from '../src/types';
 
 const absent = 'Sin fecha registrada';
 const key = 'maxinego_superadmin_stores_v2';
@@ -30,7 +32,11 @@ test('Renovación en superadministración sin modificar tiendas ni pagos', async
     const method = init?.method || 'GET';
     if (String(input) === '/api/superadmin/create-store-owner') {
       writes.push('alta simulada');
-      return Response.json({ success: true, store, credentials: {} });
+      const input = JSON.parse(String(init.body));
+      assert.equal(input.paymentHistory, undefined);
+      return Response.json({ success: true, store: {
+        ...store, status: input.status, plan_id: input.planId,
+      }, credentials: { storeId: store.id } });
     }
     const url = new URL(String(input));
     assert.equal(url.host, 'renewals.invalid');
@@ -57,7 +63,26 @@ test('Renovación en superadministración sin modificar tiendas ni pagos', async
     Reflect.deleteProperty(globalThis, 'localStorage');
   });
   const screen = () => renderToStaticMarkup(createElement(SuperAdminSubscriptions));
-  const history = [{ id: 'anterior', date: '2026-07-03', amount: 49, reference: 'anterior' }];
+  const history: PaymentHistoryRecord[] = [
+    { id: 'pay-1783080000000', date: '2026-07-03', amount: 49, currency: 'Bs',
+      period: 'Primer Mes', reference: 'REG-BOB-12345', status: 'completado' },
+    { id: 'anterior', date: '2026-08-03', amount: 99, currency: 'Bs',
+      period: 'Agosto', reference: 'Referencia anterior', status: 'procesado' },
+  ];
+  const renderPayments = (records: PaymentHistoryRecord[]) =>
+    renderToStaticMarkup(createElement(SubscriptionPayments, { history: records }));
+
+  await t.test('Conserva los registros locales sin presentarlos como pagos verificados', () => {
+    const original = JSON.stringify(history);
+    const html = renderPayments(history);
+    assert.match(html, /Sin pagos verificados/);
+    assert.match(html, /REG-BOB-12345/);
+    assert.match(html, /Referencia anterior/);
+    assert.match(html, /Bs 49/);
+    assert.equal(html.match(/Sin verificar/g)?.length, 2);
+    assert.doesNotMatch(html, /completado|al día/i);
+    assert.equal(JSON.stringify(history), original);
+  });
 
   await t.test('Sesión limpia, caché actual y heredada, incluso al fallar la conexión', async () => {
     for (const [source, previous] of [[key, '2026-10-01'], [legacyKey, '2032-12-31'], ['', '']] as const) {
@@ -82,6 +107,8 @@ test('Renovación en superadministración sin modificar tiendas ni pagos', async
       assert.equal(row.subscription.planId, store.plan_id);
       assert.equal(row.subscription.renewalDate, null);
       assert.deepEqual(row.subscription.paymentHistory, source ? history : []);
+      assert.deepEqual(JSON.parse(memory.get(key)!)[0].subscription.paymentHistory, source ? history : []);
+      assert.doesNotMatch(screen(), /al día/i);
       assert.equal(row.subscription.legacyRenewalDate, previous || undefined);
       assert.ok(screen().includes(absent));
       if (previous) assert.ok(!screen().includes(previous));
@@ -100,5 +127,30 @@ test('Renovación en superadministración sin modificar tiendas ni pagos', async
     assert.equal(result.store.status, 'activo');
     assert.ok(screen().includes(absent));
     assert.deepEqual(writes, ['alta simulada']);
+  });
+
+  await t.test('Ningún plan ni estado acredita un pago al registrar una tienda', async () => {
+    for (const planId of ['free', 'basic', 'pro'] as const) {
+      for (const status of ['activo', 'prueba', 'inactivo', 'suspendido'] as const) {
+        memory.clear();
+        const before = writes.length;
+        const { store: created, credentials } = await svc.createSuperAdminStore({
+          name: store.name, store_type: 'general', ownerName: 'Ejemplo', ownerEmail: 'demo@example.invalid',
+          ownerPhone: '00000000', planId, status,
+        });
+        assert.equal(created.status, status);
+        assert.equal(created.subscription.planId, planId);
+        assert.equal(created.subscription.renewalDate, null);
+        assert.equal(credentials.storeId, store.id);
+        assert.deepEqual(created.subscription.paymentHistory, []);
+        assert.deepEqual(svc.getSuperAdminStoreById(store.id)?.subscription.paymentHistory, []);
+        assert.doesNotMatch(memory.get(key)!, /REG-BOB-|pay-\d+|completado/);
+        assert.doesNotMatch(screen(), /al día/i);
+        const html = renderPayments(created.subscription.paymentHistory);
+        assert.match(html, /Sin pagos verificados/);
+        assert.doesNotMatch(html, /<table|completado/i);
+        assert.deepEqual(writes.slice(before), ['alta simulada']);
+      }
+    }
   });
 });

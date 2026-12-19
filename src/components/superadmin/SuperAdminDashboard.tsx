@@ -286,7 +286,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
             <div className="space-y-2 text-xs">
               <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-950/20 border border-emerald-800/40">
-                <span className="text-emerald-300">Activas al Día</span>
+                <span className="text-emerald-300">Activas</span>
                 <span className="font-bold text-emerald-400">{metrics.subscriptions.activas}</span>
               </div>
 

@@ -39,6 +39,7 @@ import {
   CreateStoreInput,
 } from '../../lib/superadminService';
 import { RenewalDate } from './RenewalDate';
+import { SubscriptionPayments } from './SubscriptionPayments';
 import {
   SuperAdminStoreRecord,
   StoreType,
@@ -99,7 +100,7 @@ const statusBadges: Record<
 };
 
 const subStatusBadges: Record<SubscriptionStatus, { label: string; text: string }> = {
-  activa: { label: 'Al Día', text: 'text-emerald-400' },
+  activa: { label: 'Activa', text: 'text-emerald-400' },
   prueba: { label: 'Trial 14d', text: 'text-cyan-400' },
   vencida: { label: 'Vencida', text: 'text-amber-400' },
   cancelada: { label: 'Cancelada', text: 'text-rose-400' },
@@ -1225,35 +1226,8 @@ export const SuperAdminStores: React.FC = () => {
                 </div>
               </div>
 
-              {/* Historial de Pagos Registrados */}
               <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3">
-                <span className="text-[11px] font-bold text-slate-400 block mb-2">
-                  Historial de Pagos Registrados:
-                </span>
-                <div className="space-y-1.5">
-                  {selectedStore.subscription.paymentHistory.map((pay) => (
-                    <div
-                      key={pay.id}
-                      className="flex items-center justify-between p-2 rounded-lg bg-slate-900 border border-slate-800/80 text-[11px]"
-                    >
-                      <div className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <div>
-                          <span className="text-white font-medium">{pay.period}</span>
-                          <span className="text-[10px] text-slate-500 block font-mono">
-                            Ref: {pay.reference}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <span className="font-mono text-emerald-400 font-bold">
-                          {pay.currency} {pay.amount}
-                        </span>
-                        <span className="text-[10px] text-slate-400 block">{pay.date}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <SubscriptionPayments history={selectedStore.subscription.paymentHistory} />
               </div>
             </div>
 
