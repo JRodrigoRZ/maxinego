@@ -40,13 +40,13 @@ export const UnauthorizedView: React.FC<UnauthorizedViewProps> = ({
 
         {/* Acciones de navegación */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-          {user?.tenantId && (
+          {user?.profile === 'store_admin' && (
             <button
-              onClick={() => navigate(`/admin/${user.tenantId}`)}
+              onClick={() => navigate('/admin')}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-600/20 transition cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Volver a Mi Comercio</span>
+              <span>{user.tenantId ? 'Volver a mi comercio' : 'Elegir tienda'}</span>
             </button>
           )}
 

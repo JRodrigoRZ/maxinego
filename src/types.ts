@@ -175,12 +175,20 @@ export type MaxinegoProfile = 'superadmin' | 'store_admin' | 'public_client';
 // Alias de retrocompatibilidad técnica
 export type CentralBoProfile = MaxinegoProfile;
 
+export interface StoreAccess {
+  tenantId: string;
+  role: 'admin' | 'staff';
+  fullName: string;
+  store: Store | null;
+}
+
 export interface AuthenticatedUser {
   id: string;
   email: string;
   fullName: string;
   profile: MaxinegoProfile;
   // Solo aplicable a 'store_admin'
+  memberships?: StoreAccess[];
   tenantId: string | null;
   store: Store | null;
   // Rol específico dentro del esquema ('admin' | 'staff' | 'superadmin')

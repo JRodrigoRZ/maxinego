@@ -30,7 +30,9 @@ test('Plan de Supabase en la tienda, su panel y superadministración', async t =
     assert.equal(init.method, 'GET');
     const fields = url.searchParams.get('select') || '';
     if (url.pathname.endsWith('/store_users') && fields.includes('stores(')) {
-      return Response.json([{ stores: row, tenant_id: id, role: 'admin' }]);
+      assert.equal(url.searchParams.get('user_id'), 'eq.test');
+      assert.equal(url.searchParams.get('is_active'), 'eq.true');
+      return Response.json([{ stores: row, tenant_id: id, role: 'admin', user_id: 'test', is_active: true }]);
     }
     if (!url.pathname.endsWith('/stores')) return Response.json([]);
     assert.ok(fields.split(',').includes('plan_id'));

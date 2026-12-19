@@ -213,8 +213,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
       setLockSecondsRemaining(0);
 
       if (res.user) {
-        if (res.user.profile === 'store_admin' && res.user.tenantId) {
-          navigate(`/admin/${res.user.tenantId}`);
+        if (res.user.profile === 'store_admin') {
+          const requested = redirectPath?.match(/^\/admin\/([^/?#]+)$/)?.[1];
+          const id = res.user.tenantId || res.user.memberships?.find(m => m.tenantId === requested)?.tenantId;
+          navigate(id ? `/admin/${id}` : '/admin');
           return;
         }
         if (res.user.profile === 'superadmin') {
@@ -703,7 +705,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
                     {profile === 'superadmin'
                       ? 'SuperAdmin'
                       : profile === 'store_admin'
-                      ? `Admin: ${user.store?.name || 'Comercio'}`
+                        ? user.tenantId ? user.store?.name || 'Comercio' : 'Mis tiendas'
                       : 'Cliente'}
                   </span>
                 </div>
@@ -720,12 +722,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
                   Panel SuperAdmin
                 </button>
               )}
-              {profile === 'store_admin' && user.tenantId && (
+              {profile === 'store_admin' && (
                 <button
-                  onClick={() => navigate(`/admin/${user.tenantId}`)}
+                  onClick={() => navigate('/admin')}
                   className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
                 >
-                  Panel de Mi Tienda
+                  {user.tenantId ? 'Panel de mi tienda' : 'Elegir tienda'}
                 </button>
               )}
               <button

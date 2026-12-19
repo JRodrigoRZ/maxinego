@@ -26,10 +26,11 @@ import {
   Settings,
   HelpCircle,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { StorePicker } from './StorePicker';
+import { StoreSession, useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { Store, StoreAdminTab } from '../types';
-import { resolveStoreById } from '../lib/multiTenantService';
+import { resolveStoreById, storeAccess } from '../lib/multiTenantService';
 import { getStorePlan } from '../lib/storeAdminService';
 
 // Subcomponentes del Panel Admin de Tienda (Módulo 4)
@@ -59,7 +60,28 @@ interface StoreAdminAreaProps {
   onBack?: () => void;
 }
 
-export const StoreAdminArea: React.FC<StoreAdminAreaProps> = ({
+export const StoreAdminArea: React.FC<StoreAdminAreaProps> = props => {
+  const { user, isLoading, signOut } = useAuth();
+  const { navigate } = useRouter();
+  const id = props.tenantId;
+  if (isLoading) return <p role="status" className="p-8 text-center">Verificando acceso…</p>;
+  const panel = <StorePanel key={user?.id + '/' + id} {...props} />;
+  if (user?.profile !== 'store_admin' || !user.memberships || user.memberships.length < 2) return panel;
+
+  if (!id) {
+    return <StorePicker memberships={user.memberships} navigate={navigate} signOut={signOut} />;
+  }
+  const denied = (
+    <div role="alert" className="mx-auto my-10 max-w-md p-6 text-center">
+      <p>No se pudo confirmar tu acceso a esta tienda.</p>
+      <button type="button" className="mt-4 text-blue-600 underline" onClick={() => navigate('/admin')}>Volver a mis tiendas</button>
+    </div>
+  );
+  if (!storeAccess(user, id)) return denied;
+  return <StoreSession key={user.id + '/' + id} tenantId={id} denied={denied}>{panel}</StoreSession>;
+};
+
+const StorePanel: React.FC<StoreAdminAreaProps> = ({
   tenantId,
   initialStore,
   onBack,
@@ -73,7 +95,7 @@ export const StoreAdminArea: React.FC<StoreAdminAreaProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState<boolean>(false);
 
-  // Para store_admin, se fuerza estrictamente su propio tenantId autorizado; sólo superadmin puede alternar tenantId arbitrario
+  // El contexto del panel ya contiene el vínculo seleccionado.
   const activeTenantId =
     user?.profile === 'superadmin' ? (tenantId || user?.tenantId) : user?.tenantId;
 
@@ -175,6 +197,14 @@ export const StoreAdminArea: React.FC<StoreAdminAreaProps> = ({
     );
   }
 
+  if (!loading && !store) {
+    return (
+      <div role="alert" className="p-8 text-center">
+        No se pudo cargar la tienda.
+        <button type="button" className="ml-2 underline" onClick={() => navigate((user?.memberships?.length ?? 0) > 1 ? '/admin' : '/')}>Volver</button>
+      </div>
+    );
+  }
   if (loading || !store) {
     return (
       <div className="w-full py-20 flex flex-col items-center justify-center space-y-3">
@@ -487,6 +517,14 @@ export const StoreAdminArea: React.FC<StoreAdminAreaProps> = ({
 
           {/* Lado derecho: Acciones de Cabecera (Instalar Panel, Ver Tienda, Salir, ThemeToggle) */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
+            {(user?.memberships?.length ?? 0) > 1 && (
+              <button type="button" title="Cambiar de tienda" aria-label="Cambiar de tienda"
+                className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white"
+                onClick={() => navigate('/admin')}>
+                <StoreIcon className="h-4 w-4" />
+                <span className="hidden sm:inline">Cambiar tienda</span>
+              </button>
+            )}
             <StoreAdminPWAInstallButton
               storeName={currentStore.name}
               tenantId={currentStore.id}

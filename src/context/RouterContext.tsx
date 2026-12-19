@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { AppRoute } from '../types';
 import { useAuth } from './AuthContext';
+import { storeAccess } from '../lib/multiTenantService';
 
 interface RouterContextType {
   currentRoute: AppRoute;
@@ -206,40 +207,20 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return { type: 'store_admin', tenantId: targetTenantId || user.tenantId || undefined };
       }
 
-      // Caso Administrador de Comercio (o usuario con tenantId asignado)
-      if (profile === 'store_admin' || (user && user.tenantId)) {
-        const userTenantId = user.tenantId;
-        if (!userTenantId) {
+      if (profile === 'store_admin') {
+        if (!targetTenantId && (user.memberships?.length ?? 0) > 1) {
+          return { type: 'store_admin' };
+        }
+        const id = targetTenantId || user.tenantId;
+        if (!id || !storeAccess(user, id)) {
           return {
             type: 'unauthorized',
-            reason: 'Esta cuenta no tiene asignado un comercio activo válido.',
-            attemptedPath: path,
-            requiredRole: 'admin',
+            reason: 'Tu cuenta no tiene una asignación activa en este comercio.',
+            attemptedPath: path, requiredRole: 'admin',
+            userTenantId: user.tenantId, targetTenantId,
           };
         }
-
-        // CASO 2: Si no se especifica tenantId en la URL (#/admin), resolver y navegar hacia su propio comercio
-        if (!targetTenantId) {
-          if (typeof window !== 'undefined' && window.location.hash !== `#/admin/${userTenantId}`) {
-            window.location.replace(`#/admin/${userTenantId}`);
-          }
-          return { type: 'store_admin', tenantId: userTenantId };
-        }
-
-        // CASO 3: SEGURIDAD CRÍTICA MULTI-TENANT:
-        // Verificar que el administrador NO pueda acceder ni administrar otro comercio distinto al suyo
-        if (userTenantId !== targetTenantId) {
-          return {
-            type: 'unauthorized',
-            reason: `Violación de Frontera Multi-Tenant: Su cuenta está asociada exclusivamente a su comercio. No tiene permisos para acceder ni administrar el comercio solicitado.`,
-            attemptedPath: path,
-            requiredRole: 'admin',
-            userTenantId: userTenantId,
-            targetTenantId: targetTenantId,
-          };
-        }
-
-        return { type: 'store_admin', tenantId: userTenantId };
+        return { type: 'store_admin', tenantId: id };
       }
 
       // Cliente público que intente entrar a admin

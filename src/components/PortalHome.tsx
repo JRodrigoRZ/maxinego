@@ -1217,12 +1217,12 @@ export const PortalHome: React.FC = () => {
                   <span className="font-semibold text-[#14213D] dark:text-white truncate">{user.email}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {profile === 'store_admin' && user.tenantId && (
+                  {profile === 'store_admin' && (
                     <button
-                      onClick={() => navigate(`/admin/${user.tenantId}`)}
+                      onClick={() => navigate('/admin')}
                       className="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition cursor-pointer"
                     >
-                      Ir a mi tienda
+                      {user.tenantId ? 'Ir a mi tienda' : 'Elegir tienda'}
                     </button>
                   )}
                   <button

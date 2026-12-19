@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { AuthenticatedUser, MaxinegoProfile } from '../types';
-import { resolveUserProfile } from '../lib/multiTenantService';
+import { resolveUserProfile, selectStore } from '../lib/multiTenantService';
 
 const SESSION_STORAGE_KEY = 'centralbo_auth_session';
 
@@ -46,6 +46,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Inicialización de sesión
   useEffect(() => {
     let mounted = true;
+    let version = 0;
+    let pending: ReturnType<typeof setTimeout> | undefined;
 
     async function initSession() {
       setIsLoading(true);
@@ -70,22 +72,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn('[CentralBo Auth] Error al obtener sesión Supabase:', sessionError.message);
         }
 
-        if (data?.session?.user && mounted) {
+        if (!mounted || version !== 0) return;
+        if (data?.session?.user) {
           const resolved = await resolveUserProfile(
             data.session.user.id,
             data.session.user.email || ''
           );
-          setUser(resolved);
+          if (mounted && version === 0) setUser(resolved);
         } else if (mounted) {
           setUser(null);
         }
       } catch (err: unknown) {
         console.error('[CentralBo Auth] Excepción al inicializar sesión:', err);
-        if (mounted) {
+        if (mounted && version === 0) {
           setUser(null);
         }
       } finally {
-        if (mounted) {
+        if (mounted && version === 0) {
           setIsLoading(false);
         }
       }
@@ -95,42 +98,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // 2. Suscripción a cambios en Supabase Auth (incluyendo PASSWORD_RECOVERY)
     const { data: authListener } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        if (!mounted) return;
-
-        if (event === 'PASSWORD_RECOVERY') {
-          setIsPasswordRecovery(true);
-          if (session?.user) {
-            const resolved = await resolveUserProfile(
-              session.user.id,
-              session.user.email || ''
-            );
-            setUser(resolved);
-          }
-          setIsLoading(false);
-        } else if (event === 'SIGNED_IN' && session?.user) {
-          setIsLoading(true);
-          const resolved = await resolveUserProfile(
-            session.user.id,
-            session.user.email || ''
-          );
-          setUser(resolved);
-          try {
-            localStorage.removeItem(SESSION_STORAGE_KEY);
-          } catch {}
-          setIsLoading(false);
-        } else if (event === 'SIGNED_OUT') {
+      (event, session) => {
+        if (!mounted || !['PASSWORD_RECOVERY', 'SIGNED_IN', 'SIGNED_OUT'].includes(event)) return;
+        const current = ++version;
+        clearTimeout(pending);
+        if (event === 'PASSWORD_RECOVERY') setIsPasswordRecovery(true);
+        if (event === 'SIGNED_OUT' || !session?.user) {
           setUser(null);
+          setIsLoading(false);
           setIsPasswordRecovery(false);
-          try {
-            localStorage.removeItem(SESSION_STORAGE_KEY);
-          } catch {}
+          try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch {}
+          return;
         }
+        const { id, email } = session.user;
+        setIsLoading(true);
+        // Consultar los vínculos fuera de la notificación de Auth.
+        pending = setTimeout(async () => {
+          const resolved = await resolveUserProfile(id, email || '');
+          if (!mounted || version !== current) return;
+          setUser(resolved);
+          setIsLoading(false);
+        }, 0);
       }
     );
 
     return () => {
       mounted = false;
+      clearTimeout(pending);
       authListener.subscription.unsubscribe();
     };
   }, []);
@@ -158,6 +152,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (data?.user) {
         const resolved = await resolveUserProfile(data.user.id, data.user.email || '');
+        const session = await supabase.auth.getSession();
+        if (session.data.session?.user.id !== data.user.id) {
+          setIsLoading(false);
+          return { success: false, error: 'La sesión cambió. Vuelve a iniciar sesión.' };
+        }
         setUser(resolved);
         try {
           localStorage.removeItem(SESSION_STORAGE_KEY);
@@ -285,3 +284,24 @@ export function useAuth() {
   }
   return context;
 }
+
+/** Solo el panel seleccionado recibe el rol y la tienda de este vínculo. */
+export const StoreSession: React.FC<{
+  tenantId: string; children: React.ReactNode; denied: React.ReactNode;
+}> = ({ tenantId, children, denied }) => {
+  const auth = useAuth();
+  const user = auth.user;
+  const [verified, setVerified] = useState<AuthenticatedUser | null>();
+  useEffect(() => {
+    let active = true;
+    if (user) {
+      resolveUserProfile(user.id, user.email).then(fresh => {
+        if (active) setVerified(selectStore(fresh, tenantId));
+      });
+    }
+    return () => { active = false; };
+  }, [user, tenantId]);
+  if (verified === undefined) return <p role="status" className="p-8 text-center">Verificando acceso a la tienda…</p>;
+  if (!verified || verified.id !== user?.id || verified.tenantId !== tenantId) return <>{denied}</>;
+  return <AuthContext.Provider value={{ ...auth, user: verified }}>{children}</AuthContext.Provider>;
+};

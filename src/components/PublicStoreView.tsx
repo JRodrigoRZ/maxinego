@@ -62,6 +62,7 @@ import {
 import { useRouter } from '../context/RouterContext';
 import { recordTraffic } from '../lib/storeTraffic';
 import { useAuth } from '../context/AuthContext';
+import { storeAccess } from '../lib/multiTenantService';
 import { useStorePWA } from '../lib/pwaTenantService';
 
 // Subcomponentes del Módulo 5
@@ -355,7 +356,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   }, [slug]);
 
   const publicTenant = !authLoading && !isLoading && !notFound && store && store.slug === slug.trim().toLowerCase()
-    && profile && appearance && shipping && scheduledOrders && user?.tenantId !== store.id && user?.profile !== 'superadmin'
+    && profile && appearance && shipping && scheduledOrders && !storeAccess(user, store.id) && user?.profile !== 'superadmin'
     ? store.id : null;
   const viewedId = selectedProduct?.tenant_id === publicTenant ? selectedProduct?.id
     : isBookingOpen ? bookingServiceId : undefined;
@@ -577,7 +578,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           whatsapp={whatsapp}
           onBook={handleRequestAppointment}
           onHistory={() => setIsOrdersHistoryOpen(true)}
-          onViewPanel={user?.tenantId === store.id ? () => navigate(`/admin/${store.id}`) : undefined}
+          onViewPanel={storeAccess(user, store.id) ? () => navigate(`/admin/${store.id}`) : undefined}
         />
         {isBookingOpen && bookableServices.some((service) => service.id === bookingServiceId) && (
           <ServiceBookingModal
@@ -807,7 +808,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             </button>
 
             {/* Acceso para el dueño de la tienda si está autenticado */}
-            {user?.tenantId === store.id && (
+            {storeAccess(user, store.id) && (
               <button
                 onClick={() => navigate(`/admin/${store.id}`)}
                 className={

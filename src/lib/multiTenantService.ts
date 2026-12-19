@@ -5,12 +5,12 @@
  * 
  * Reglas de Seguridad & Aislamiento:
  * 1. Resuelve comercios públicos mediante su slug sin requerir credenciales.
- * 2. Asocia a los administradores exclusivamente con su tenant_id.
+ * 2. Solo los vínculos activos de Supabase permiten seleccionar un comercio.
  * 3. Utiliza la seguridad de Supabase y políticas RLS como autoridad principal.
  */
 
 import { supabase } from './supabase';
-import { Store, StoreUserRole, MaxinegoProfile, AuthenticatedUser } from '../types';
+import type { Store, StoreAccess, AuthenticatedUser } from '../types';
 import { getSuperAdminStores } from './superadminService';
 
 /**
@@ -126,61 +126,62 @@ export async function getPublicStores(): Promise<Store[]> {
   return [];
 }
 
+/** La ruta solo puede seleccionar un vínculo que Supabase ya autorizó. */
+export function storeAccess(user: AuthenticatedUser | null, tenantId: string) {
+  if (user?.profile !== 'store_admin') return undefined;
+  return user.memberships?.find(link => link.tenantId === tenantId);
+}
+
+export function selectStore(user: AuthenticatedUser, tenantId: string): AuthenticatedUser | null {
+  const link = storeAccess(user, tenantId);
+  if (!link) return null;
+  return { ...user, tenantId, store: link.store, fullName: link.fullName, storeRole: link.role };
+}
+
 /**
- * Resuelve el perfil y tenant de un usuario autenticado en Supabase
+ * Si hay varias tiendas, esperar a que se elija una antes de asignar el rol.
  */
 export async function resolveUserProfile(
   userId: string,
   userEmail: string
 ): Promise<AuthenticatedUser> {
   try {
-    // 1. Consultar tabla store_users de Supabase
-    let { data: storeUserData, error } = await supabase
-      .from('store_users')
-      .select('*, stores(*)')
-      .eq('user_id', userId)
-      .eq('is_active', true)
-      .maybeSingle();
-
-    // Reintento de seguridad si la consulta con join falló por RLS o embedding
-    if (error && !storeUserData) {
-      const retry = await supabase
-        .from('store_users')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('is_active', true)
-        .maybeSingle();
-      if (!retry.error && retry.data) {
-        storeUserData = retry.data;
-        error = null;
-      }
+    const columns = 'user_id,tenant_id,role,is_active,full_name';
+    const query = (fields: string) => supabase.from('store_users')
+      .select(fields).eq('user_id', userId).eq('is_active', true);
+    const joined = await query(columns + ',stores(id,name,slug,store_type,status,plan_id,logo_url,created_at,updated_at)');
+    const result = joined.error ? await query(columns) : joined;
+    if (result.error) throw result.error;
+    const rows = (result.data ?? []) as unknown as Array<{
+      user_id: string; tenant_id: string; is_active: boolean; role: string;
+      full_name: string | null; stores?: Store | null;
+    }>;
+    const active = rows.filter(row => row.user_id === userId && row.is_active === true);
+    const global = active.find(row => row.role === 'superadmin');
+    if (global) {
+      return {
+        id: userId, email: userEmail, fullName: global.full_name || 'SuperAdmin MAXINEGO',
+        profile: 'superadmin', tenantId: null, store: null, storeRole: 'superadmin',
+      };
     }
 
-    if (!error && storeUserData) {
-      const role = storeUserData.role as StoreUserRole;
-
-      if (role === 'superadmin') {
-        return {
-          id: userId,
-          email: userEmail,
-          fullName: storeUserData.full_name || 'SuperAdmin MAXINEGO',
-          profile: 'superadmin',
-          tenantId: null,
-          store: null,
-          storeRole: 'superadmin',
-        };
-      }
-
-      const store = (storeUserData.stores as unknown as Store) || null;
-      return {
-        id: userId,
-        email: userEmail,
-        fullName: storeUserData.full_name || userEmail.split('@')[0],
-        profile: 'store_admin',
-        tenantId: storeUserData.tenant_id,
-        store: store,
-        storeRole: role,
+    const memberships: StoreAccess[] = [];
+    for (const row of active) {
+      if (!row.tenant_id || (row.role !== 'admin' && row.role !== 'staff')) continue;
+      if (row.stores && row.stores.id !== row.tenant_id) continue;
+      memberships.push({
+        tenantId: row.tenant_id, role: row.role, fullName: row.full_name || userEmail.split('@')[0],
+        store: row.stores ?? null,
+      });
+    }
+    memberships.sort((a, b) => (a.store?.name || a.tenantId).localeCompare(b.store?.name || b.tenantId, 'es')
+      || a.tenantId.localeCompare(b.tenantId));
+    if (memberships.length) {
+      const user: AuthenticatedUser = {
+        id: userId, email: userEmail, fullName: userEmail.split('@')[0], profile: 'store_admin',
+        tenantId: null, store: null, storeRole: null, memberships,
       };
+      return memberships.length === 1 ? selectStore(user, memberships[0].tenantId)! : user;
     }
   } catch (err) {
     console.warn('[CentralBo] Error al resolver perfil desde Supabase:', err);
