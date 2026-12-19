@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import tirceProfessionals, { publicSchedule, TENANT_ID as TIRCE_ID } from './tirce-professionals.js';
+import { validBookingDate } from '../../src/lib/bookingTime.js';
 
 const supabaseUrl =
   process.env.VITE_SUPABASE_URL ||
@@ -112,7 +113,7 @@ export default async function handler(req: any, res: any) {
     });
   }
 
-  if (!date || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+  if (!validBookingDate(date)) {
     return res.status(400).json({
       success: false,
       error: 'Fecha no válida. Debe tener formato YYYY-MM-DD.',

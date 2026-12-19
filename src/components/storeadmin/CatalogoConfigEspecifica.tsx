@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useBookingClock } from '../../lib/useBookingClock';
 import {
   Sparkles,
   ChefHat,
@@ -187,7 +188,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
   });
 
   // Fecha para visualizar la agenda diaria del profesional
-  const todayStr = new Date().toISOString().split('T')[0];
+  const { today: todayStr, tomorrow: tomorrowStr } = useBookingClock();
   const [agendaDate, setAgendaDate] = useState<string>(todayStr);
 
   // Estados para nuevo profesional
@@ -848,15 +849,9 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      const d = new Date();
-                      d.setDate(d.getDate() + 1);
-                      setAgendaDate(d.toISOString().split('T')[0]);
-                    }}
+                    onClick={() => setAgendaDate(tomorrowStr)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                      agendaDate !== todayStr &&
-                      agendaDate ===
-                        new Date(Date.now() + 86400000).toISOString().split('T')[0]
+                      agendaDate === tomorrowStr
                         ? 'bg-[#1769FF] text-white border-[#1769FF] dark:bg-indigo-600 dark:border-indigo-500 shadow-2xs'
                         : 'bg-white text-[#52627A] border-[#DEE7F2] hover:bg-[#F8FAFC] dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:border-slate-600'
                     }`}

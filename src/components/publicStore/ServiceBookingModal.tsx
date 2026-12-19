@@ -1,5 +1,7 @@
 import { recordTraffic } from '../../lib/storeTraffic';
 import React, { useState, useEffect } from 'react';
+import { useBookingClock } from '../../lib/useBookingClock';
+import { bookingDateLabel, isFutureSlot, validBookingDate } from '../../lib/bookingTime';
 import {
   Calendar,
   Clock,
@@ -94,14 +96,8 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
     availableProfessionals[0] ||
     null;
 
-  // Fecha: Mismo día (Hoy) o Día siguiente (Mañana)
-  const today = new Date();
-  const tomorrow = new Date(Date.now() + 86400000);
-
-  const formatDateStr = (d: Date) => d.toISOString().split('T')[0];
-
-  const todayStr = formatDateStr(today);
-  const tomorrowStr = formatDateStr(tomorrow);
+  const clock = useBookingClock();
+  const { today: todayStr, tomorrow: tomorrowStr } = clock;
 
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [selectedTime, setSelectedTime] = useState<string>('');
@@ -165,7 +161,9 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
   const [slotAttempt, setSlotAttempt] = useState(0);
   const [slots, setSlots] = useState<{ key: string; items: ProfessionalAgendaSlot[]; failed: boolean } | null>(null);
   const slotKey = [tenantId, selectedServiceId, currentProfessional?.id, selectedDate, serviceDuration, slotAttempt].join(':');
-  const professionalSlots = slots?.key === slotKey ? slots.items : [];
+  const professionalSlots = slots?.key === slotKey
+    ? slots.items.filter(slot => isFutureSlot(selectedDate, slot.time, clock))
+    : [];
   const selectedSlotAvailable = professionalSlots.some(s => s.time === selectedTime && s.status === 'disponible');
 
   useEffect(() => {
@@ -191,27 +189,6 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
     }
   }, [selectedDate, selectedProfId, professionalSlots, selectedTime]);
 
-  const isValidCalendarDate = (dateStr: string): boolean => {
-    if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      return false;
-    }
-    const [yearStr, monthStr, dayStr] = dateStr.split('-');
-    const year = parseInt(yearStr, 10);
-    const month = parseInt(monthStr, 10);
-    const day = parseInt(dayStr, 10);
-
-    if (year < 2020 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
-      return false;
-    }
-
-    const parsed = new Date(year, month - 1, day);
-    return (
-      parsed.getFullYear() === year &&
-      parsed.getMonth() === month - 1 &&
-      parsed.getDate() === day
-    );
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -231,7 +208,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
       setErrorMsg('Por favor selecciona una fecha válida para tu cita.');
       return;
     }
-    if (!isValidCalendarDate(selectedDate)) {
+    if (!validBookingDate(selectedDate)) {
       setErrorMsg('La fecha seleccionada no es una fecha válida en el calendario (ej. 31 de febrero no existe).');
       return;
     }
@@ -248,7 +225,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
       setErrorMsg('Selecciona un profesional para tu atención.');
       return;
     }
-    if (!selectedSlotAvailable) {
+    if (!selectedSlotAvailable || !isFutureSlot(selectedDate, selectedTime)) {
       setErrorMsg('Selecciona un horario disponible para tu cita.');
       return;
     }
@@ -352,8 +329,8 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
 
 💆 *SERVICIO:* ${submittedAppointment.serviceName} (${apptDuration} min)
 👤 *PROFESIONAL:* ${submittedAppointment.professionalName}
-📅 *FECHA:* ${submittedAppointment.date === todayStr ? 'Hoy' : 'Mañana'} (${submittedAppointment.date})
-⏰ *HORA SOLICITADA:* ${submittedAppointment.time} a ${endTime}
+📅 *FECHA:* ${bookingDateLabel(submittedAppointment.date)}
+⏰ *HORA SOLICITADA:* ${submittedAppointment.time} a ${endTime} (hora de Bolivia)
 
 👤 *DATOS DEL CLIENTE:*
 Nombre: ${submittedAppointment.customerName}
@@ -645,7 +622,7 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="block text-stone-700 dark:text-stone-300 font-semibold">
-                  4. Horarios Disponibles de {currentProfessional?.name || 'Profesional'}
+                  4. Horarios de {currentProfessional?.name || 'Profesional'} (hora de Bolivia)
                 </label>
                 {professionalSlots.length > 0 && (
                   <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
@@ -665,10 +642,10 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
               ) : professionalSlots.length === 0 ? (
                 <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-950/80 border border-dashed border-stone-300 dark:border-stone-800 text-center space-y-1.5">
                   <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    Sin atención programada para esta fecha
+                    Sin turnos disponibles para esta fecha
                   </p>
                   <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                    El profesional <strong>{currentProfessional?.name}</strong> no tiene turnos de atención configurados para este día.
+                    No hay horarios futuros para este día.
                   </p>
                   {currentProfessional?.workDays && currentProfessional.workDays.length > 0 && (
                     <p className="text-[10px] text-stone-500">

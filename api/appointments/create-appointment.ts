@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { hasAppointmentReceipt, UNVERIFIED_APPOINTMENT } from '../../src/lib/appointmentReceipt.js';
+import { isFutureSlot, validBookingDate, validBookingTime } from '../../src/lib/bookingTime.js';
 
 const supabaseUrl =
   process.env.VITE_SUPABASE_URL ||
@@ -81,7 +82,8 @@ export default async function handler(req: any, res: any) {
     notes,
   } = body;
 
-  const actualStartTime = startTime || time;
+  const rawTime = startTime || time;
+  const actualStartTime = typeof rawTime === 'string' && /^\d:\d{2}$/.test(rawTime) ? '0' + rawTime : rawTime;
 
   // 1. Validar formato de identificadores
   if (!tenantId || !isValidUUID(tenantId)) {
@@ -105,18 +107,21 @@ export default async function handler(req: any, res: any) {
     });
   }
 
-  if (!date || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+  if (!validBookingDate(date)) {
     return res.status(400).json({
       success: false,
       error: 'Fecha no válida. Debe tener formato YYYY-MM-DD.',
     });
   }
 
-  if (!actualStartTime || typeof actualStartTime !== 'string' || !/^\d{1,2}:\d{2}$/.test(actualStartTime)) {
+  if (!validBookingTime(actualStartTime)) {
     return res.status(400).json({
       success: false,
       error: 'Hora de inicio no válida. Debe tener formato HH:mm.',
     });
+  }
+  if (!isFutureSlot(date, actualStartTime)) {
+    return res.status(400).json({ success: false, error: 'Elige un horario futuro según la hora de Bolivia.' });
   }
 
   const trimmedCustName = typeof customerName === 'string' ? customerName.trim() : '';
@@ -228,8 +233,7 @@ export default async function handler(req: any, res: any) {
     }
 
     // 6. Verificar día de la semana y jornada laboral del profesional
-    const [y, m, d] = date.split('-').map(Number);
-    const dayOfWeek = new Date(y, m - 1, d, 12, 0, 0).getDay();
+    const dayOfWeek = new Date(date + 'T00:00:00Z').getUTCDay();
     const scheduleList = Array.isArray(profData.schedule) ? profData.schedule : [];
     const daySchedule = scheduleList.find((s: any) => s.dayOfWeek === dayOfWeek);
 
@@ -255,6 +259,11 @@ export default async function handler(req: any, res: any) {
     const appointmentId = inputId && isValidUUID(inputId) ? inputId : crypto.randomUUID();
     const cleanEmail = (typeof customerEmail === 'string' ? customerEmail.trim() : '').slice(0, 150);
     const cleanNotes = (typeof notes === 'string' ? notes.trim() : '').slice(0, 500);
+
+    // La consulta de disponibilidad puede cruzar el inicio del turno.
+    if (!isFutureSlot(date, actualStartTime)) {
+      return res.status(400).json({ success: false, error: 'Elige un horario futuro según la hora de Bolivia.' });
+    }
 
     // 7. PROTECCIÓN CONTRA DOBLE RESERVA Y CONCURRENCIA
     // La comprobación del turno y el alta se hacen en una sola transacción.

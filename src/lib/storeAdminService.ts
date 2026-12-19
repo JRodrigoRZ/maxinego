@@ -9,6 +9,7 @@
  * 4. Persiste en almacenamiento local del tenant y sincroniza con Supabase.
  */
 
+import { bookingClock } from './bookingTime';
 import {
   Category,
   CategoryStatus,
@@ -3550,9 +3551,7 @@ export function getProfessionalAgendaSlots(
   }
 
   // Extraer día de la semana (0 = Domingo, 1 = Lunes, ..., 6 = Sábado)
-  const [year, month, day] = dateStr.split('-').map(Number);
-  const targetDate = new Date(year, month - 1, day, 12, 0, 0);
-  const dayOfWeek = targetDate.getDay();
+  const dayOfWeek = new Date(dateStr + 'T00:00:00Z').getUTCDay();
 
   const daySchedule = professional.schedule.find((s) => s.dayOfWeek === dayOfWeek);
 
@@ -3705,7 +3704,7 @@ export async function createStoreAppointmentBlock(
       id: blockId,
       tenant_id: tenantId,
       professionalId: blockInput.professionalId || '',
-      date: blockInput.date || new Date().toISOString().split('T')[0],
+      date: blockInput.date || bookingClock().today,
       time: blockInput.time || '09:00',
       durationMinutes: Number(blockInput.durationMinutes) || 60,
       reason: (blockInput.reason || 'Bloqueo manual').trim(),
@@ -3945,9 +3944,7 @@ export function computePublicAgendaSlotsFromIntervals(
     return [];
   }
 
-  const [year, month, day] = dateStr.split('-').map(Number);
-  const targetDate = new Date(year, month - 1, day, 12, 0, 0);
-  const dayOfWeek = targetDate.getDay();
+  const dayOfWeek = new Date(dateStr + 'T00:00:00Z').getUTCDay();
 
   const daySchedule = professional.schedule.find((s) => s.dayOfWeek === dayOfWeek);
   if (!daySchedule || !daySchedule.isOpen) {
