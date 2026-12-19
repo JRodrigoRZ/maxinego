@@ -577,12 +577,34 @@ export function getStoreProfile(tenantId: string): StoreProfileSettings {
   return loadFromStorage<StoreProfileSettings>(tenantId, 'profile', defaultProfile);
 }
 
+// Una consulta por apertura de vitrina. No se reutiliza entre sesiones ni entre tiendas.
+export function loadStorefrontSettings(tenantId: string) {
+  const pending = Promise.resolve(supabase.from('stores')
+    .select('id,name,logo_url,profile,appearance,plan_id,schedule,shipping,scheduled_orders,payment_settings,vertical_config')
+    .eq('id', tenantId).maybeSingle());
+  return { tenantId, pending };
+}
+type StorefrontSettings = ReturnType<typeof loadStorefrontSettings>;
+
+// React puede pedir dos veces el catálogo durante el mismo render.
+// Compartir solo la lectura en curso y descartar la referencia cuando termine.
+function shareRead<T>(load: (tenantId: string) => Promise<T>) {
+  const pending = new Map<string, Promise<T>>();
+  return (tenantId: string) => {
+    const previous = pending.get(tenantId);
+    if (previous) return previous;
+    const request = load(tenantId).finally(() => pending.delete(tenantId));
+    pending.set(tenantId, request);
+    return request;
+  };
+}
+
 /**
  * Consulta la información oficial del comercio desde Supabase (tabla 'stores').
  * Extrae name y logo_url desde sus columnas nativas, y el resto desde stores.profile.
  * Mantiene sincronizada la caché local del tenant.
  */
-export async function fetchStoreProfile(tenantId: string): Promise<StoreProfileSettings> {
+export async function fetchStoreProfile(tenantId: string, settingsRead?: StorefrontSettings): Promise<StoreProfileSettings> {
   if (!tenantId) {
     return getStoreProfile(tenantId);
   }
@@ -591,7 +613,9 @@ export async function fetchStoreProfile(tenantId: string): Promise<StoreProfileS
 
   try {
     // 1. Intentar consultar stores con columna profile
-    const { data, error } = await supabase
+    const { data, error } = settingsRead && settingsRead.tenantId === tenantId
+      ? await settingsRead.pending
+      : await supabase
       .from('stores')
       .select('id, name, logo_url, profile')
       .eq('id', tenantId)
@@ -1568,12 +1592,14 @@ export function getCachedStoreAppearance(store: Store): StoreAppearanceSettings 
  * Si existe configuración en Supabase, prevalece sobre localStorage y actualiza la caché local.
  * Si la columna no existe o falla la red, utiliza la caché local como fallback.
  */
-export async function getStoreAppearance(store: Store): Promise<StoreAppearanceSettings> {
+export async function getStoreAppearance(store: Store, settingsRead?: StorefrontSettings): Promise<StoreAppearanceSettings> {
   const tenantId = store.id;
   const cached = getCachedStoreAppearance(store);
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = settingsRead && settingsRead.tenantId === tenantId
+      ? await settingsRead.pending
+      : await supabase
       .from('stores')
       .select('id, plan_id, appearance')
       .eq('id', tenantId)
@@ -1924,7 +1950,7 @@ export function getCachedStoreSchedule(tenantId: string): StoreScheduleDay[] {
  * 5. Si tampoco existe localStorage válido, utiliza DEFAULT_WEEK_SCHEDULE.
  * 6. Actualiza la caché local con el valor en uso sin sobrescribir Supabase automáticamente.
  */
-export async function getStoreSchedule(tenantId: string): Promise<StoreScheduleDay[]> {
+export async function getStoreSchedule(tenantId: string, settingsRead?: StorefrontSettings): Promise<StoreScheduleDay[]> {
   if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
     return JSON.parse(JSON.stringify(DEFAULT_WEEK_SCHEDULE));
   }
@@ -1932,7 +1958,9 @@ export async function getStoreSchedule(tenantId: string): Promise<StoreScheduleD
   const cached = getCachedStoreSchedule(tenantId);
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = settingsRead && settingsRead.tenantId === tenantId
+      ? await settingsRead.pending
+      : await supabase
       .from('stores')
       .select('id, schedule')
       .eq('id', tenantId)
@@ -2082,7 +2110,7 @@ export function getCachedStoreShipping(tenantId: string): StoreShippingSettings 
  * 5. Si tampoco existe localStorage válido, utiliza DEFAULT_STORE_SHIPPING.
  * 6. NO sobrescribe Supabase automáticamente durante la lectura (migración conservadora).
  */
-export async function fetchStoreShipping(tenantId: string): Promise<StoreShippingSettings> {
+export async function fetchStoreShipping(tenantId: string, settingsRead?: StorefrontSettings): Promise<StoreShippingSettings> {
   if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
     return JSON.parse(JSON.stringify(DEFAULT_STORE_SHIPPING));
   }
@@ -2090,7 +2118,9 @@ export async function fetchStoreShipping(tenantId: string): Promise<StoreShippin
   const cached = getCachedStoreShipping(tenantId);
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = settingsRead && settingsRead.tenantId === tenantId
+      ? await settingsRead.pending
+      : await supabase
       .from('stores')
       .select('id, shipping')
       .eq('id', tenantId)
@@ -2248,7 +2278,7 @@ export const getStoreScheduledOrders = getCachedStoreScheduledOrders;
  * 6. NO sobrescribe Supabase automáticamente durante la lectura (migración conservadora).
  */
 export async function fetchStoreScheduledOrders(
-  tenantId: string
+  tenantId: string, settingsRead?: StorefrontSettings
 ): Promise<StoreScheduledOrdersSettings> {
   if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
     return JSON.parse(JSON.stringify(DEFAULT_STORE_SCHEDULED_ORDERS));
@@ -2257,7 +2287,9 @@ export async function fetchStoreScheduledOrders(
   const cached = getCachedStoreScheduledOrders(tenantId);
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = settingsRead && settingsRead.tenantId === tenantId
+      ? await settingsRead.pending
+      : await supabase
       .from('stores')
       .select('id, scheduled_orders')
       .eq('id', tenantId)
@@ -2436,7 +2468,7 @@ export const getStorePaymentSettings = getCachedStorePaymentSettings;
  * 6. NO sobrescribe Supabase automáticamente durante la lectura (migración conservadora).
  */
 export async function fetchStorePaymentSettings(
-  tenantId: string
+  tenantId: string, settingsRead?: StorefrontSettings
 ): Promise<StorePaymentSettings> {
   if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
     return JSON.parse(JSON.stringify(DEFAULT_PAYMENT_SETTINGS));
@@ -2445,7 +2477,9 @@ export async function fetchStorePaymentSettings(
   const cached = getCachedStorePaymentSettings(tenantId);
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = settingsRead && settingsRead.tenantId === tenantId
+      ? await settingsRead.pending
+      : await supabase
       .from('stores')
       .select('id, payment_settings')
       .eq('id', tenantId)
@@ -2716,7 +2750,7 @@ export function getCachedRestaurantSettings(tenantId: string): RestaurantSetting
 
 export const getRestaurantSettings = getCachedRestaurantSettings;
 
-export async function fetchRestaurantSettings(tenantId: string): Promise<RestaurantSettings> {
+export async function fetchRestaurantSettings(tenantId: string, settingsRead?: StorefrontSettings): Promise<RestaurantSettings> {
   if (!tenantId || !isValidTenantId(tenantId)) {
     return cloneFallback(DEFAULT_RESTAURANT_SETTINGS);
   }
@@ -2724,7 +2758,9 @@ export async function fetchRestaurantSettings(tenantId: string): Promise<Restaur
   const cached = getCachedRestaurantSettings(tenantId);
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = settingsRead && settingsRead.tenantId === tenantId
+      ? await settingsRead.pending
+      : await supabase
       .from('stores')
       .select('id, vertical_config')
       .eq('id', tenantId)
@@ -2836,7 +2872,7 @@ export function getCachedFashionSettings(tenantId: string): FashionSettings {
 
 export const getFashionSettings = getCachedFashionSettings;
 
-export async function fetchFashionSettings(tenantId: string): Promise<FashionSettings> {
+export async function fetchFashionSettings(tenantId: string, settingsRead?: StorefrontSettings): Promise<FashionSettings> {
   if (!tenantId || !isValidTenantId(tenantId)) {
     return cloneFallback(DEFAULT_FASHION_SETTINGS);
   }
@@ -2844,7 +2880,9 @@ export async function fetchFashionSettings(tenantId: string): Promise<FashionSet
   const cached = getCachedFashionSettings(tenantId);
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = settingsRead && settingsRead.tenantId === tenantId
+      ? await settingsRead.pending
+      : await supabase
       .from('stores')
       .select('id, vertical_config')
       .eq('id', tenantId)
@@ -2956,7 +2994,7 @@ export function getCachedGeneralSettings(tenantId: string): GeneralSettings {
 
 export const getGeneralSettings = getCachedGeneralSettings;
 
-export async function fetchGeneralSettings(tenantId: string): Promise<GeneralSettings> {
+export async function fetchGeneralSettings(tenantId: string, settingsRead?: StorefrontSettings): Promise<GeneralSettings> {
   if (!tenantId || !isValidTenantId(tenantId)) {
     return cloneFallback(DEFAULT_GENERAL_SETTINGS);
   }
@@ -2964,7 +3002,9 @@ export async function fetchGeneralSettings(tenantId: string): Promise<GeneralSet
   const cached = getCachedGeneralSettings(tenantId);
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = settingsRead && settingsRead.tenantId === tenantId
+      ? await settingsRead.pending
+      : await supabase
       .from('stores')
       .select('id, vertical_config')
       .eq('id', tenantId)
@@ -4209,7 +4249,8 @@ export function getStoreCategories(tenantId: string, storeType?: StoreType): Cat
  * 4. Si la conexión falla: recurre a la caché local existente como fallback de resiliencia.
  * 5. NO escribe datos demo en Supabase.
  */
-export async function fetchStoreCategories(tenantId: string): Promise<Category[]> {
+export const fetchStoreCategories = shareRead(readStoreCategories);
+async function readStoreCategories(tenantId: string): Promise<Category[]> {
   if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
     return [];
   }
@@ -4508,7 +4549,8 @@ export function getStoreProducts(tenantId: string, _storeType?: StoreType): Prod
  * 4. Si la conexión falla: recurre a la caché local existente como fallback de resiliencia.
  * 5. NO escribe datos demo en Supabase.
  */
-export async function fetchStoreProducts(tenantId: string): Promise<Product[]> {
+export const fetchStoreProducts = shareRead(readStoreProducts);
+async function readStoreProducts(tenantId: string): Promise<Product[]> {
   if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
     return [];
   }

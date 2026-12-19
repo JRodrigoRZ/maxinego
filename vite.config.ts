@@ -81,7 +81,17 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest,json}'],
+          // Solo el arranque y los iconos. Las pantallas diferidas se guardan al visitarlas.
+          globPatterns: ['*.{js,html,ico,png,svg,webmanifest,json}', 'assets/bundles/*.{js,css,woff,woff2}'],
+          runtimeCaching: [{
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/assets/bundles/lazy/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'maxinego-routes-v1',
+              expiration: { maxEntries: 48, maxAgeSeconds: 2592000 },
+              cacheableResponse: { statuses: [200] },
+            },
+          }],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         devOptions: {
@@ -89,6 +99,20 @@ export default defineConfig(() => {
         },
       }),
     ],
+    build: {
+      assetsDir: 'assets/bundles',
+      rollupOptions: {
+        output: {
+          // Agrupar los iconos compartidos evita decenas de solicitudes pequeñas.
+          manualChunks(id) {
+            if (/\/node_modules\/(lucide-react|react)\//.test(id)) return 'ui';
+          },
+          chunkFileNames: chunk => chunk.isDynamicEntry
+            ? 'assets/bundles/lazy/[name]-[hash].js'
+            : 'assets/bundles/[name]-[hash].js',
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

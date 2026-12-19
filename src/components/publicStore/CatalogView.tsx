@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Star,
@@ -45,6 +45,23 @@ interface CatalogViewProps {
   templateId?: string;
   selectedCategoryId?: string;
   onSelectCategory?: (categoryId: string) => void;
+}
+
+export function filterCatalog(publicProducts: Product[], selectedCategoryId: string, query: string) {
+  const q = query.trim().toLowerCase();
+  return publicProducts.filter((p) => {
+    const matchesCategory =
+      selectedCategoryId === 'all' || p.category_id === selectedCategoryId;
+
+    const matchesSearch =
+      q === '' ||
+      p.name.toLowerCase().includes(q) ||
+      (p.description && p.description.toLowerCase().includes(q)) ||
+      (p.attributes?.specialty &&
+        String(p.attributes.specialty).toLowerCase().includes(q));
+
+    return matchesCategory && matchesSearch;
+  });
 }
 
 // Determinar el color de texto (blanco o negro suave) según el contraste del color de marca
@@ -142,6 +159,16 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   };
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [query, setQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(24);
+  useEffect(() => {
+    if (!searchQuery) {
+      setQuery('');
+      return;
+    }
+    const timer = setTimeout(() => setQuery(searchQuery), 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   const [internalSelectedCategoryId, setInternalSelectedCategoryId] = useState<string>('all');
 
   const selectedCategoryId = propSelectedCategoryId !== undefined ? propSelectedCategoryId : internalSelectedCategoryId;
@@ -160,6 +187,15 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     [products]
   );
 
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const product of publicProducts) {
+      const id = product.category_id;
+      if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return counts;
+  }, [publicProducts]);
+
   // Categorías activas
   const activeCategories = useMemo(
     () => categories.filter((c) => c.status === 'activo'),
@@ -174,21 +210,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
   // Filtrado reactivo por categoría y texto de búsqueda (nombre, descripción, especialidad)
   const filteredProducts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return publicProducts.filter((p) => {
-      const matchesCategory =
-        selectedCategoryId === 'all' || p.category_id === selectedCategoryId;
+    return filterCatalog(publicProducts, selectedCategoryId, query);
+  }, [publicProducts, selectedCategoryId, query]);
 
-      const matchesSearch =
-        q === '' ||
-        p.name.toLowerCase().includes(q) ||
-        (p.description && p.description.toLowerCase().includes(q)) ||
-        (p.attributes?.specialty &&
-          String(p.attributes.specialty).toLowerCase().includes(q));
-
-      return matchesCategory && matchesSearch;
-    });
-  }, [publicProducts, selectedCategoryId, searchQuery]);
+  useEffect(() => setVisibleCount(24), [selectedCategoryId, query]);
+  const visibleProducts = filteredProducts.slice(0, visibleCount);
 
   // Compartir enlace del producto o copiar al portapapeles
   const handleShareProduct = (e: React.MouseEvent, productId: string, productName: string) => {
@@ -225,7 +251,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     visible: {
       opacity: 1,
       transition: {
-        staggerChildren: motionProfile.stagger,
+        staggerChildren: Math.min(motionProfile.stagger, 0.012),
         delayChildren: shouldReduceMotion ? 0 : 0.035,
       },
     },
@@ -340,7 +366,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
               {/* Pestañas de Categorías Reales */}
               {activeCategories.map((cat) => {
-                const count = publicProducts.filter((p) => p.category_id === cat.id).length;
+                const count = categoryCounts.get(cat.id) ?? 0;
                 const isSelected = selectedCategoryId === cat.id;
 
                 return (
@@ -387,8 +413,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               No se encontraron productos disponibles
             </h3>
             <p className="text-xs text-stone-500 dark:text-stone-400 max-w-md mx-auto">
-              {searchQuery
-                ? `No encontramos resultados que coincidan con "${searchQuery}". Intenta con otra palabra o revisa otra categoría.`
+              {query
+                ? `No encontramos resultados que coincidan con "${query}". Intenta con otra palabra o revisa otra categoría.`
                 : 'No hay productos activos listados en esta categoría actualmente.'}
             </p>
           </div>
@@ -405,6 +431,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         </div>
       ) : (
         /* REJILLA / LISTADO DE PRODUCTOS Y SERVICIOS */
+        <>
         <motion.div
           variants={containerVariants}
           initial="hidden"
@@ -417,7 +444,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6'
           }
         >
-          {filteredProducts.map((product) => {
+          {visibleProducts.map((product) => {
             const previousPrice = product.attributes?.previous_price as number | undefined;
             const hasOffer = previousPrice != null && previousPrice > product.price;
             const discountPercent = hasOffer
@@ -521,6 +548,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                         onError={() => setImgErrors((prev) => ({ ...prev, [product.id]: true }))}
                         className={`w-full h-full object-cover transition-transform duration-500 ease-out ${imageHoverClass}`}
                         loading="lazy"
+                        decoding="async"
                       />
                     )}
 
@@ -776,6 +804,15 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             );
           })}
         </motion.div>
+        {visibleCount < filteredProducts.length && (
+          <div className="flex justify-center pt-5">
+            <button type="button" onClick={() => setVisibleCount(count => count + 24)}
+              className="rounded-xl border border-stone-300 px-5 py-3 text-sm font-semibold dark:border-stone-700">
+              Mostrar más ({filteredProducts.length - visibleCount} restantes)
+            </button>
+          </div>
+        )}
+        </>
       )}
     </div>
   );

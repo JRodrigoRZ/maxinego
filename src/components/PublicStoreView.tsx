@@ -25,6 +25,7 @@ import {
 } from '../types';
 import { resolveStoreBySlug } from '../lib/multiTenantService';
 import {
+  loadStorefrontSettings,
   getStoreProfile,
   fetchStoreProfile,
   getStoreAppearance,
@@ -69,15 +70,9 @@ import { useStorePWA } from '../lib/pwaTenantService';
 import { PublicStoreHeader } from './publicStore/PublicStoreHeader';
 import { StoreBannersCarousel } from './publicStore/StoreBannersCarousel';
 import { StoreStoriesBar } from './publicStore/StoreStoriesBar';
-import { StoreStoryViewerModal } from './publicStore/StoreStoryViewerModal';
 import { StoreLocationMap } from './publicStore/StoreLocationMap';
 import { CatalogView } from './publicStore/CatalogView';
-import { ProductDetailModal } from './publicStore/ProductDetailModal';
 import { CartDrawer } from './publicStore/CartDrawer';
-import { CheckoutModal } from './publicStore/CheckoutModal';
-import { ServiceBookingModal } from './publicStore/ServiceBookingModal';
-import { FashionSizeGuideModal } from './publicStore/FashionSizeGuideModal';
-import { CustomerOrdersModal } from './publicStore/CustomerOrdersModal';
 import {
   getTenantCart,
   saveTenantCart,
@@ -97,6 +92,14 @@ import { resolveStoreTemplate } from './publicStore/storeTemplateSystem';
 import { StoreModelHeroShowcase } from './publicStore/StoreModelHeroShowcase';
 import { TirceStorefront } from './publicStore/tirce/TirceStorefront';
 import { isTirceServiceBookable, isTirceStorefront, listTirceServices, tirceContact } from './publicStore/tirce/model';
+import { RouteSkeleton } from './RouteSkeleton';
+
+const StoreStoryViewerModal = React.lazy(() => import('./publicStore/StoreStoryViewerModal').then(m => ({ default: m.StoreStoryViewerModal })));
+const ProductDetailModal = React.lazy(() => import('./publicStore/ProductDetailModal').then(m => ({ default: m.ProductDetailModal })));
+const CheckoutModal = React.lazy(() => import('./publicStore/CheckoutModal').then(m => ({ default: m.CheckoutModal })));
+const ServiceBookingModal = React.lazy(() => import('./publicStore/ServiceBookingModal').then(m => ({ default: m.ServiceBookingModal })));
+const FashionSizeGuideModal = React.lazy(() => import('./publicStore/FashionSizeGuideModal').then(m => ({ default: m.FashionSizeGuideModal })));
+const CustomerOrdersModal = React.lazy(() => import('./publicStore/CustomerOrdersModal').then(m => ({ default: m.CustomerOrdersModal })));
 
 interface PublicStoreViewProps {
   slug: string;
@@ -217,6 +220,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
 
           // Cargar configuración y catálogo aislado por tenant_id
           const tenantId = resolved.id;
+          const settings = loadStorefrontSettings(tenantId);
           const prof = getStoreProfile(tenantId);
           const app = getCachedStoreAppearance(resolved);
           const sch = getCachedStoreSchedule(tenantId);
@@ -232,7 +236,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           setProfile(prof);
 
           // Sincronizar datos oficiales de perfil desde Supabase
-          fetchStoreProfile(tenantId).then((remoteProf) => {
+          fetchStoreProfile(tenantId, settings).then((remoteProf) => {
             if (mounted && remoteProf) {
               setProfile(remoteProf);
             }
@@ -241,7 +245,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           setAppearance(app);
 
           // Sincronizar configuración oficial de apariencia desde Supabase
-          getStoreAppearance(resolved).then((remoteApp) => {
+          getStoreAppearance(resolved, settings).then((remoteApp) => {
             if (mounted && remoteApp) {
               setAppearance(remoteApp);
             }
@@ -250,7 +254,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           setSchedule(sch);
 
           // Sincronizar horarios oficiales desde Supabase
-          fetchStoreSchedule(tenantId).then((remoteSch) => {
+          fetchStoreSchedule(tenantId, settings).then((remoteSch) => {
             if (mounted && remoteSch) {
               setSchedule(remoteSch);
             }
@@ -259,7 +263,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           setShipping(shp);
 
           // Sincronizar configuración oficial de envíos desde Supabase
-          fetchStoreShipping(tenantId).then((remoteShp) => {
+          fetchStoreShipping(tenantId, settings).then((remoteShp) => {
             if (mounted && remoteShp) {
               setShipping(remoteShp);
             }
@@ -268,7 +272,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           setScheduledOrders(sco);
 
           // Sincronizar configuración oficial de pedidos programados desde Supabase
-          fetchStoreScheduledOrders(tenantId).then((remoteSco) => {
+          fetchStoreScheduledOrders(tenantId, settings).then((remoteSco) => {
             if (mounted && remoteSco) {
               setScheduledOrders(remoteSco);
             }
@@ -276,7 +280,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           setPaymentSettings(paySet);
 
           // Sincronizar configuración oficial de métodos de pago desde Supabase
-          fetchStorePaymentSettings(tenantId).then((remotePaySet) => {
+          fetchStorePaymentSettings(tenantId, settings).then((remotePaySet) => {
             if (mounted && remotePaySet) {
               setPaymentSettings(remotePaySet);
             }
@@ -303,21 +307,21 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           setRestaurantSettings(rest);
 
           // Sincronizar configuraciones oficiales de moda desde Supabase (H-03B.1)
-          fetchFashionSettings(tenantId).then((remoteFsh) => {
+          fetchFashionSettings(tenantId, settings).then((remoteFsh) => {
             if (mounted && remoteFsh) {
               setFashionSettings(remoteFsh);
             }
           });
 
           // Sincronizar configuración oficial de catálogo general desde Supabase (H-03B.1)
-          fetchGeneralSettings(tenantId).then((remoteGen) => {
+          fetchGeneralSettings(tenantId, settings).then((remoteGen) => {
             if (mounted && remoteGen) {
               setGeneralSettings(remoteGen);
             }
           });
 
           // Sincronizar configuración oficial de gastronomía desde Supabase (H-03B.2)
-          fetchRestaurantSettings(tenantId).then((remoteRest) => {
+          fetchRestaurantSettings(tenantId, settings).then((remoteRest) => {
             if (mounted && remoteRest) {
               setRestaurantSettings(remoteRest);
             }
@@ -521,14 +525,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   };
 
   if (isLoading) {
-    return (
-      <div className="w-full py-24 flex flex-col items-center justify-center text-slate-400 space-y-3">
-        <div className="w-9 h-9 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-          Cargando tienda "{slug}"...
-        </p>
-      </div>
-    );
+    return <RouteSkeleton kind="store" />;
   }
 
   if (notFound || !store || !profile || !appearance || !shipping || !scheduledOrders) {
@@ -580,6 +577,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           onHistory={() => setIsOrdersHistoryOpen(true)}
           onViewPanel={storeAccess(user, store.id) ? () => navigate(`/admin/${store.id}`) : undefined}
         />
+        <React.Suspense fallback={<div role="status" className="fixed bottom-6 left-1/2 z-[100] -translate-x-1/2 rounded-xl bg-slate-900 px-5 py-3 text-sm text-white">Cargando…</div>}>
         {isBookingOpen && bookableServices.some((service) => service.id === bookingServiceId) && (
           <ServiceBookingModal
             tenantId={store.id}
@@ -601,6 +599,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             primaryColor={color}
           />
         )}
+        </React.Suspense>
       </>
     );
   }
@@ -1158,6 +1157,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
         </div>
       )}
 
+      <React.Suspense fallback={<div role="status" className="fixed bottom-6 left-1/2 z-[100] -translate-x-1/2 rounded-xl bg-slate-900 px-5 py-3 text-sm text-white">Cargando…</div>}>
       {/* MODAL: DETALLE DEL PRODUCTO */}
       {selectedProduct && (
         <ProductDetailModal
@@ -1262,7 +1262,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       )}
 
       {/* VISUALIZADOR DE ESTADOS (Módulo 4: Exclusivo para Plan PRO) */}
-      {canShowStories && appearance.stories && (
+      {canShowStories && appearance.stories && activeStoryIndex !== null && (
         <StoreStoryViewerModal
           stories={appearance.stories}
           initialIndex={activeStoryIndex ?? 0}
@@ -1273,6 +1273,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           brandColor={primaryColor}
         />
       )}
+      </React.Suspense>
 
       {/* CHATBOT DE ATENCIÓN INTELIGENTE (GOOGLE GEMINI + SUPABASE) */}
       {store && (

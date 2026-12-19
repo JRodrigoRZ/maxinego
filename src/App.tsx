@@ -6,12 +6,14 @@ import { usePWA } from './hooks/usePWA';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { PortalHome } from './components/PortalHome';
-import { LoginView } from './components/LoginView';
-import { PublicStoreView } from './components/PublicStoreView';
-import { SuperAdminArea } from './components/SuperAdminArea';
-import { StoreAdminArea } from './components/StoreAdminArea';
 import { UnauthorizedView } from './components/UnauthorizedView';
+import { RouteBoundary, RouteSkeleton } from './components/RouteSkeleton';
+
+const PortalHome = React.lazy(() => import('./components/PortalHome').then(m => ({ default: m.PortalHome })));
+const LoginView = React.lazy(() => import('./components/LoginView').then(m => ({ default: m.LoginView })));
+const PublicStoreView = React.lazy(() => import('./components/PublicStoreView').then(m => ({ default: m.PublicStoreView })));
+const SuperAdminArea = React.lazy(() => import('./components/SuperAdminArea').then(m => ({ default: m.SuperAdminArea })));
+const StoreAdminArea = React.lazy(() => import('./components/StoreAdminArea').then(m => ({ default: m.StoreAdminArea })));
 
 function AppContent() {
   const { currentRoute } = useRouter();
@@ -39,31 +41,35 @@ function AppContent() {
 
       {/* Contenido Dinámico de la Ruta Multi-Tenant */}
       <main className={isPublicStore || isStoreAdmin ? "flex-1 w-full" : "flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10"}>
-        {currentRoute.type === 'home' && <PortalHome />}
+        <RouteBoundary key={currentRoute.type}>
+          <React.Suspense fallback={<RouteSkeleton kind={isPublicStore ? 'store' : isStoreAdmin ? 'dashboard' : 'page'} />}>
+            {currentRoute.type === 'home' && <PortalHome />}
 
-        {currentRoute.type === 'login' && (
-          <LoginView redirectPath={currentRoute.redirect} />
-        )}
+            {currentRoute.type === 'login' && (
+              <LoginView redirectPath={currentRoute.redirect} />
+            )}
 
-        {currentRoute.type === 'public_store' && (
-          <PublicStoreView slug={currentRoute.slug} />
-        )}
+            {currentRoute.type === 'public_store' && (
+              <PublicStoreView key={currentRoute.slug} slug={currentRoute.slug} />
+            )}
 
-        {currentRoute.type === 'superadmin' && <SuperAdminArea />}
+            {currentRoute.type === 'superadmin' && <SuperAdminArea />}
 
-        {currentRoute.type === 'store_admin' && (
-          <StoreAdminArea tenantId={currentRoute.tenantId} />
-        )}
+            {currentRoute.type === 'store_admin' && (
+              <StoreAdminArea tenantId={currentRoute.tenantId} />
+            )}
 
-        {currentRoute.type === 'unauthorized' && (
-          <UnauthorizedView
-            reason={currentRoute.reason}
-            attemptedPath={currentRoute.attemptedPath}
-            requiredRole={currentRoute.requiredRole}
-            userTenantId={currentRoute.userTenantId}
-            targetTenantId={currentRoute.targetTenantId}
-          />
-        )}
+            {currentRoute.type === 'unauthorized' && (
+              <UnauthorizedView
+                reason={currentRoute.reason}
+                attemptedPath={currentRoute.attemptedPath}
+                requiredRole={currentRoute.requiredRole}
+                userTenantId={currentRoute.userTenantId}
+                targetTenantId={currentRoute.targetTenantId}
+              />
+            )}
+          </React.Suspense>
+        </RouteBoundary>
       </main>
 
       {/* Pie de página institucional - Excluido en tienda pública y en panel administrativo */}

@@ -264,6 +264,8 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
     setInputValue('');
     setIsLoading(true);
 
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 40000);
     try {
       // Preparar historial para enviar al endpoint
       const historyPayload = newMessages
@@ -275,6 +277,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         }));
 
       const response = await fetch('/api/chat', {
+        signal: controller.signal,
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -342,8 +345,9 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         return;
       }
 
-      const friendlyError =
-        err?.message?.includes('GEMINI_API_KEY')
+      const friendlyError = controller.signal.aborted
+        ? 'El asistente tardó en responder. Inténtalo de nuevo.'
+        : err?.message?.includes('GEMINI_API_KEY')
           ? 'El servicio de IA requiere configurar la clave GEMINI_API_KEY en el servidor.'
           : err?.message || 'Hubo un error de conexión con el asistente.';
 
@@ -359,6 +363,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         },
       ]);
     } finally {
+      clearTimeout(timeout);
       setIsLoading(false);
     }
   };
