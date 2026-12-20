@@ -1,3 +1,4 @@
+import { CatalogNotice, useCatalogList } from '../CatalogRead';
 import { staffForService } from '../../lib/serviceAssignments';
 import { productPricing } from '../../lib/productPricing';
 import { appointmentEmail } from '../../lib/appointmentReceipt';
@@ -100,11 +101,10 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   // --------------------------------------------------------------------------
   // 1. VERTICAL SERVICIOS (Profesionales, Disponibilidad, Citas, Bloqueos)
   // --------------------------------------------------------------------------
-  const [services, setServices] = useState<Product[]>(() =>
-    getStoreProducts(store.id, 'servicios').filter(p => p.attributes?.is_service !== false)
-  );
   // Las copias locales sirven para consulta, nunca para certificar un turno libre.
   const agendaId = store.store_type === 'servicios' ? store.id : '';
+  const catalog = useCatalogList(agendaId, getStoreProducts, fetchStoreProducts);
+  const services = catalog.items.filter(p => p.attributes?.is_service !== false);
   const staff = useAgendaList(agendaId, getStoreProfessionals, fetchAgendaProfessionals);
   const blocks = useAgendaList(agendaId, getStoreReservedTimeSlots, fetchStoreAppointmentBlocks);
   const requests = useAgendaList(agendaId, getStoreAppointments, fetchStoreAppointments);
@@ -116,15 +116,6 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   // Configuración de catálogo independiente de las lecturas de agenda.
   useEffect(() => {
     let mounted = true;
-    fetchStoreProducts(store.id).then((remoteProds) => {
-      if (mounted && Array.isArray(remoteProds)) {
-        const srvs = remoteProds.filter(
-          (p) => store.store_type === 'servicios' && p.attributes?.is_service !== false
-        );
-        setServices(srvs);
-      }
-    });
-
     if (store.store_type === 'restaurante') {
       fetchRestaurantSettings(store.id).then((remoteRest) => {
         if (mounted && remoteRest) {
@@ -230,7 +221,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   };
 
   const handleToggleProfActive = async (id: string) => {
-    if (!staff.ready) return;
+    if (!staff.ready || !catalog.ready) return;
     const target = professionals.find((p) => p.id === id);
     if (!target) return;
     const newActive = !target.isActive;
@@ -301,7 +292,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
 
   // Guardar configuración de disponibilidad, horarios por día y servicios
   const handleSaveProfAvailability = async () => {
-    if (!staff.ready || !currentProf) return;
+    if (!staff.ready || !catalog.ready || !currentProf) return;
 
     // Conservar las asignaciones ajenas a la lista visible, incluso si la consulta fue parcial.
     const visible = new Set(services.map(service => service.id));
@@ -556,6 +547,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
             </div>
 
             {/* Formulario para añadir nuevo profesional */}
+            <CatalogNotice label="servicios" source={catalog} />
             <AgendaReadNotice label="profesionales" source={staff} />
 
             {staff.ready && isAddingProf && (
@@ -655,7 +647,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          disabled={!staff.ready}
+                          disabled={!staff.ready || !catalog.ready}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleToggleProfActive(prof.id);
@@ -686,7 +678,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
           </div>
 
           {/* 2. CONFIGURACIÓN INDIVIDUAL DE DISPONIBILIDAD Y SERVICIOS */}
-          {staff.ready && currentProf && (
+          {staff.ready && catalog.ready && currentProf && (
             <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#DEE7F2] dark:border-slate-800">
                 <div>

@@ -1,3 +1,5 @@
+import { CatalogNotice, useCatalogList } from './CatalogRead';
+import { whatsappNumber } from '../lib/orderContact';
 import { staffForService } from '../lib/serviceAssignments';
 import { productPricing, priceCart, cartAmounts } from '../lib/productPricing';
 import { usePromotionDay } from '../lib/useBookingClock';
@@ -45,12 +47,11 @@ import {
   getCachedStorePaymentSettings,
   fetchStorePaymentSettings,
   getStorePaymentSettings,
-  getCachedStoreProducts,
-  fetchStoreProducts,
-  getStoreProducts,
-  getStoreCategories,
-  getCachedStoreCategories,
-  fetchStoreCategories,
+  getCachedPublicProducts,
+  fetchPublicProducts,
+  getCachedPublicCategories,
+  fetchPublicCategories,
+  getCachedPublicPromotions,
   fetchPublicProfessionals,
   getFashionSettings,
   fetchFashionSettings,
@@ -123,8 +124,13 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   const [shipping, setShipping] = useState<StoreShippingSettings | null>(null);
   const [scheduledOrders, setScheduledOrders] = useState<StoreScheduledOrdersSettings | null>(null);
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings | null>(null);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const tenant = store?.slug === slug.trim().toLowerCase() ? store.id : '';
+  const today = usePromotionDay();
+  const catalog = useCatalogList(tenant, getCachedPublicProducts, fetchPublicProducts);
+  const groups = useCatalogList(tenant, getCachedPublicCategories, fetchPublicCategories);
+  const coupons = useCatalogList(tenant, getCachedPublicPromotions, fetchPublicActivePromotions, today);
+  const products = catalog.items;
+  const categories = groups.items;
   const [professionals, setProfessionals] = useState<ProfessionalItem[]>([]);
   const [directoryState, setDirectoryState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [directoryAttempt, setDirectoryAttempt] = useState(0);
@@ -133,7 +139,9 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   const [restaurantSettings, setRestaurantSettings] = useState<RestaurantSettings | null>(null);
 
   // Estados de Promociones y Cupones Activos (Fase 2 Parte 2)
-  const [promotions, setPromotions] = useState<PromotionCode[]>([]);
+  const promotions = React.useMemo(() => coupons.ready
+    ? coupons.items.filter(p => promotionPeriod(p.startDate, p.endDate, today) === 'current')
+    : [], [coupons.ready, coupons.items, today]);
   const [selectedPromo, setSelectedPromo] = useState<PromotionCode | null>(null);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -202,15 +210,13 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     setStore(null);
     setProfile(null);
     setAppearance(null);
-    setProducts([]);
-    setCategories([]);
+    setSelectedCategoryId('all');
     setProfessionals([]);
     setDirectoryState('loading');
     setFashionSettings(null);
     setGeneralSettings(null);
     setRestaurantSettings(null);
     setCartItems([]);
-    setPromotions([]);
     setSelectedPromo(null);
     setSelectedProduct(null);
     setIsBookingOpen(false);
@@ -231,8 +237,6 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           const sch = getCachedStoreSchedule(tenantId);
           const sco = getCachedStoreScheduledOrders(tenantId);
           const paySet = getCachedStorePaymentSettings(tenantId);
-          const prods = getCachedStoreProducts(tenantId);
-          const cats = getCachedStoreCategories(tenantId);
           const fsh = getFashionSettings(tenantId);
           const gen = getGeneralSettings(tenantId);
           const rest = getRestaurantSettings(tenantId);
@@ -289,23 +293,6 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
               setPaymentSettings(remotePaySet);
             }
           });
-          setProducts(prods);
-          setCategories(cats);
-
-          // Sincronizar productos oficiales desde Supabase (Fuente Canónica)
-          fetchStoreProducts(tenantId).then((remoteProds) => {
-            if (mounted && Array.isArray(remoteProds)) {
-              setProducts(remoteProds);
-            }
-          });
-
-          // Sincronizar categorías oficiales desde Supabase
-          fetchStoreCategories(tenantId).then((remoteCats) => {
-            if (mounted && Array.isArray(remoteCats)) {
-              setCategories(remoteCats);
-            }
-          });
-
           setFashionSettings(fsh);
           setGeneralSettings(gen);
           setRestaurantSettings(rest);
@@ -334,15 +321,6 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           // Cargar carrito local del tenant
           const savedCart = getTenantCart(tenantId);
           setCartItems(savedCart);
-
-          // Revisar si la URL trae un hash como #prod-123 para abrir el producto directamente
-          if (window.location.hash.startsWith('#prod-')) {
-            const targetProdId = window.location.hash.replace('#prod-', '');
-            const targetProd = prods.find((p) => p.id === targetProdId);
-            if (targetProd) {
-              setSelectedProduct(targetProd);
-            }
-          }
         } else {
           setNotFound(true);
         }
@@ -356,18 +334,27 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     };
   }, [slug]);
 
-  // Al cambiar el día se renuevan solo las promociones, sin reiniciar el carrito.
-  const today = usePromotionDay();
+  // Esperar la lista completa para abrir enlaces a productos de cualquier página.
+  const openedLink = React.useRef('');
   useEffect(() => {
-    if (!store?.id) return;
-    let cancelled = false;
-    setPromotions(current => current.filter(p => promotionPeriod(p.startDate, p.endDate, today) === 'current'));
-    setSelectedPromo(p => p && promotionPeriod(p.startDate, p.endDate, today) === 'current' ? p : null);
-    fetchPublicActivePromotions(store.id).then(items => {
-      if (!cancelled) setPromotions(items);
+    if (!tenant) openedLink.current = '';
+    const hash = window.location.hash;
+    if (!catalog.ready || !hash.startsWith('#prod-') || openedLink.current === tenant + hash) return;
+    const target = products.find(p => p.id === hash.slice(6));
+    if (target) {
+      openedLink.current = tenant + hash;
+      setSelectedProduct(target);
+    }
+  }, [tenant, catalog.ready, products]);
+
+  useEffect(() => {
+    setSelectedPromo(previous => {
+      if (!previous || previous.tenant_id !== tenant ||
+          promotionPeriod(previous.startDate, previous.endDate, today) !== 'current') return null;
+      if (coupons.status === 'loading') return previous;
+      return promotions.find(p => p.id === previous.id) ?? null;
     });
-    return () => { cancelled = true; };
-  }, [store?.id, today]);
+  }, [tenant, today, promotions, coupons.status]);
 
   const publicTenant = !authLoading && !isLoading && !notFound && store && store.slug === slug.trim().toLowerCase()
     && profile && appearance && shipping && scheduledOrders && !storeAccess(user, store.id) && user?.profile !== 'superadmin'
@@ -561,9 +548,22 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     );
   }
 
+  const catalogNotice = <>
+    <CatalogNotice label="productos" source={catalog} />
+    <CatalogNotice label="categorías" source={groups} />
+  </>;
+  const showCatalog = catalog.ready || products.length > 0;
+  const customTirce = isTirceStorefront(store, import.meta.env.VITE_DISABLE_TIRCE_CUSTOM_VIEW === 'true');
+  if (!showCatalog && (isSushiBill(store) || customTirce) && !isCheckoutOpen && !isBookingOpen) {
+    return <main className="max-w-3xl mx-auto p-5">
+      <h1 className="font-semibold">{profile.name || store.name}</h1>
+      {catalogNotice}
+    </main>;
+  }
+
   // This editorial shell belongs to Tirce only. The standard route and S1
   // remain the rollback; the booking and history components are the same ones.
-  if (isTirceStorefront(store, import.meta.env.VITE_DISABLE_TIRCE_CUSTOM_VIEW === 'true')) {
+  if (customTirce) {
     const tirceServices = listTirceServices(store.id, products);
     const tirceProfessionals = professionals.filter(p => p.tenant_id === store.id).map(person => ({
       ...person,
@@ -582,6 +582,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             </button>
           </div>
         )}
+        {catalogNotice}
         <TirceStorefront
           tenantId={store.id}
           services={tirceServices}
@@ -683,10 +684,11 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           : 'bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100'
       }`}
     >
+      {sushiBill && catalogNotice}
       {sushiBill ? (
         <SushiBillStorefront products={products} categories={categories}
           logo={profile.logoUrl || store.logo_url}
-          whatsapp={profile.whatsapp || profile.phone}
+          whatsapp={profile.whatsapp?.trim() || profile.phone}
           cartCount={totalCartCount} onCart={() => setIsCartOpen(true)}
           onOrders={() => setIsOrdersHistoryOpen(true)} onProduct={setSelectedProduct} />
       ) : <>
@@ -899,6 +901,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
         />
 
         {/* PROMOCIONES & CUPONES ACTIVOS (Fase 2 Parte 2) */}
+        {coupons.status === 'error' && <CatalogNotice label="promociones" source={coupons} showCopy={false} />}
         <PublicStorePromotions
           promotions={promotions}
           selectedPromo={selectedPromo}
@@ -951,7 +954,8 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             </div>
           </div>
 
-          <CatalogView
+          {catalogNotice}
+          {showCatalog && <CatalogView
             storeType={store.store_type}
             storeName={profile.name || store.name}
             products={products}
@@ -977,15 +981,15 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             templateId={activeTemplateId}
             selectedCategoryId={selectedCategoryId}
             onSelectCategory={setSelectedCategoryId}
-          />
+          />}
         </div>
 
 
 
         {/* BLOQUE DE ATENCIÓN DIRECTA Y CONSULTAS */}
-        {(profile.whatsapp || profile.phone) && (() => {
-          const rawWa = (profile.whatsapp || profile.phone || '').replace(/\D/g, '');
-          const waNumber = rawWa.startsWith('591') ? rawWa : `591${rawWa}`;
+        {(profile.whatsapp?.trim() || profile.phone) && (() => {
+          const waNumber = whatsappNumber(profile.whatsapp?.trim() || profile.phone);
+          if (!waNumber) return null;
           return (
             <div className="my-8 sm:my-10 p-6 sm:p-8 rounded-3xl border flex flex-col sm:flex-row items-center justify-between gap-6 shadow-2xs transition bg-gradient-to-br from-white via-white to-stone-50/70 dark:from-stone-900/90 dark:via-stone-900/70 dark:to-stone-950/80 border-stone-200/90 dark:border-stone-800">
               <div className="space-y-1.5 text-center sm:text-left">
@@ -1234,22 +1238,21 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           onOrderCompleted={handleOrderCompleted}
           refreshCheckout={async () => {
             const settings = loadStorefrontSettings(store.id);
-            const [catalog, delivery, schedule, payment, coupons] = await Promise.all([
-              fetchStoreProducts(store.id), fetchStoreShipping(store.id, settings),
+            const [latest, delivery, schedule, payment, codes] = await Promise.all([
+              catalog.reload(), fetchStoreShipping(store.id, settings),
               fetchStoreScheduledOrders(store.id, settings), fetchStorePaymentSettings(store.id, settings),
-              fetchPublicActivePromotions(store.id),
+              coupons.reload(),
             ]);
-            setProducts(current => current === products ? catalog : current);
             setShipping(current => current === shipping ? delivery : current);
             setScheduledOrders(current => current === scheduledOrders ? schedule : current);
             setPaymentSettings(current => current === paymentSettings ? payment : current);
-            setPromotions(current => current === promotions ? coupons : current);
-            setSelectedPromo(current => current && current === selectedPromo
-              ? coupons.find(p => p.code === current.code) ?? null : current);
+            if (!latest || (!codes && selectedPromo)) throw new Error('No se pudo actualizar el carrito.');
           }}
           primaryColor={primaryColor}
           initialPromotion={selectedPromo}
           activePromotions={promotions}
+          promotionStatus={coupons.status}
+          retryPromotions={() => void coupons.reload()}
           onSelectPromo={handleSelectPromo}
           onRemovePromo={handleRemovePromo}
         />
@@ -1260,7 +1263,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
         <ServiceBookingModal
           tenantId={store.id}
           storeName={store.name}
-          storeWhatsapp={profile.whatsapp || profile.phone || ''}
+          storeWhatsapp={profile.whatsapp?.trim() || profile.phone || ''}
           services={products.filter(p => p.tenant_id === store.id && p.status === 'activo' &&
             p.is_available && p.attributes?.is_service !== false &&
             (directoryState !== 'ready' || staffForService(p, professionals).length > 0))}
@@ -1287,7 +1290,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
         <CustomerOrdersModal initialTab={store.store_type === 'servicios' ? 'appointments' : 'orders'}
           tenantId={store.id}
           storeName={store.name}
-          storeWhatsapp={profile.whatsapp || profile.phone || ''}
+          storeWhatsapp={profile.whatsapp?.trim() || profile.phone || ''}
           onClose={() => setIsOrdersHistoryOpen(false)}
           primaryColor={primaryColor}
         />
@@ -1318,7 +1321,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           featuredLauncher={sushiBill}
           className={sushiBill ? 'sbill-chat' : undefined}
           qrImageUrl={paymentSettings?.qrImageUrl || null}
-          storeWhatsapp={profile?.whatsapp || profile?.phone || ''}
+          storeWhatsapp={profile?.whatsapp?.trim() || profile?.phone || ''}
         />
       )}
     </div>

@@ -1,3 +1,4 @@
+import { deletionStatus } from '../CatalogRead';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Layers,
@@ -76,6 +77,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
     return () => reading.current?.abort();
   }, [loadCategories]);
 
+  const verified = !isLoading && !loadError && counts !== null;
   const busy = isLoading || isSubmitting || !!savingId || !!deletingId;
 
   const showNotification = (msg: string) => {
@@ -87,7 +89,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newCatName.trim();
-    if (!trimmed || isSubmitting) return;
+    if (!trimmed || busy || !verified) return;
 
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -177,8 +179,8 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
         setCategories(prev => prev.filter(c => c.id !== catId));
         showNotification(`Categoría "${category.name}" eliminada.`);
       } else {
-        setErrorMessage(res.error || 'Error al eliminar la categoría en el servidor.');
-        await loadCategories();
+        const actual = await loadCategories();
+        setErrorMessage(deletionStatus(actual?.categories, catId, res.error));
       }
     } finally {
       setDeletingId(null);
@@ -194,7 +196,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
             <Layers className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" />
             <span>Categorías del Catálogo</span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] dark:bg-slate-800 dark:text-slate-300 font-medium">
-              {categories.length} categorías
+              {verified ? categories.length + ' categorías' : 'Total pendiente'}
             </span>
           </h2>
           <p className="text-xs text-[#52627A] dark:text-slate-400 mt-0.5">
@@ -244,7 +246,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/60 dark:border-amber-500/40 dark:text-amber-300 text-xs flex items-center justify-between gap-2 animate-fadeIn">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600 dark:text-amber-400" />
-            <span>{loadError}</span>
+            <span>{loadError}{categories.length > 0 && ' Se muestra una copia anterior.'}</span>
           </div>
           <button
             type="button"
@@ -275,7 +277,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
           />
           <button
             type="submit"
-            disabled={busy || !newCatName.trim()}
+            disabled={!verified || busy || !newCatName.trim()}
             className="px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
           >
             {isSubmitting ? (
@@ -297,7 +299,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
       <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider">
-            Categorías Registradas ({categories.length})
+            Categorías Registradas {verified && '(' + categories.length + ')'}
           </h3>
           {isLoading && (
             <span className="text-[11px] text-[#52627A] dark:text-slate-400 flex items-center gap-1.5">
@@ -351,7 +353,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
                         />
                         <button
                           type="button"
-                          disabled={busy || !editingName.trim()}
+                          disabled={!verified || busy || !editingName.trim()}
                           onClick={() => handleSaveEdit(cat.id)}
                           className="px-2.5 py-1 rounded-lg bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50 shadow-2xs"
                         >
@@ -387,7 +389,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
                   <div className="flex items-center gap-2 flex-shrink-0 self-end sm:self-auto">
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={!verified || busy}
                       onClick={() => handleToggleStatus(cat)}
                       className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border transition cursor-pointer disabled:opacity-50 ${
                         cat.status === 'activo'
@@ -401,7 +403,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
                     {!isBeingEdited && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={!verified || busy}
                         onClick={() => handleStartEdit(cat)}
                         className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white hover:bg-[#F8FAFC] transition cursor-pointer disabled:opacity-50 shadow-2xs"
                         title="Editar nombre"
@@ -412,7 +414,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
 
                     <button
                       type="button"
-                      disabled={busy || productCount !== 0}
+                      disabled={!verified || busy || productCount !== 0}
                       onClick={() => handleDelete(cat.id)}
                       className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 transition cursor-pointer disabled:opacity-50 shadow-2xs"
                       title={deleteLabel}

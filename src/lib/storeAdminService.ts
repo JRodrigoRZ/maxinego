@@ -360,7 +360,7 @@ function loadFromStorage<T>(tenantId: string, section: string, fallback: T): T {
         }
 
         let cleanList: any[] = [];
-        if (section === 'products') {
+        if (section === 'products' || section === 'public_products') {
           cleanList = parsed
             .map((item) => sanitizeProductItem(item, tenantId))
             .filter((p): p is Product => p !== null);
@@ -368,7 +368,7 @@ function loadFromStorage<T>(tenantId: string, section: string, fallback: T): T {
           cleanList = parsed
             .map((item) => sanitizeOrderItem(item, tenantId))
             .filter((o): o is Order => o !== null);
-        } else if (section === 'categories') {
+        } else if (section === 'categories' || section === 'public_categories') {
           cleanList = parsed
             .map((item) => sanitizeCategoryItem(item, tenantId))
             .filter((c): c is Category => c !== null);
@@ -603,9 +603,11 @@ type StorefrontSettings = ReturnType<typeof loadStorefrontSettings>;
 
 // React puede pedir dos veces el catálogo durante el mismo render.
 // Compartir solo la lectura en curso y descartar la referencia cuando termine.
-function shareRead<T>(load: (tenantId: string) => Promise<T>) {
+function shareRead<T>(load: (tenantId: string, signal?: AbortSignal) => Promise<T>) {
   const pending = new Map<string, Promise<T>>();
-  return (tenantId: string) => {
+  return (tenantId: string, signal?: AbortSignal) => {
+    // Una cancelación solo debe afectar a la pantalla que la solicitó.
+    if (signal) return load(tenantId, signal);
     const previous = pending.get(tenantId);
     if (previous) return previous;
     const request = load(tenantId).finally(() => pending.delete(tenantId));
@@ -4048,7 +4050,7 @@ export function getCachedStoreCategories(tenantId: string): Category[] {
   if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
     return [];
   }
-  return loadFromStorage<Category[]>(tenantId, 'categories', []);
+  return loadFromStorage<Category[]>(tenantId, 'categories', []).filter(c => c.tenant_id === tenantId);
 }
 
 /**
@@ -4077,50 +4079,47 @@ export function getStoreCategories(tenantId: string, storeType?: StoreType): Cat
   return [];
 }
 
-/**
- * Consulta las categorías del comercio con Supabase como fuente canónica de datos.
- * Reglas:
- * 1. Aislamiento estricto: filtra por tenant_id = tenantId.
- * 2. Si Supabase devuelve categorías válidas (incluso [] vacías): actualiza caché local y retorna.
- * 3. Si Supabase devuelve [] (cero categorías): SE CONSERVA [] y NO se reinyectan datos demo.
- * 4. Si la conexión falla: recurre a la caché local existente como fallback de resiliencia.
- * 5. NO escribe datos demo en Supabase.
- */
-export const fetchStoreCategories = shareRead(readStoreCategories);
-async function readStoreCategories(tenantId: string): Promise<Category[]> {
-  if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
-    return [];
-  }
-
-  const cached = getCachedStoreCategories(tenantId);
-
-  try {
-    const { data, error } = await supabase
-      .from('categories')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .order('created_at', { ascending: true });
-
-    if (!error && Array.isArray(data)) {
-      const sanitized = data
-        .map((item) => sanitizeCategoryItem(item, tenantId))
-        .filter((c): c is Category => c !== null);
-
-      // Persistencia remota confirmada: sincronizar la caché local del tenant
-      saveToStorage(tenantId, 'categories', sanitized);
-      return sanitized;
+// Los errores y las respuestas parciales nunca sustituyen la última lectura completa.
+// La vitrina y el panel tienen distintas reglas de visibilidad y distintas copias.
+async function readCatalog<T extends { id: string; tenant_id: string }>(
+  tenantId: string, table: 'categories' | 'products' | 'promotions',
+  normalize: (row: any, tenantId: string) => T | null, storefront = false, signal?: AbortSignal
+): Promise<T[]> {
+  if (!isValidTenantId(tenantId)) throw new Error('Comercio no válido.');
+  const rows: T[] = [];
+  const page = (from: number, to: number) => {
+    signal?.throwIfAborted();
+    const query = supabase.from(table).select('*', { count: 'exact' }).eq('tenant_id', tenantId);
+    if (storefront) {
+      query.eq('status', 'activo');
+      if (table === 'products') query.eq('is_available', true);
     }
-
-    if (error) {
-      console.warn('[CentralBo StoreAdmin] Aviso al consultar categories en Supabase:', error.message);
+    if (signal) query.abortSignal(signal);
+    return query.order('created_at', { ascending: table === 'categories' }).order('id').range(from, to);
+  };
+  type Rows = QueryData<ReturnType<typeof page>>;
+  await readPages<Rows[number]>(page, row => {
+    if (row.tenant_id !== tenantId || (storefront &&
+        (row.status !== 'activo' || (table === 'products' && row.is_available !== true)))) {
+      throw new Error('No se pudo verificar la lista del comercio.');
     }
-  } catch (err) {
-    console.warn('[CentralBo StoreAdmin] Excepción al consultar categories en Supabase:', err);
-  }
-
-  // Fallback seguro ante fallo de red: caché local existente
-  return cached;
+    const item = normalize(row, tenantId);
+    if (!item || item.id !== row.id || item.tenant_id !== tenantId) {
+      throw new Error('No se pudo verificar un registro del catálogo.');
+    }
+    rows.push(item);
+  });
+  signal?.throwIfAborted();
+  saveToStorage(tenantId, storefront ? 'public_' + table : table, rows);
+  return rows;
 }
+
+export const fetchStoreCategories = shareRead((id, signal) =>
+  readCatalog(id, 'categories', sanitizeCategoryItem, false, signal));
+export const fetchPublicCategories = shareRead((id, signal) =>
+  readCatalog(id, 'categories', sanitizeCategoryItem, true, signal));
+export const getCachedPublicCategories = (id: string) =>
+  loadFromStorage<Category[]>(id, 'public_categories', []).filter(c => c.tenant_id === id && c.status === 'activo');
 
 // Solo para el panel. Leer también borradores e inactivos sin descargar el catálogo.
 // Si falta un recuento o una página, la caché no permite autorizar el borrado.
@@ -4320,27 +4319,17 @@ export async function updateStoreCategory(
   }
 }
 
-/**
- * Elimina una categoría del catálogo en Supabase.
- * Soporta firmas:
- * - deleteStoreCategory(tenantId, categoryId)
- * - deleteStoreCategory(categoryId)
- */
 export async function deleteStoreCategory(
-  tenantIdOrCategoryId: string,
-  categoryIdArg?: string
+  tenantId: string,
+  categoryId: string
 ): Promise<{ success: boolean; error?: string }> {
-  const tenantId = categoryIdArg === undefined ? null : tenantIdOrCategoryId;
-  const categoryId = categoryIdArg ?? tenantIdOrCategoryId;
-  if ((tenantId !== null && !isValidTenantId(tenantId)) ||
-      typeof categoryId !== 'string' || !categoryId.trim()) {
+  if (!isValidTenantId(tenantId) || !isValidUUID(categoryId)) {
     return { success: false, error: 'Identificador de comercio o categoría no válido.' };
   }
 
   try {
-    const query = supabase.from('categories').delete().eq('id', categoryId);
-    if (tenantId) query.eq('tenant_id', tenantId);
-    const { data, error } = await query.select('id,tenant_id').single();
+    const { data, error } = await supabase.from('categories').delete()
+      .eq('id', categoryId).eq('tenant_id', tenantId).select('id,tenant_id').single();
 
     // Otra sesión puede asignar un producto durante la confirmación del usuario.
     if (error?.code === '23503') {
@@ -4349,16 +4338,13 @@ export async function deleteStoreCategory(
         error: 'Esta categoría tiene productos asociados. Reasígnalos antes de eliminarla.',
       };
     }
-    if (error || data?.id !== categoryId || (tenantId && data.tenant_id !== tenantId)) {
+    if (error || data?.id !== categoryId || data.tenant_id !== tenantId) {
       return { success: false, error: 'No se pudo confirmar la eliminación de la categoría.' };
     }
 
     // Sincronizar caché local únicamente tras confirmación remota
-    if (tenantId && isValidTenantId(tenantId)) {
-      const currentCached = getCachedStoreCategories(tenantId);
-      const updatedList = currentCached.filter((c) => c.id !== categoryId);
-      saveToStorage(tenantId, 'categories', updatedList);
-    }
+    const currentCached = getCachedStoreCategories(tenantId);
+    saveToStorage(tenantId, 'categories', currentCached.filter(c => c.id !== categoryId));
 
     return { success: true };
   } catch (err: any) {
@@ -4392,7 +4378,7 @@ export function getCachedStoreProducts(tenantId: string): Product[] {
   if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
     return [];
   }
-  return loadFromStorage<Product[]>(tenantId, 'products', []);
+  return loadFromStorage<Product[]>(tenantId, 'products', []).filter(p => p.tenant_id === tenantId);
 }
 
 /**
@@ -4403,50 +4389,13 @@ export function getStoreProducts(tenantId: string, _storeType?: StoreType): Prod
   return getCachedStoreProducts(tenantId);
 }
 
-/**
- * Consulta los productos del comercio con Supabase como fuente canónica de datos.
- * Reglas:
- * 1. Aislamiento estricto: filtra por tenant_id = tenantId.
- * 2. Si Supabase devuelve productos válidos (incluso [] vacío): actualiza caché local y retorna.
- * 3. Si Supabase devuelve [] (cero productos): SE CONSERVA [] y NO se inyectan datos demo.
- * 4. Si la conexión falla: recurre a la caché local existente como fallback de resiliencia.
- * 5. NO escribe datos demo en Supabase.
- */
-export const fetchStoreProducts = shareRead(readStoreProducts);
-async function readStoreProducts(tenantId: string): Promise<Product[]> {
-  if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
-    return [];
-  }
-
-  const cached = getCachedStoreProducts(tenantId);
-
-  try {
-    const { data, error } = await supabase
-      .from('products')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .order('created_at', { ascending: false });
-
-    if (!error && Array.isArray(data)) {
-      const sanitized = data
-        .map((item) => sanitizeProductItem(item, tenantId))
-        .filter((p): p is Product => p !== null);
-
-      // Persistencia remota canónica confirmada: sincronizar la caché local del tenant
-      saveToStorage(tenantId, 'products', sanitized);
-      return sanitized;
-    }
-
-    if (error) {
-      console.warn('[CentralBo StoreAdmin] Aviso al consultar products en Supabase:', error.message);
-    }
-  } catch (err) {
-    console.warn('[CentralBo StoreAdmin] Excepción al consultar products en Supabase:', err);
-  }
-
-  // Fallback seguro ante fallo de red: caché local existente
-  return cached;
-}
+export const fetchStoreProducts = shareRead((id, signal) =>
+  readCatalog(id, 'products', sanitizeProductItem, false, signal));
+export const fetchPublicProducts = shareRead((id, signal) =>
+  readCatalog(id, 'products', sanitizeProductItem, true, signal));
+export const getCachedPublicProducts = (id: string) =>
+  loadFromStorage<Product[]>(id, 'public_products', []).filter(p =>
+    p.tenant_id === id && p.status === 'activo' && p.is_available);
 
 // Solo se usa cuando el comercio cambia las asignaciones explícitamente.
 // Si falla una versión o un permiso, PostgreSQL revierte la operación completa.
@@ -5014,7 +4963,7 @@ function mapDbRowToPromotion(row: any): PromotionCode {
  */
 export function getCachedStorePromotions(tenantId: string): PromotionCode[] {
   if (!tenantId) return [];
-  return loadFromStorage<PromotionCode[]>(tenantId, 'promotions', []);
+  return loadFromStorage<PromotionCode[]>(tenantId, 'promotions', []).filter(p => p.tenant_id === tenantId);
 }
 
 /**
@@ -5035,102 +4984,41 @@ export function saveStorePromotions(
   saveToStorage(tenantId, 'promotions', promos);
 }
 
-/**
- * Consulta canónica de promociones directamente desde Supabase.
- * En caso de éxito, actualiza la caché local.
- */
-export async function fetchStorePromotions(tenantId: string): Promise<PromotionCode[]> {
-  if (!tenantId || !isValidTenantId(tenantId)) {
-    return getCachedStorePromotions(tenantId);
-  }
+export const fetchStorePromotions = shareRead((id, signal) =>
+  readCatalog(id, 'promotions', row => typeof row.code === 'string' && row.code.trim()
+    ? mapDbRowToPromotion(row) : null, false, signal));
 
-  try {
-    const { data, error } = await supabase
-      .from('promotions')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      if (error.code === '42P01' || error.code === 'PGRST205' || error.message?.includes('promotions')) {
-        console.warn('[CentralBo StoreAdmin] Tabla public.promotions pendiente de migración en Supabase:', error.message);
-      } else {
-        console.error('[CentralBo StoreAdmin] Error al consultar promociones en Supabase:', error.message);
-      }
-      return getCachedStorePromotions(tenantId);
-    }
-
-    if (Array.isArray(data)) {
-      const canonicalPromotions = data.map(mapDbRowToPromotion);
-      saveStorePromotions(tenantId, canonicalPromotions);
-      return canonicalPromotions;
-    }
-  } catch (err) {
-    console.error('[CentralBo StoreAdmin] Excepción inesperada al consultar promociones:', err);
-  }
-
-  return getCachedStorePromotions(tenantId);
+export function getCachedPublicPromotions(tenantId: string): PromotionCode[] {
+  const today = promotionDay();
+  return loadFromStorage<PromotionCode[]>(tenantId, 'public_promotions', []).filter(p =>
+    p.tenant_id === tenantId && p.isActive && typeof p.code === 'string' &&
+    promotionPeriod(p.startDate, p.endDate, today) === 'current');
 }
 
-/**
- * Consulta canónica de promociones activas y vigentes para la tienda pública.
- * Fuente de verdad canónica: public.promotions.
- * Solo retorna promociones con is_active = true y dentro del rango de vigencia por fecha.
- * Actualiza la caché local no-autoritativa y nunca inyecta cupones demo o ficticios.
- */
-export async function fetchPublicActivePromotions(tenantId: string): Promise<PromotionCode[]> {
-  if (!tenantId || !isValidTenantId(tenantId)) {
-    return [];
+// La API pública aplica vigencia y permisos incluso con una sesión administrativa abierta.
+export async function fetchPublicActivePromotions(tenantId: string, signal?: AbortSignal): Promise<PromotionCode[]> {
+  if (!isValidTenantId(tenantId)) throw new Error('Comercio no válido.');
+  const res = await fetch('/api/promotions/active?tenantId=' + encodeURIComponent(tenantId), {
+    cache: 'no-store', signal,
+  });
+  const json = res.ok ? await res.json() : null;
+  if (json?.success !== true || !Array.isArray(json.promotions)) {
+    throw new Error('No se pudieron consultar las promociones.');
   }
-
-  const todayStr = promotionDay();
-  const baseUrl =
-    typeof window !== 'undefined' && window.location?.origin
-      ? ''
-      : 'http://127.0.0.1:3000';
-
-  // 1. Intentar consulta vía endpoint público seguro respaldado por el backend
-  try {
-    const res = await fetch(`${baseUrl}/api/promotions/active?tenantId=${encodeURIComponent(tenantId)}`);
-    if (res.ok) {
-      const json = await res.json().catch(() => null);
-      if (json?.success && Array.isArray(json.promotions)) {
-        const activePromos: PromotionCode[] = json.promotions;
-        saveStorePromotions(tenantId, activePromos);
-        return activePromos;
-      }
+  const today = promotionDay();
+  const seen = new Set<string>();
+  const active: PromotionCode[] = json.promotions.map((p: PromotionCode & { tenantId?: string }) => {
+    if (!p?.id || seen.has(p.id) || (p.tenant_id ?? p.tenantId) !== tenantId ||
+        typeof p.code !== 'string' || !p.code.trim() || p.isActive !== true ||
+        promotionPeriod(p.startDate, p.endDate, today) !== 'current') {
+      throw new Error('No se pudo verificar la lista de promociones.');
     }
-  } catch (err) {
-    console.warn('[CentralBo PublicStore] Aviso al consultar endpoint de promociones activas:', err);
-  }
-
-  // 2. Consulta directa sujeta a RLS. La lectura pública usa la API de promociones.
-  try {
-    const { data, error } = await supabase
-      .from('promotions')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .eq('is_active', true)
-      .lte('start_date', todayStr)
-      .gte('end_date', todayStr)
-      .order('discount_value', { ascending: false });
-
-    if (!error && Array.isArray(data)) {
-      const canonicalPromotions = data.map(mapDbRowToPromotion);
-      saveStorePromotions(tenantId, canonicalPromotions);
-      return canonicalPromotions;
-    }
-  } catch (err) {
-    console.warn('[CentralBo PublicStore] Excepción al consultar promociones en Supabase:', err);
-  }
-
-  // 3. Fallback no-autoritativo a caché local (exclusivamente activas y vigentes por fecha)
-  const cached = getCachedStorePromotions(tenantId);
-  return cached.filter(
-    (p) =>
-      p.isActive &&
-      promotionPeriod(p.startDate, p.endDate, todayStr) === 'current'
-  );
+    seen.add(p.id);
+    return { ...p, tenant_id: tenantId };
+  });
+  signal?.throwIfAborted();
+  saveToStorage(tenantId, 'public_promotions', active);
+  return active;
 }
 
 /**
@@ -5335,17 +5223,16 @@ export async function deleteStorePromotion(
   }
 
   try {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('promotions')
       .delete()
       .eq('id', promoId)
-      .eq('tenant_id', tenantId);
+      .eq('tenant_id', tenantId)
+      .select('id,tenant_id')
+      .single();
 
-    if (error) {
-      return {
-        success: false,
-        error: error.message || 'Error al eliminar la promoción en Supabase.',
-      };
+    if (error || data?.id !== promoId || data?.tenant_id !== tenantId) {
+      return { success: false, error: 'No se pudo confirmar la eliminación del cupón.' };
     }
 
     const currentCached = getCachedStorePromotions(tenantId);

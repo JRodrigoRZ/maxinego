@@ -1,3 +1,4 @@
+import { readAllPages } from '../../src/lib/readPages.js';
 import { createClient } from '@supabase/supabase-js';
 import tirceProfessionals, { publicSchedule, TENANT_ID as TIRCE_ID } from './tirce-professionals.js';
 import { validBookingDate } from '../../src/lib/bookingTime.js';
@@ -35,17 +36,19 @@ async function listProfessionals(req: any, res: any, tenantId: string) {
     if (store.data?.id !== tenantId) return res.status(200).json({ success: true, professionals: [] });
 
     const [staff, products] = await Promise.all([
-      db.from('professionals').select('id,tenant_id,name,is_active,service_ids,schedule')
-        .eq('tenant_id', tenantId).eq('is_active', true).order('name'),
-      db.from('products').select('id,tenant_id,is_service:attributes->is_service')
-        .eq('tenant_id', tenantId).eq('status', 'activo').eq('is_available', true),
+      readAllPages((from, to) => db.from('professionals')
+        .select('id,tenant_id,name,is_active,service_ids,schedule', { count: 'exact' })
+        .eq('tenant_id', tenantId).eq('is_active', true).order('name').order('id').range(from, to)),
+      readAllPages((from, to) => db.from('products')
+        .select('id,tenant_id,is_service:attributes->is_service', { count: 'exact' })
+        .eq('tenant_id', tenantId).eq('status', 'activo').eq('is_available', true)
+        .order('id').range(from, to)),
     ]);
-    if (staff.error || products.error || !staff.data || !products.data) return unavailable();
     // El alta de citas admite también servicios antiguos sin el indicador is_service.
-    const published = new Set(products.data
+    const published = new Set(products
       .filter(p => p.tenant_id === tenantId && p.is_service !== false)
       .map(p => p.id));
-    const professionals = staff.data.flatMap(p => {
+    const professionals = staff.flatMap(p => {
       if (p.tenant_id !== tenantId || p.is_active !== true || !isValidUUID(p.id) ||
           typeof p.name !== 'string' || !p.name.trim() || !Array.isArray(p.service_ids)) return [];
       const serviceIds = p.service_ids.filter((id: unknown) => isValidUUID(id) && published.has(id));

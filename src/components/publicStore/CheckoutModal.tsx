@@ -46,7 +46,6 @@ import {
 } from '../../types';
 import { CartItem, CheckoutDeliveryMethod, CheckoutPaymentMethod, PlacedOrderRecord } from './types';
 import {
-  getStorePromotions,
   getStoreOrders,
   saveStoreOrders,
   getStorePaymentSettings,
@@ -73,6 +72,8 @@ interface CheckoutModalProps {
   primaryColor?: string;
   initialPromotion?: PromotionCode | null;
   activePromotions?: PromotionCode[];
+  promotionStatus?: 'loading' | 'ready' | 'error';
+  retryPromotions?: () => void;
   onSelectPromo?: (promo: PromotionCode) => void;
   onRemovePromo?: () => void;
 }
@@ -149,6 +150,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   primaryColor = '#2563eb',
   initialPromotion = null,
   activePromotions = [],
+  promotionStatus = 'ready',
+  retryPromotions,
   onSelectPromo,
   onRemovePromo,
 }) => {
@@ -346,14 +349,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return;
     }
 
-    // 1. Buscar prioritariamente en las promociones activas canónicas provistas desde Supabase
-    let found = (activePromotions || []).find((p) => p.code.toUpperCase() === code && p.isActive);
-
-    // 2. Si no está en el listado provisto, buscar en la caché local
-    if (!found) {
-      const promos = getStorePromotions(store.id);
-      found = promos.find((p) => p.code.toUpperCase() === code && p.isActive);
+    if (promotionStatus !== 'ready') {
+      setPromoError('Espera a que se verifiquen los cupones disponibles.');
+      return;
     }
+    const found = activePromotions.find(p =>
+      p.tenant_id === store.id && p.code.toUpperCase() === code && p.isActive);
 
     if (!found) {
       setPromoError('El código promocional no existe o ya no está activo.');
@@ -1631,6 +1632,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <p className="text-xs text-stone-600 dark:text-stone-300">
                   {eligible > 0 ? `El cupón solo se aplica a los Bs ${eligible.toFixed(2)} sin oferta.`
                     : 'Los artículos en oferta no admiten cupones.'}
+                </p>
+              )}
+              {promotionStatus === 'error' && (
+                <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">
+                  No se pudieron verificar los cupones.{' '}
+                  <button type="button" className="underline" onClick={retryPromotions}>Reintentar</button>
                 </p>
               )}
               {appliedPromo ? (

@@ -4,7 +4,7 @@ import { defaultPromotionDates, promotionDay, promotionPeriod } from '../src/lib
 
 const tenantId = '11111111-1111-4111-8111-111111111111';
 const rows = ['2030-12-31', '2031-01-01'].map((day, i) => ({
-  tenant_id: tenantId, code: i ? 'ENERO' : 'DICIEMBRE', start_date: day, end_date: day,
+  id: '22222222-2222-4222-8222-22222222222' + i, tenant_id: tenantId, code: i ? 'ENERO' : 'DICIEMBRE', start_date: day, end_date: day,
   discount_type: 'fixed', discount_value: 5, min_purchase: 20, is_active: true,
 }));
 
@@ -43,7 +43,9 @@ test('Catálogo, chat y cupón coinciden al cambiar de año, sin conexiones exte
       assert.equal(q.get('is_active'), 'eq.true');
       assert.equal(q.get('start_date'), 'lte.' + day);
       assert.equal(q.get('end_date'), 'gte.' + day);
-      return Response.json(rows.filter(p => p.start_date <= day && day <= p.end_date));
+      return Response.json(rows.filter(p => p.start_date <= day && day <= p.end_date), {
+        headers: { 'Content-Range': '0-0/1' },
+      });
     }
     return Response.json([]);
   });

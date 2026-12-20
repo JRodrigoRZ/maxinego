@@ -1,3 +1,4 @@
+import { whatsappNumber } from '../../lib/orderContact';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Share2,
@@ -127,7 +128,11 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
     if (!url) return;
     let finalUrl = url;
     if (type === 'whatsapp') {
-      const cleanNumber = url.replace(/[^0-9]/g, '');
+      const cleanNumber = whatsappNumber(url);
+      if (!cleanNumber) {
+        setSaveError('Revisa el número de WhatsApp antes de probar el enlace.');
+        return;
+      }
       finalUrl = `https://wa.me/${cleanNumber}`;
     } else if (type === 'instagram') {
       const handle = url.replace('@', '').trim();
@@ -224,7 +229,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
           <div>
             <label className="block text-xs font-medium text-[#52627A] dark:text-slate-300 mb-1.5">
-              Número con Código de País (+591)
+              Número con código de país
             </label>
             <input
               type="text"

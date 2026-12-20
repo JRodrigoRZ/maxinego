@@ -1,3 +1,4 @@
+import { whatsappNumber } from '../src/lib/orderContact.js';
 import { productPricing } from '../src/lib/productPricing.js';
 import { promotionDay } from '../src/lib/promotionDates.js';
 import { createClient } from '@supabase/supabase-js';
@@ -214,8 +215,8 @@ export default async function handler(req: any, res: any) {
       payment.whatsapp ||
       '';
 
-    const cleanWhatsapp = typeof rawWhatsapp === 'string' ? rawWhatsapp.replace(/\D/g, '') : '';
-    const hasWhatsapp = cleanWhatsapp.length >= 7;
+    const cleanWhatsapp = whatsappNumber(rawWhatsapp);
+    const hasWhatsapp = Boolean(cleanWhatsapp);
     const whatsapp_tienda = hasWhatsapp ? rawWhatsapp : '';
 
     const rawQr =

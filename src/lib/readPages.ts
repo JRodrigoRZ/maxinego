@@ -24,3 +24,11 @@ export async function readPages<T extends { id: string }>(
     }
   } while (seen.size < expected);
 }
+
+export async function readAllPages<T extends { id: string }>(
+  page: (from: number, to: number) => PromiseLike<Page<T>>
+): Promise<T[]> {
+  const rows: T[] = [];
+  await readPages(page, row => rows.push(row));
+  return rows;
+}

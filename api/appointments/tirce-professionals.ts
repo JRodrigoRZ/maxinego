@@ -1,3 +1,4 @@
+import { readAllPages } from '../../src/lib/readPages.js';
 import { createClient } from '@supabase/supabase-js';
 
 // Narrow public projection for the professional expressly presented by Tirce.
@@ -39,16 +40,17 @@ export default async function handler(req: any, res: any) {
         .eq('store_type', 'servicios').in('status', ['activo', 'prueba']).maybeSingle(),
       db.from('professionals').select('id,name,service_ids,schedule')
         .eq('tenant_id', TENANT_ID).eq('id', PROFESSIONAL_ID).eq('is_active', true).maybeSingle(),
-      db.from('products').select('id').eq('tenant_id', TENANT_ID)
-        .eq('status', 'activo').eq('is_available', true),
+      readAllPages((from, to) => db.from('products')
+        .select('id,tenant_id,is_service:attributes->is_service', { count: 'exact' }).eq('tenant_id', TENANT_ID)
+        .eq('status', 'activo').eq('is_available', true).order('id').range(from, to)),
     ]);
 
-    if (store.error || professional.error || services.error) return res.status(503).json({ success: false });
+    if (store.error || professional.error) return res.status(503).json({ success: false });
     if (!store.data?.id || professional.data?.name !== CONFIRMED_NAME) {
       return res.status(200).json({ success: true, professionals: [] });
     }
 
-    const published = new Set((services.data ?? []).map((service) => service.id));
+    const published = new Set(services.filter(p => p.tenant_id === TENANT_ID && p.is_service !== false).map(p => p.id));
     const serviceIds = (Array.isArray(professional.data.service_ids) ? professional.data.service_ids : [])
       .filter((id: unknown): id is string => typeof id === 'string' && published.has(id));
     const schedule = publicSchedule(professional.data.schedule);

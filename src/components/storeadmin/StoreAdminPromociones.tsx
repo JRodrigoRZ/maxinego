@@ -1,5 +1,6 @@
+import { CatalogNotice, deletionStatus, useCatalogList } from '../CatalogRead';
 import { defaultPromotionDates } from '../../lib/promotionDates';
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Tag,
   Plus,
@@ -26,12 +27,13 @@ interface StoreAdminPromocionesProps {
   store: Store;
 }
 
-export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ store }) => {
-  // Inicializar inmediatamente con la caché local no-autoritativa para evitar parpadeos
-  const [promotions, setPromotions] = useState<PromotionCode[]>(() =>
-    getCachedStorePromotions(store.id)
-  );
-  const [loading, setLoading] = useState<boolean>(true);
+export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ store }) => (
+  <PromotionsPanel key={store.id} store={store} />
+);
+
+const PromotionsPanel: React.FC<StoreAdminPromocionesProps> = ({ store }) => {
+  const coupons = useCatalogList(store.id, getCachedStorePromotions, fetchStorePromotions);
+  const { items: promotions, setItems: setPromotions } = coupons;
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isCreating, setIsCreating] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -46,36 +48,6 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
   const [endDate, setEndDate] = useState('');
   const [minPurchase, setMinPurchase] = useState<number>(50);
 
-  // Sincronización canónica con Supabase al montar o cambiar de comercio
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadPromotions() {
-      setLoading(true);
-      setError(null);
-      try {
-        const canonicalPromos = await fetchStorePromotions(store.id);
-        if (!cancelled) {
-          setPromotions(canonicalPromos);
-        }
-      } catch (err: any) {
-        if (!cancelled) {
-          console.error('[CentralBo StoreAdmin] Error al cargar promociones:', err);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadPromotions();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [store.id]);
-
   const openNewPromotion = () => {
     if (!isCreating) {
       const defaults = defaultPromotionDates();
@@ -89,7 +61,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
   const handleCreatePromo = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanCode = newCode.trim().toUpperCase().replace(/\s+/g, '');
-    if (!cleanCode) return;
+    if (!cleanCode || isSubmitting || !coupons.ready) return;
 
     setIsSubmitting(true);
     setError(null);
@@ -120,6 +92,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
   };
 
   const handleTogglePromo = async (promo: PromotionCode) => {
+    if (isSubmitting || !coupons.ready) return;
     setIsSubmitting(true);
     setError(null);
 
@@ -146,18 +119,21 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
   };
 
   const handleDeletePromo = async (id: string, code: string) => {
+    if (isSubmitting || !coupons.ready) return;
     if (window.confirm(`¿Eliminar la promoción "${code}"?`)) {
       setIsSubmitting(true);
       setError(null);
 
+      setNotification(null);
       const result = await deleteStorePromotion(store.id, id);
-      setIsSubmitting(false);
 
       if (!result.success) {
-        setError(result.error || 'No se pudo eliminar el cupón.');
+        setError(deletionStatus(await coupons.reload(), id, result.error));
+        setIsSubmitting(false);
         return;
       }
 
+      setIsSubmitting(false);
       setPromotions((prev) => prev.filter((p) => p.id !== id));
       showNotification(`Cupón "${code}" eliminado exitosamente.`);
     }
@@ -183,7 +159,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
             <Tag className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" />
             <span>Códigos Promocionales y Descuentos</span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] dark:bg-slate-800 dark:text-slate-300 font-medium">
-              {promotions.length} {promotions.length === 1 ? 'cupón' : 'cupones'}
+              {coupons.ready ? promotions.length + (promotions.length === 1 ? ' cupón' : ' cupones') : 'Total pendiente'}
             </span>
           </h2>
           <p className="text-xs text-[#52627A] dark:text-slate-400 mt-0.5">
@@ -193,7 +169,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
 
         <button
           type="button"
-          disabled={isSubmitting}
+          disabled={isSubmitting || !coupons.ready}
           onClick={openNewPromotion}
           className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold shadow-2xs transition cursor-pointer self-start sm:self-auto"
         >
@@ -239,7 +215,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
             </h3>
             <button
               type="button"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !coupons.ready}
               onClick={() => setIsCreating(false)}
               className="text-xs text-[#52627A] hover:text-[#14213D] dark:text-slate-400 dark:hover:text-white"
             >
@@ -255,7 +231,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
               <input
                 type="text"
                 required
-                disabled={isSubmitting}
+                disabled={isSubmitting || !coupons.ready}
                 placeholder="Ej. PRIMAVERA2026"
                 value={newCode}
                 onChange={(e) => setNewCode(e.target.value)}
@@ -268,7 +244,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
                 Tipo de Descuento
               </label>
               <select
-                disabled={isSubmitting}
+                disabled={isSubmitting || !coupons.ready}
                 value={discountType}
                 onChange={(e) =>
                   setDiscountType(e.target.value as 'percentage' | 'fixed')
@@ -288,7 +264,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
                 type="number"
                 min="1"
                 required
-                disabled={isSubmitting}
+                disabled={isSubmitting || !coupons.ready}
                 value={discountValue}
                 onChange={(e) => setDiscountValue(Number(e.target.value))}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500 disabled:opacity-50"
@@ -304,7 +280,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
               <input
                 type="date"
                 required
-                disabled={isSubmitting}
+                disabled={isSubmitting || !coupons.ready}
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-mono focus:outline-none focus:border-[#1769FF] disabled:opacity-50"
@@ -318,7 +294,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
               <input
                 type="date"
                 required
-                disabled={isSubmitting}
+                disabled={isSubmitting || !coupons.ready}
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-mono focus:outline-none focus:border-[#1769FF] disabled:opacity-50"
@@ -332,7 +308,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
               <input
                 type="number"
                 min="0"
-                disabled={isSubmitting}
+                disabled={isSubmitting || !coupons.ready}
                 value={minPurchase}
                 onChange={(e) => setMinPurchase(Number(e.target.value))}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] disabled:opacity-50"
@@ -344,7 +320,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
           <div className="flex items-center justify-end gap-2 pt-2">
             <button
               type="button"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !coupons.ready}
               onClick={() => setIsCreating(false)}
               className="px-3.5 py-2 rounded-xl border border-[#DEE7F2] dark:border-slate-700 bg-white hover:bg-[#F8FAFC] dark:bg-transparent dark:hover:bg-slate-800 text-[#52627A] dark:text-slate-300 text-xs font-semibold cursor-pointer"
             >
@@ -352,7 +328,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !coupons.ready}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer shadow-2xs"
             >
               {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -362,18 +338,10 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
         </form>
       )}
 
-      {/* Estado de Carga Inicial */}
-      {loading && promotions.length === 0 && (
-        <div className="py-12 flex flex-col items-center justify-center space-y-2.5">
-          <Loader2 className="w-7 h-7 text-[#1769FF] dark:text-indigo-400 animate-spin" />
-          <p className="text-xs text-[#52627A] dark:text-slate-400 font-medium">
-            Consultando promociones del comercio en Supabase...
-          </p>
-        </div>
-      )}
+      <CatalogNotice label="promociones" source={coupons} />
 
       {/* Estado Vacío Real (Sin Fallbacks Ficticios) */}
-      {!loading && promotions.length === 0 && !isCreating && (
+      {coupons.ready && promotions.length === 0 && !isCreating && (
         <div className="p-8 rounded-2xl bg-white dark:bg-slate-950/50 border border-[#DEE7F2] dark:border-slate-800/80 shadow-2xs text-center space-y-3.5">
           <div className="w-12 h-12 rounded-2xl bg-[#EEF4FF] dark:bg-indigo-500/10 border border-blue-100 dark:border-indigo-500/20 flex items-center justify-center text-[#1769FF] dark:text-indigo-400 mx-auto">
             <Tag className="w-6 h-6" />
@@ -417,6 +385,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
                     </span>
                     <button
                       type="button"
+                      disabled={!coupons.ready}
                       onClick={() => copyPromoCode(promo.code)}
                       className="p-1 text-[#52627A] hover:text-[#14213D] dark:text-slate-400 dark:hover:text-white transition cursor-pointer"
                       title="Copiar código"
@@ -462,7 +431,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
               <div className="pt-3 mt-3 border-t border-[#DEE7F2] dark:border-slate-800/80 flex items-center justify-between">
                 <button
                   type="button"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !coupons.ready}
                   onClick={() => handleTogglePromo(promo)}
                   className="text-xs text-[#52627A] hover:text-[#14213D] dark:text-slate-400 dark:hover:text-white font-medium cursor-pointer disabled:opacity-50"
                 >
@@ -471,7 +440,7 @@ export const StoreAdminPromociones: React.FC<StoreAdminPromocionesProps> = ({ st
 
                 <button
                   type="button"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !coupons.ready}
                   onClick={() => handleDeletePromo(promo.id, promo.code)}
                   className="text-xs text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 font-medium cursor-pointer flex items-center gap-1 disabled:opacity-50"
                 >

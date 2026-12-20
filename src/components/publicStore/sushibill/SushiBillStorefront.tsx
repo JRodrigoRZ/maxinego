@@ -1,3 +1,4 @@
+import { whatsappNumber } from '../../../lib/orderContact';
 import { productPricing } from '../../../lib/productPricing';
 import { History, MessageCircle, ShoppingBag } from 'lucide-react';
 import type { Category, Product, Store } from '../../../types';
@@ -51,9 +52,7 @@ const go = (key: string) => document.getElementById(key)?.scrollIntoView({ block
 export function SushiBillStorefront({ products, categories, logo, whatsapp, cartCount, onCart, onOrders, onProduct }: Props) {
   const groups = sushiBillMenu(products, categories);
   const extras = groups.find(group => group.key === 'extras')?.items.filter(p => p.attributes?.sushiBillCoverage === true) ?? [];
-  const digits = whatsapp?.replace(/\D/g, '') ?? '';
-  const number = /^\d{8}$/.test(digits) ? '591' + digits : /^591\d{8}$/.test(digits) ? digits : '';
-  const local = number.slice(3);
+  const number = whatsappNumber(whatsapp);
   const wa = number ? 'https://wa.me/' + number : '';
 
   return <div className="sbill">
@@ -105,7 +104,7 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
     <div className="sbill-dark">
       <footer className="sbill-wrap sbill-footer" id="sbill-pedidos">
         {wa && <div className="sbill-contact">
-          <div><div className="sbill-eyebrow">Pedidos por WhatsApp</div><strong>+591 {local}</strong></div>
+          <div><div className="sbill-eyebrow">Pedidos por WhatsApp</div><strong>+{number}</strong></div>
           <a className="sbill-cta" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={17} /> WhatsApp</a>
         </div>}
         <div className="sbill-credit"><a href="/"><strong>MaxiNego</strong><span aria-hidden="true"> · </span><span>Crea tu tienda</span></a></div>

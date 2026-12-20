@@ -1,3 +1,4 @@
+import { readAllPages } from '../../src/lib/readPages.js';
 import { promotionDay } from '../../src/lib/promotionDates.js';
 import { createClient } from '@supabase/supabase-js';
 
@@ -78,24 +79,20 @@ export default async function handler(req: any, res: any) {
     // 2. Consultar promociones activas y vigentes
     const todayStr = promotionDay();
 
-    const { data: promos, error: promoErr } = await supabase
+    const promos = await readAllPages((from, to) => supabase
       .from('promotions')
-      .select('id, tenant_id, code, discount_type, discount_value, start_date, end_date, min_purchase, is_active, created_at, updated_at')
+      .select('id, tenant_id, code, discount_type, discount_value, start_date, end_date, min_purchase, is_active, created_at, updated_at', { count: 'exact' })
       .eq('tenant_id', tenantId)
       .eq('is_active', true)
       .lte('start_date', todayStr)
       .gte('end_date', todayStr)
-      .order('discount_value', { ascending: false });
+      .order('discount_value', { ascending: false }).order('id').range(from, to));
 
-    if (promoErr) {
-      console.error('[API Promotions] Error al consultar promotions en Supabase:', promoErr.message);
-      return res.status(500).json({
-        success: false,
-        error: 'Error al consultar promociones en la base de datos.',
-      });
+    if (promos.some(row => row.tenant_id !== tenantId || !row.is_active ||
+        row.start_date > todayStr || row.end_date < todayStr)) {
+      return res.status(503).json({ success: false, error: 'No se pudieron verificar los cupones.' });
     }
-
-    const mappedPromotions = (promos || []).map((row: any) => ({
+    const mappedPromotions = promos.map(row => ({
       id: row.id,
       tenantId: row.tenant_id,
       code: row.code,

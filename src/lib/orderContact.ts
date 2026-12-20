@@ -4,10 +4,15 @@ export function whatsappNumber(value: unknown): string {
   if (typeof value !== 'string') return '';
   const text = value.trim();
   if (!/^\+?[\d ().-]+$/.test(text)) return '';
-  const digits = text.replace(/\D/g, '');
-  if (digits.length < 7 || digits.length > 15 || /^0+$/.test(digits)) return '';
-  if (text.startsWith('+') || digits.startsWith('591')) return digits;
-  return digits.length <= 8 ? '591' + digits : digits;
+  const international = text.startsWith('+') || text.startsWith('00');
+  const digits = text.replace(/^00/, '').replace(/\D/g, '');
+  if (!/^[1-9]\d{6,14}$/.test(digits)) return '';
+  // Solo a un número local de ocho dígitos se le agrega el prefijo boliviano.
+  if (!international && digits.length === 8) return '591' + digits;
+  if (digits.startsWith('591')) return digits.length === 11 ? digits : '';
+  if (!international && digits.length < 9) return '';
+  if (digits.startsWith('1') && digits.length !== 11) return '';
+  return digits;
 }
 
 // La respuesta del alta ya validó el comercio y tomó el destino de su perfil.

@@ -1,3 +1,4 @@
+import { whatsappNumber } from '../../../lib/orderContact';
 import type { Product, ProfessionalItem, Store } from '../../../types';
 
 const TIRCE_TENANT_ID = '9e371582-a1a4-4bcf-bc8a-f389906c51a8';
@@ -49,10 +50,9 @@ export function tirceHours(schedule: ProfessionalItem['schedule']) {
 // Tirce's seed profile contains an example phone. Don't send visitors there.
 export function tirceContact(...numbers: (string | null | undefined)[]) {
   for (const number of numbers) {
-    const digits = (number ?? '').replace(/\D/g, '');
-    if (/^(?:591)?[67]\d{7}$/.test(digits) && !/^(?:591)?70000000$/.test(digits)) {
-      return digits.length === 8 ? '591' + digits : digits;
-    }
+    const digits = whatsappNumber(number);
+    if (!digits || digits === '59170000000') continue;
+    if (!digits.startsWith('591') || /^591[67]\d{7}$/.test(digits)) return digits;
   }
   return '';
 }

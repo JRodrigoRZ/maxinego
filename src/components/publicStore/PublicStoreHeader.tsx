@@ -1,3 +1,4 @@
+import { whatsappNumber } from '../../lib/orderContact';
 import React, { useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import {
@@ -73,10 +74,9 @@ export const PublicStoreHeader: React.FC<PublicStoreHeaderProps> = ({
   const scheduleStatus = calculateScheduleStatus(schedule);
 
   // Limpiar teléfono para enlace directo a WhatsApp
-  const rawWaPhone = profile.whatsapp || profile.phone || '';
-  const cleanPhone = rawWaPhone.replace(/\D/g, '');
+  const cleanPhone = whatsappNumber(profile.whatsapp?.trim() || profile.phone);
   const waUrl = cleanPhone
-    ? `https://wa.me/${cleanPhone.startsWith('591') ? cleanPhone : '591' + cleanPhone}`
+    ? `https://wa.me/${cleanPhone}`
     : null;
 
   // Tipos de vertical de negocio

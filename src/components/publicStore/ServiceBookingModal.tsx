@@ -1,3 +1,4 @@
+import { whatsappNumber } from '../../lib/orderContact';
 import { staffForService } from '../../lib/serviceAssignments';
 import { productPricing } from '../../lib/productPricing';
 import { appointmentEmail } from '../../lib/appointmentReceipt';
@@ -300,7 +301,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
     setIsSubmitted(true);
   };
 
-  const cleanWhatsapp = (storeWhatsapp || '').replace(/\D/g, '');
+  const cleanWhatsapp = whatsappNumber(storeWhatsapp);
 
   const formatEndTime = (startTimeStr: string, durationMin: number) => {
     const [h, m] = startTimeStr.split(':').map(Number);
@@ -329,7 +330,7 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
 ⚠️ _Comprendo que la cita se encuentra *pendiente de confirmación* por el profesional. Quedo atento a su respuesta para confirmar._ Muchas gracias.`;
 
     const waUrl = cleanWhatsapp
-      ? `https://wa.me/${cleanWhatsapp.startsWith('591') ? cleanWhatsapp : '591' + cleanWhatsapp}?text=${encodeURIComponent(waText)}`
+      ? `https://wa.me/${cleanWhatsapp}?text=${encodeURIComponent(waText)}`
       : null;
 
     return (

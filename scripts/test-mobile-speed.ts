@@ -38,7 +38,7 @@ test('Una consulta de configuración por apertura y lecturas simultáneas separa
     const table = url.pathname.split('/').pop();
     const id = url.searchParams.get(table === 'stores' ? 'id' : 'tenant_id')!.slice(3);
     calls.push(table + '/' + id);
-    if (table !== 'stores') return Response.json([]);
+    if (table !== 'stores') return Response.json([], { headers: { 'Content-Range': '*/0' } });
     return Response.json([{ id, name: 'Local ' + id, plan_id: 'basic', profile: {},
       appearance: {}, payment_settings: { bankTransfer: true, qrSimple: false, cashOnDelivery: false },
       scheduled_orders: {}, schedule: [], shipping: {}, vertical_config: {} }]);

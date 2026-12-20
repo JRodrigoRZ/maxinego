@@ -1,3 +1,4 @@
+import { CatalogNotice, deletionStatus, useCatalogList } from '../CatalogRead';
 import { assignmentChanges, fitsService, staffForService, type AssignmentChange } from '../../lib/serviceAssignments';
 import { useAgendaList, AgendaReadNotice } from './AgendaRead';
 import { productPricing } from '../../lib/productPricing';
@@ -57,12 +58,12 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
 );
 
 const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
-  const [products, setProducts] = useState<Product[]>(() =>
-    getCachedStoreProducts(store.id)
-  );
-  const [categories, setCategories] = useState<Category[]>(() =>
-    getCachedStoreCategories(store.id)
-  );
+  const catalog = useCatalogList(store.id, getCachedStoreProducts, fetchStoreProducts);
+  const groups = useCatalogList(store.id, getCachedStoreCategories, fetchStoreCategories);
+  const { items: products, setItems: setProducts } = catalog;
+  const categories = groups.items;
+  const [deleting, setDeleting] = useState(false);
+  const locked = !catalog.ready || !groups.ready || deleting;
   const serviceStore = store.store_type === 'servicios';
   const staff = useAgendaList(serviceStore ? store.id : '', getStoreProfessionals, fetchAgendaProfessionals);
   const professionals = staff.ready ? staff.items.filter(person => person.tenant_id === store.id) : [];
@@ -73,37 +74,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
     setAssignmentError('');
     if (serviceStore) staff.retry();
   };
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
-
-  // El catálogo se carga aunque la agenda necesite reintentar.
-  useEffect(() => {
-    let mounted = true;
-    setIsLoading(true);
-
-    Promise.all([
-      fetchStoreProducts(store.id),
-      fetchStoreCategories(store.id),
-    ])
-      .then(([remoteProds, remoteCats]) => {
-        if (!mounted) return;
-        if (Array.isArray(remoteProds)) {
-          setProducts(remoteProds);
-        }
-        if (Array.isArray(remoteCats)) {
-          setCategories(remoteCats);
-        }
-        setIsLoading(false);
-      })
-      .catch((err) => {
-        console.warn('[CatalogoProductos] Error al consultar catálogo en Supabase:', err);
-        if (mounted) setIsLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [store.id]);
 
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
@@ -382,7 +353,10 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
   };
 
   const handleDelete = async (id: string) => {
+    if (locked) return;
     if (window.confirm('¿Estás seguro de eliminar este producto del catálogo?')) {
+      setDeleting(true);
+      setNotification(null);
       setDeleteError('');
       const res = await deleteStoreProduct(store.id, id);
       setPendingPhotos(pendingPhotoCount(store.id));
@@ -390,12 +364,14 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
         setProducts((prev) => prev.filter((p) => p.id !== id));
         showNotification('Producto eliminado correctamente.');
       } else {
-        setDeleteError(res.error || 'Error al eliminar el producto.');
+        setDeleteError(deletionStatus(await catalog.reload(), id, res.error));
       }
+      setDeleting(false);
     }
   };
 
   const handleToggleAvailability = async (p: Product) => {
+    if (locked) return;
     if (serviceStore && p.attributes?.is_service !== false && !p.is_available && p.status === 'activo') {
       try {
         const latest = await fetchAgendaProfessionals(store.id);
@@ -419,7 +395,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentProduct || isSaving) return;
+    if (!currentProduct || isSaving || locked) return;
 
     // 1. Validación runtime estricta de Nombre
     if (
@@ -709,7 +685,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
             <Package className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" />
             <span>Catálogo de Productos</span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] dark:bg-slate-800 dark:text-slate-300 font-medium">
-              {products.length} productos
+              {catalog.ready ? products.length + ' productos' : 'Total pendiente'}
             </span>
           </h2>
           <p className="text-xs text-[#52627A] dark:text-slate-400 mt-0.5">
@@ -720,6 +696,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
 
         <button
           type="button"
+          disabled={locked}
           onClick={handleOpenCreate}
           className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold shadow-2xs transition cursor-pointer self-start sm:self-auto"
         >
@@ -794,8 +771,10 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
 
       {serviceStore && <AgendaReadNotice label="profesionales" source={staff} />}
 
+      <CatalogNotice label="productos" source={catalog} />
+      <CatalogNotice label="categorías" source={groups} />
       {/* Grid de Productos */}
-      {filteredProducts.length === 0 ? (
+      {!filteredProducts.length && !catalog.ready ? null : filteredProducts.length === 0 ? (
         <div className="p-12 text-center rounded-2xl bg-white dark:bg-slate-950/30 border border-dashed border-[#DEE7F2] dark:border-slate-800 space-y-3">
           <Package className="w-10 h-10 text-[#94A3B8] dark:text-slate-400 mx-auto" />
           <p className="text-sm font-semibold text-[#14213D] dark:text-white">No se encontraron productos</p>
@@ -956,6 +935,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                 <div className="pt-4 mt-3 border-t border-[#DEE7F2] dark:border-slate-800/80 flex items-center justify-between gap-2">
                   <button
                     type="button"
+                    disabled={locked}
                     onClick={() => handleToggleAvailability(product)}
                     className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
                       product.is_available
@@ -984,6 +964,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                     {/* Editar */}
                     <button
                       type="button"
+                      disabled={locked}
                       onClick={() => handleOpenEdit(product)}
                       className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white hover:bg-[#F8FAFC] transition cursor-pointer shadow-2xs"
                       title="Editar producto"
@@ -994,6 +975,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                     {/* Eliminar */}
                     <button
                       type="button"
+                      disabled={locked}
                       onClick={() => handleDelete(product.id)}
                       className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 transition cursor-pointer shadow-2xs"
                       title="Eliminar producto"

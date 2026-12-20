@@ -1,3 +1,4 @@
+import { whatsappNumber } from '../../lib/orderContact';
 import { useAuth } from '../../context/AuthContext';
 import { BuyerAccess } from './BuyerAccess';
 import { BuyerHistory } from './BuyerHistory';
@@ -47,7 +48,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
   const storeAppointments = guest ? getCustomerAppointments(tenantId) : [];
   const contrastColor = getContrastColor(primaryColor);
 
-  const cleanWhatsapp = (storeWhatsapp || '').replace(/\D/g, '');
+  const cleanWhatsapp = whatsappNumber(storeWhatsapp);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -218,7 +219,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
 
                     {cleanWhatsapp && (
                       <a
-                        href={`https://wa.me/${cleanWhatsapp.startsWith('591') ? cleanWhatsapp : '591' + cleanWhatsapp}?text=${encodeURIComponent(`Hola ${storeName}, consulto por el estado de mi pedido ${order.reference}`)}`}
+                        href={`https://wa.me/${cleanWhatsapp}?text=${encodeURIComponent(`Hola ${storeName}, consulto por el estado de mi pedido ${order.reference}`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 text-xs font-semibold transition border border-emerald-500/30"
@@ -277,7 +278,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
 
                     {cleanWhatsapp && (
                       <a
-                        href={`https://wa.me/${cleanWhatsapp.startsWith('591') ? cleanWhatsapp : '591' + cleanWhatsapp}?text=${encodeURIComponent(`Hola ${storeName}, consulto por mi solicitud de cita para ${app.serviceName} el día ${app.date} a las ${app.time}`)}`}
+                        href={`https://wa.me/${cleanWhatsapp}?text=${encodeURIComponent(`Hola ${storeName}, consulto por mi solicitud de cita para ${app.serviceName} el día ${app.date} a las ${app.time}`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 text-xs font-semibold transition border border-emerald-500/30"

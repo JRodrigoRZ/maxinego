@@ -72,12 +72,15 @@ test('Agenda pública sin sesión ni acceso a datos reales', async t => {
     if (table === 'appointments' || table === 'appointment_blocks') {
       return Response.json({ message: 'privado' }, { status: 400 });
     }
+    const page = <T extends { id: string }>(rows: T[]) => Response.json(rows, {
+      headers: { 'Content-Range': '0-' + (rows.length - 1) + '/' + rows.length },
+    });
     const id = q.tenant_id.slice(3);
     assert.ok(id === shop || id === tirce);
     if (table === 'products') {
       assert.equal(q.status, 'eq.activo');
       assert.equal(q.is_available, 'eq.true');
-      return Response.json([{ id: service, tenant_id: id, is_service: true },
+      return page([{ id: service, tenant_id: id, is_service: true },
         { id: product, tenant_id: id, is_service: false }, { id: foreign, tenant_id: foreign }]);
     }
     assert.equal(table, 'professionals');
@@ -93,9 +96,10 @@ test('Agenda pública sin sesión ni acceso a datos reales', async t => {
       return Response.json([{ ...person, name: mode === 'other' ? 'Otra persona' : 'Jacqueline Gutiérrez Quiroga',
         service_ids: [service] }]);
     }
-    return Response.json([person, { ...person, tenant_id: foreign }, { ...person, is_active: false },
+    return page([person, { ...person, tenant_id: foreign }, { ...person, is_active: false },
       { ...person, service_ids: [foreign,product] }, { ...person, schedule: [] },
-      { ...person, schedule: [schedule[1],schedule[1]] }]);
+      { ...person, schedule: [schedule[1],schedule[1]] }].map((row, i) =>
+        i === 0 ? row : { ...row, id: '20000000-0000-4000-8000-' + String(i).padStart(12, '0') }));
   });
 
   await t.test('Tienda estándar, profesionales y servicios aislados, sin campos privados', async () => {
