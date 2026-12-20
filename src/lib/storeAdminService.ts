@@ -1,3 +1,4 @@
+import { retireProductPhotos } from './productImages';
 import type { QueryData } from '@supabase/supabase-js';
 import { readPages } from './readPages';
 import { buyerHeaders } from './buyerHistory';
@@ -1253,47 +1254,8 @@ export interface UploadProductImageResult {
   error?: string;
 }
 
-/**
- * Determina si una URL pertenece al bucket 'product-images' de Supabase Storage.
- */
-export function isProductStorageUrl(url: string | null | undefined): boolean {
-  if (!url || typeof url !== 'string') return false;
-  return (
-    url.includes('/storage/v1/object/public/product-images/') ||
-    url.includes('/product-images/')
-  );
-}
-
-/**
- * Extrae la ruta de almacenamiento relativa dentro de 'product-images' para un tenant específico.
- * Garantiza estrictamente el prefijo {tenantId}/ para evitar cualquier manipulación cross-tenant.
- */
-export function extractStoragePathFromProductUrl(
-  url: string,
-  tenantId: string
-): string | null {
-  if (!isProductStorageUrl(url)) return null;
-  const marker = '/product-images/';
-  const idx = url.indexOf(marker);
-  if (idx === -1) return null;
-  const rawPath = url.substring(idx + marker.length).split('?')[0];
-  const cleanTenantId = tenantId.trim();
-  if (rawPath.startsWith(`${cleanTenantId}/`)) {
-    return rawPath;
-  }
-  return null;
-}
-
-/**
- * Sube la imagen principal de un producto al bucket público 'product-images' de Supabase Storage.
- *
- * Reglas de Seguridad y Consistencia:
- * 1. Valida tenantId y productId en formato UUID.
- * 2. Valida tamaño (<= 5 MB) y formatos permitidos (PNG, JPEG, WEBP).
- * 3. Aislamiento estricto por tenant en el path: '{cleanTenantId}/{cleanProductId}.{ext}'.
- * 4. Limpia archivos obsoletos con extensión diferente para el mismo producto.
- * 5. Obtiene la URL pública canónica generada por Supabase Storage.
- */
+// Cada subida prepara una versión nueva. El archivo anterior sigue disponible
+// hasta que Supabase confirma el cambio de producto y deja de estar en uso.
 export async function uploadProductImage(
   tenantId: string,
   productId: string,
@@ -1336,7 +1298,7 @@ export async function uploadProductImage(
   const cleanTenantId = tenantId.trim();
   const cleanProductId = productId.trim();
   const slotSuffix = typeof slotIndex === 'number' && slotIndex > 0 ? `_slot${slotIndex}` : '';
-  const targetFileName = `${cleanProductId}${slotSuffix}.${ext}`;
+  const targetFileName = `${cleanProductId}${slotSuffix}_${crypto.randomUUID()}.${ext}`;
   const targetPath = `${cleanTenantId}/${targetFileName}`;
 
   const readAsDataUrl = (): Promise<string> =>
@@ -1348,42 +1310,17 @@ export async function uploadProductImage(
     });
 
   try {
-    // 1. Subir archivo al bucket product-images (upsert reemplaza archivo con idéntico nombre)
     const { error: uploadError } = await supabase.storage
       .from('product-images')
       .upload(targetPath, file, {
         contentType: normalizedType,
         cacheControl: '3600',
-        upsert: true,
+        upsert: false,
       });
 
     if (uploadError) {
       console.warn('[CentralBo StoreAdmin] Almacenamiento remoto no disponible o falló:', uploadError.message);
     } else {
-      // 2. Limpieza de extensiones previas obsoletas para este producto dentro de la carpeta del tenant
-      try {
-        const { data: existingFiles } = await supabase.storage
-          .from('product-images')
-          .list(cleanTenantId);
-
-        if (existingFiles && Array.isArray(existingFiles) && existingFiles.length > 0) {
-          const obsoletePrefix = `${cleanProductId}${slotSuffix}.`;
-          const obsoleteFiles = existingFiles
-            .filter(
-              (item) =>
-                item.name.startsWith(obsoletePrefix) && item.name !== targetFileName
-            )
-            .map((item) => `${cleanTenantId}/${item.name}`);
-
-          if (obsoleteFiles.length > 0) {
-            await supabase.storage.from('product-images').remove(obsoleteFiles);
-          }
-        }
-      } catch (cleanupErr) {
-        console.warn('[uploadProductImage] Advertencia no bloqueante al limpiar imágenes obsoletas:', cleanupErr);
-      }
-
-      // 3. Obtener URL pública oficial
       const { data: urlData } = supabase.storage
         .from('product-images')
         .getPublicUrl(targetPath);
@@ -1413,44 +1350,6 @@ export async function uploadProductImage(
       success: false,
       error: fallbackErr?.message || 'Error al procesar la imagen seleccionada.',
     };
-  }
-}
-
-/**
- * Elimina una imagen del bucket 'product-images' si corresponde a Supabase Storage.
- * Si es una URL externa (ej. Unsplash), no realiza ninguna acción en Storage y retorna éxito.
- */
-export async function deleteProductImage(
-  tenantId: string,
-  urlOrPath: string
-): Promise<{ success: boolean; error?: string }> {
-  if (!tenantId || !urlOrPath || typeof urlOrPath !== 'string') {
-    return { success: true };
-  }
-
-  const cleanTenantId = tenantId.trim();
-  const targetPath =
-    extractStoragePathFromProductUrl(urlOrPath, cleanTenantId) ||
-    (urlOrPath.startsWith(`${cleanTenantId}/`) ? urlOrPath : null);
-
-  // Si no pertenece a product-images de este tenant, omitir
-  if (!targetPath) {
-    return { success: true };
-  }
-
-  try {
-    const { error } = await supabase.storage
-      .from('product-images')
-      .remove([targetPath]);
-
-    if (error) {
-      console.warn('[deleteProductImage] Error al eliminar imagen de Storage:', error.message);
-      return { success: false, error: error.message };
-    }
-    return { success: true };
-  } catch (err: any) {
-    console.warn('[deleteProductImage] Excepción al eliminar imagen de Storage:', err);
-    return { success: false, error: err?.message };
   }
 }
 
@@ -4784,19 +4683,8 @@ export async function updateStoreProduct(
         : null;
   }
 
-  if (updates.images !== undefined) {
-    const rawImages = Array.isArray(updates.images)
-      ? updates.images.filter((img): img is string => typeof img === 'string' && Boolean(img.trim())).slice(0, 3)
-      : [];
-    const currentAttrs = (payload.attributes as Record<string, unknown>) || {};
-    currentAttrs.images = rawImages;
-    payload.attributes = currentAttrs;
-    if (rawImages.length > 0) {
-      payload.image_url = rawImages[0];
-    } else if (updates.image_url === undefined) {
-      payload.image_url = null;
-    }
-  }
+  const images = updates.images?.filter(img => typeof img === 'string' && img.trim()).slice(0, 3);
+  if (images) payload.image_url = images[0] || null;
 
   if (updates.status !== undefined) {
     payload.status =
@@ -4819,13 +4707,30 @@ export async function updateStoreProduct(
   }
 
   try {
-    const { data, error } = await supabase
-      .from('products')
-      .update(payload)
-      .eq('id', productId)
-      .eq('tenant_id', tenantId)
-      .select('*')
-      .maybeSingle();
+    // La copia del navegador puede ser anterior a una edición desde otro dispositivo.
+    const changesPhotos = images !== undefined || updates.image_url !== undefined || updates.attributes !== undefined;
+    const previous = changesPhotos ? await supabase.from('products')
+      .select('id,tenant_id,image_url,attributes,updated_at')
+      .eq('tenant_id', tenantId).eq('id', productId).single() : null;
+    const before = previous?.data;
+    if (previous && (previous.error || !before?.updated_at || before.id !== productId ||
+        before.tenant_id !== tenantId || (updates.updated_at && before.updated_at !== updates.updated_at))) {
+      return { success: false, error: 'No se pudo verificar la versión del producto. Actualiza el catálogo antes de editar.' };
+    }
+    if (images) {
+      const attrs: Record<string, unknown> = {
+        ...(before?.attributes || {}),
+        ...(payload.attributes as Record<string, unknown> | undefined),
+        images,
+      };
+      // La lista vigente sustituye también el formato anterior de galería.
+      if (Array.isArray(attrs.gallery_images)) attrs.gallery_images = images;
+      payload.attributes = attrs;
+    }
+
+    let query = supabase.from('products').update(payload).eq('id', productId).eq('tenant_id', tenantId);
+    if (before) query = query.eq('updated_at', before.updated_at);
+    const { data, error } = await query.select('*').single();
 
     if (error) {
       console.error('[CentralBo StoreAdmin] Error al actualizar producto en Supabase:', error);
@@ -4835,11 +4740,10 @@ export async function updateStoreProduct(
       };
     }
 
-    if (!data) {
-      return {
-        success: false,
-        error: 'No se encontró el producto o no se poseen permisos para modificarlo.',
-      };
+    if (data?.id !== productId || data?.tenant_id !== tenantId ||
+        ('image_url' in payload && data.image_url !== payload.image_url) ||
+        (images && JSON.stringify(data.attributes?.images) !== JSON.stringify(images))) {
+      return { success: false, error: 'No se confirmó la edición. Actualiza el catálogo antes de volver a intentarlo.' };
     }
 
     const updatedProduct = sanitizeProductItem(data, tenantId);
@@ -4852,6 +4756,7 @@ export async function updateStoreProduct(
     const updatedList = currentCached.map((p) => (p.id === productId ? updatedProduct : p));
     saveToStorage(tenantId, 'products', updatedList);
 
+    if (before) await retireProductPhotos(tenantId, before, data);
     return { success: true, product: updatedProduct };
   } catch (err: any) {
     console.error('[CentralBo StoreAdmin] Excepción al actualizar producto en Supabase:', err);
@@ -4876,39 +4781,34 @@ export async function deleteStoreProduct(
     return { success: false, error: 'Identificador de comercio (tenantId) no válido.' };
   }
 
-  if (!productId || typeof productId !== 'string') {
+  if (!isValidUUID(productId)) {
     return { success: false, error: 'Identificador de producto no válido.' };
   }
 
   try {
-    // Si el producto poseía una imagen en el bucket product-images, eliminarla de Storage de forma no bloqueante
-    const existingCached = getCachedStoreProducts(tenantId);
-    const existingProd = existingCached.find((p) => p.id === productId);
-    if (existingProd?.image_url) {
-      deleteProductImage(tenantId, existingProd.image_url).catch((cleanupErr) =>
-        console.warn('[deleteStoreProduct] Advertencia al limpiar imagen de Storage:', cleanupErr)
-      );
-    }
-
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('products')
       .delete()
       .eq('id', productId)
-      .eq('tenant_id', tenantId);
+      .eq('tenant_id', tenantId)
+      .select('id,tenant_id,image_url,attributes')
+      .single();
 
-    if (error) {
-      console.error('[CentralBo StoreAdmin] Error al eliminar producto en Supabase:', error);
+    if (error?.code === '23503') {
       return {
         success: false,
-        error: error.message || 'Error al eliminar el producto en el servidor.',
+        error: 'El producto está vinculado a otros registros. Puedes desactivarlo para conservar su historial y sus fotos.',
       };
+    }
+    if (error || data?.id !== productId || data?.tenant_id !== tenantId) {
+      return { success: false, error: 'No se confirmó la eliminación. Actualiza el catálogo antes de reintentar.' };
     }
 
     // Sincronizar caché local únicamente tras confirmación remota
     const currentCached = getCachedStoreProducts(tenantId);
     const updatedList = currentCached.filter((p) => p.id !== productId);
     saveToStorage(tenantId, 'products', updatedList);
-
+    await retireProductPhotos(tenantId, data);
     return { success: true };
   } catch (err: any) {
     console.error('[CentralBo StoreAdmin] Excepción al eliminar producto en Supabase:', err);

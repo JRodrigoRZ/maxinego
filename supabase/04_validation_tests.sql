@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura tras buyer_history.
+-- Comparación de solo lectura con la estructura tras guard_product_images.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -19,10 +19,20 @@ WITH tablas AS (
     ('restricciones PK/FK/UNIQUE/CHECK', 51, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
     ('claves foráneas', 17, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
     ('índices', 46, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
-    ('funciones públicas', 11, (SELECT count(*) FROM rutinas)),
+    ('funciones públicas', 12, (SELECT count(*) FROM rutinas)),
     ('disparadores activos', 17, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
     ('políticas public', 43, (SELECT count(*) FROM reglas WHERE schemaname='public')),
-    ('políticas storage.objects', 9, (SELECT count(*) FROM reglas WHERE schemaname='storage')),
+    ('políticas storage.objects', 10, (SELECT count(*) FROM reglas WHERE schemaname='storage')),
+    ('protección de fotos de productos', 1, (SELECT count(*) FROM reglas
+      WHERE schemaname='storage' AND tablename='objects' AND policyname='product_images_protect_references'
+      AND cmd='DELETE' AND permissive='RESTRICTIVE' AND 'authenticated'=ANY(roles)
+      AND qual LIKE '%product_image_state%')),
+    ('consulta de referencias de fotos', 2, (SELECT count(*) FROM pg_proc
+      WHERE ((oid=to_regprocedure('public.product_image_cleanup_state(text)') AND NOT prosecdef)
+        OR (oid=to_regprocedure('maxinego_internal.product_image_state(text)') AND prosecdef))
+      AND 'search_path=pg_catalog'=ANY(proconfig)
+      AND has_function_privilege('authenticated',oid,'EXECUTE')
+      AND NOT has_function_privilege('anon',oid,'EXECUTE'))),
     ('acceso a pagos de suscripción', 1, (SELECT count(*) FROM tablas WHERE oid=to_regclass('public.subscription_payments')
       AND relrowsecurity AND NOT has_any_column_privilege('anon',oid,'SELECT,INSERT,UPDATE')
       AND NOT has_table_privilege('authenticated',oid,'DELETE,TRUNCATE,INSERT,UPDATE')

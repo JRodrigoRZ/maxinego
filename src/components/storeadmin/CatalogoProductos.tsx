@@ -25,6 +25,7 @@ import {
   UploadCloud,
   Link as LinkIcon,
 } from 'lucide-react';
+import { pendingPhotoCount, queueUnconfirmedPhotos, retryProductPhotos } from '../../lib/productImages';
 import { Store, Product, Category, ProductStatus, ProfessionalItem } from '../../types';
 import {
   getCachedStoreProducts,
@@ -39,7 +40,6 @@ import {
   fetchStoreProfessionals,
   isValidUUID,
   uploadProductImage,
-  deleteProductImage,
   isStorePaidPlan,
   ALLOWED_PRODUCT_IMAGE_MIME_TYPES,
   MAX_PRODUCT_IMAGE_SIZE_BYTES,
@@ -131,6 +131,24 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
     { url: '', file: null, previewUrl: null, error: null },
   ]);
   const [isUploadingImages, setIsUploadingImages] = useState<boolean>(false);
+  const [pendingPhotos, setPendingPhotos] = useState(() => pendingPhotoCount(store.id));
+  const [retryingPhotos, setRetryingPhotos] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  useEffect(() => {
+    setPendingPhotos(pendingPhotoCount(store.id));
+    setDeleteError('');
+  }, [store.id]);
+
+  const retryPhotos = async () => {
+    setRetryingPhotos(true);
+    try {
+      await retryProductPhotos(store.id);
+    } finally {
+      setPendingPhotos(pendingPhotoCount(store.id));
+      setRetryingPhotos(false);
+    }
+  };
 
   // Limpieza segura de URLs blob temporales
   const resetImageState = () => {
@@ -345,12 +363,14 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
 
   const handleDelete = async (id: string) => {
     if (window.confirm('¿Estás seguro de eliminar este producto del catálogo?')) {
+      setDeleteError('');
       const res = await deleteStoreProduct(store.id, id);
+      setPendingPhotos(pendingPhotoCount(store.id));
       if (res.success) {
         setProducts((prev) => prev.filter((p) => p.id !== id));
         showNotification('Producto eliminado correctamente.');
       } else {
-        showNotification(res.error || 'Error al eliminar el producto.');
+        setDeleteError(res.error || 'Error al eliminar el producto.');
       }
     }
   };
@@ -496,6 +516,11 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
 
     const maxSlotsToProcess = isPaidPlan ? 3 : 1;
     const finalImageUrls: string[] = [];
+    const staged: string[] = [];
+    const reviewUploads = () => {
+      queueUnconfirmedPhotos(store.id, staged);
+      setPendingPhotos(pendingPhotoCount(store.id));
+    };
 
     for (let slotIdx = 0; slotIdx < maxSlotsToProcess; slotIdx++) {
       const slot = imageSlots[slotIdx];
@@ -504,6 +529,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
       if (slot.file) {
         const uploadRes = await uploadProductImage(store.id, targetProductId, slot.file, slotIdx);
         if (!uploadRes.success || !uploadRes.publicUrl) {
+          reviewUploads();
           setIsUploadingImages(false);
           setIsSaving(false);
           const errorMsg = uploadRes.error || `Error al subir la fotografía ${slotIdx + 1}.`;
@@ -515,6 +541,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
           showNotification(errorMsg);
           return;
         }
+        if (uploadRes.path && !uploadRes.publicUrl.startsWith('data:')) staged.push(uploadRes.path);
         finalImageUrls.push(uploadRes.publicUrl);
       } else if (slot.url && slot.url.trim()) {
         finalImageUrls.push(slot.url.trim());
@@ -523,13 +550,16 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
 
     setIsUploadingImages(false);
 
-    const trimmedImages = finalImageUrls.slice(0, maxSlotsToProcess);
+    // Un cambio de plan no debe borrar fotos que el editor básico no muestra.
+    const previousImages = currentProduct.images || [];
+    const trimmedImages = [...finalImageUrls, ...previousImages.slice(maxSlotsToProcess)].slice(0, 3);
     const finalImageUrl = trimmedImages[0] || null;
 
     cleanAttributes.images = trimmedImages;
 
     if (isEditMode && currentProduct.id) {
       const res = await updateStoreProduct(store.id, currentProduct.id, {
+        updated_at: currentProduct.updated_at,
         name: cleanName,
         price: numPrice,
         description: cleanDescription,
@@ -546,6 +576,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
 
       setIsSaving(false);
 
+      setPendingPhotos(pendingPhotoCount(store.id));
       if (res.success && res.product) {
         setProducts((prev) => prev.map((p) => (p.id === res.product!.id ? res.product! : p)));
         showNotification('Producto actualizado exitosamente en Supabase.');
@@ -553,6 +584,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
         setIsEditing(false);
         setCurrentProduct(null);
       } else {
+        reviewUploads();
         showNotification(res.error || 'Error al actualizar el producto en el servidor.');
       }
     } else {
@@ -583,6 +615,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
         setIsEditing(false);
         setCurrentProduct(null);
       } else {
+        reviewUploads();
         showNotification(res.error || 'Error al crear el producto en el servidor.');
       }
     }
@@ -632,6 +665,22 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-500/40 dark:text-emerald-300 text-xs flex items-center gap-2 animate-fadeIn">
           <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span>{notification}</span>
+        </div>
+      )}
+
+      {deleteError && (
+        <div role="alert" className="flex items-center gap-3 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900 dark:bg-rose-950 dark:text-rose-100">
+          <AlertCircle aria-hidden className="size-4 shrink-0" />
+          <span className="flex-1">{deleteError}</span>
+          <button type="button" aria-label="Cerrar aviso" onClick={() => setDeleteError('')}><X className="size-4" /></button>
+        </div>
+      )}
+      {pendingPhotos > 0 && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <span className="flex-1">Hay fotos pendientes de revisar. Solo se eliminarán las que ya no estén en uso.</span>
+          <button type="button" disabled={retryingPhotos} onClick={retryPhotos} className="rounded-lg border border-current px-3 py-2 font-semibold">
+            {retryingPhotos ? 'Verificando…' : 'Reintentar limpieza'}
+          </button>
         </div>
       )}
 
