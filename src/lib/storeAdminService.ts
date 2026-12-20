@@ -3896,7 +3896,7 @@ export async function fetchStoreAppointments(
 export async function createStoreAppointment(
   tenantId: string,
   apptInput: Partial<AppointmentRequest>
-): Promise<{ success: boolean; appointment?: AppointmentRequest; error?: string }> {
+): Promise<{ success: boolean; appointment?: AppointmentRequest; error?: string; limitReached?: boolean }> {
   try {
     // 1. Intentar creación atómica server-side (protección de concurrencia y validación central)
     const payload = {
@@ -3928,6 +3928,7 @@ export async function createStoreAppointment(
     if (res.status !== 201 || !hasAppointmentReceipt(resData, payload)) {
       return {
         success: false,
+        limitReached: res.status === 409 && resData?.code === 'PENDING_APPOINTMENT_LIMIT',
         error: !res.ok && typeof resData?.error === 'string' ? resData.error : UNVERIFIED_APPOINTMENT,
       };
     }

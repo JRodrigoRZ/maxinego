@@ -22,7 +22,6 @@ import {
   ProfessionalAgendaSlot,
 } from '../../types';
 import {
-  getStoreAppointments,
   fetchProfessionalAgendaSlots,
   createStoreAppointment,
   getServiceDurationMinutes,
@@ -44,7 +43,6 @@ interface ServiceBookingModalProps {
 
 // SEC-14A-03: Rate Limiting y Protección contra Abuso en Solicitud de Citas
 const BOOKING_COOLDOWN_MS = 15000; // 15 segundos entre solicitudes consecutivas
-const MAX_PENDING_APPOINTMENTS_PER_CLIENT = 3; // Máximo 3 reservas pendientes por cliente/teléfono
 
 export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
   tenantId,
@@ -255,21 +253,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
       return;
     }
 
-    // SEC-14A-03: Límite de reservas pendientes por cliente/teléfono en este comercio
-    const existing = getStoreAppointments(tenantId);
-    const pendingForCustomer = existing.filter(
-      (appt) =>
-        appt.customerPhone.replace(/\D/g, '') === digitsOnly &&
-        (appt.status === 'pending' || appt.status === 'pendiente')
-    );
-
-    if (pendingForCustomer.length >= MAX_PENDING_APPOINTMENTS_PER_CLIENT) {
-      setErrorMsg(
-        `Has alcanzado el límite máximo permitido de ${MAX_PENDING_APPOINTMENTS_PER_CLIENT} reservas pendientes para este comercio. Por favor espera a que el comercio confirme o gestione tus citas anteriores antes de realizar otra reserva.`
-      );
-      return;
-    }
-
+    // El servidor comprueba las pendientes al reservar. El historial local puede estar desactualizado.
     setIsSubmitting(true);
     const result = await createStoreAppointment(tenantId, {
       serviceId: selectedService.id,
@@ -291,8 +275,10 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
         result.error ||
           'El horario seleccionado ya no está disponible (ha sido reservado o bloqueado). Por favor elige otro horario.'
       );
-      setSelectedTime('');
-      setSlotAttempt(n => n + 1);
+      if (!result.limitReached) {
+        setSelectedTime('');
+        setSlotAttempt(n => n + 1);
+      }
       return;
     }
 

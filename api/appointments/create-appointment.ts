@@ -292,6 +292,15 @@ export default async function handler(req: any, res: any) {
       }
     );
 
+    // Solo informar de la regla. Nunca devolver datos de las otras citas.
+    if (!atomicErr && atomicResult?.success === false && atomicResult.error === 'PENDING_APPOINTMENT_LIMIT') {
+      return res.status(409).json({
+        success: false,
+        code: 'PENDING_APPOINTMENT_LIMIT',
+        error: 'Solo puedes tener 3 solicitudes pendientes por teléfono en este comercio. Cuando el comercio confirme o rechace una, podrás solicitar otra cita.',
+      });
+    }
+
     // El comercio puede pausar el servicio después de la lectura inicial.
     if (atomicErr?.code === '23514' && atomicErr.message === 'APPOINTMENT_SERVICE_UNAVAILABLE') {
       return res.status(409).json({ success: false, error: SERVICE_UNAVAILABLE });

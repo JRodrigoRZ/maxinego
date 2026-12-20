@@ -106,6 +106,47 @@ test('Alta de citas sin llamadas externas', async (t) => {
     assert.deepEqual(calls.slice(3), ['/rest/v1/rpc/create_appointment_atomic']);
   });
 
+  await t.test('Tres pendientes en el servidor bloquean la cuarta incluso en un navegador vacío', async () => {
+    memory.clear();
+    rpc = () => Response.json({
+      success: false, error: 'PENDING_APPOINTMENT_LIMIT',
+      message: 'detalle interno', appointments: [row],
+    });
+    const { code, body } = await submit();
+    assert.equal(code, 409);
+    assert.deepEqual(Object.keys(body).sort(), ['code', 'error', 'success']);
+    assert.equal(body.success, false);
+    assert.equal(body.code, 'PENDING_APPOINTMENT_LIMIT');
+    assert.match(body.error, /3 solicitudes pendientes/);
+    assert.doesNotMatch(body.error, /detalle interno|00000000/);
+    assert.deepEqual(calls.slice(3), ['/rest/v1/rpc/create_appointment_atomic']);
+    clientReply = () => Response.json(body, { status: code });
+    const result = await createStoreAppointment(tenantId, request);
+    assert.equal(result.success, false);
+    assert.equal(result.limitReached, true);
+    assert.equal(result.error, body.error);
+    assert.equal(memory.size, 0);
+  });
+
+  await t.test('Un cambio de estado en otro dispositivo permite reservar con tres pendientes en caché', async () => {
+    const { saveStoreAppointments } = await import('../src/lib/storeAdminService');
+    saveStoreAppointments(tenantId, [tenantId, professionalId, serviceId].map(id => ({
+      ...row, ...request, id, tenant_id: tenantId, status: 'pending', durationMinutes: 45,
+      serviceName: row.service_name, professionalName: row.professional_name, createdAt: row.created_at,
+    } as any)));
+    assert.equal(getStoreAppointments(tenantId).filter(a => a.status === 'pending').length, 3);
+    rpc = () => Response.json(saved);
+    const { code, body } = await submit();
+    assert.equal(code, 201);
+    assert.deepEqual(calls.slice(3), ['/rest/v1/rpc/create_appointment_atomic']);
+    clientReply = () => Response.json(body, { status: code });
+    const result = await createStoreAppointment(tenantId, request);
+    assert.equal(result.success, true);
+    assert.equal(result.appointment?.id, request.id);
+    assert.equal(getStoreAppointments(tenantId).length, 4);
+    memory.clear();
+  });
+
   for (const error of ['OVERLAP_CONFLICT_APPOINTMENT', 'OVERLAP_CONFLICT_BLOCK']) {
     await t.test(error, async () => {
       rpc = () => Response.json({ success: false, error });

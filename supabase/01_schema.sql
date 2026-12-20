@@ -281,6 +281,7 @@ CREATE FUNCTION public.create_appointment_atomic(p_id uuid, p_tenant_id uuid, p_
 AS $function$
 DECLARE
     v_lock_key BIGINT;
+    v_phone_key text;
     v_req_start_m INTEGER;
     v_req_end_m INTEGER;
     v_inserted_row public.appointments%ROWTYPE;
@@ -377,7 +378,30 @@ BEGIN
     END IF;
 
     -- ========================================================
-    -- 5. INSERT ATÓMICO
+    -- 5. Máximo de tres solicitudes pendientes por comercio y teléfono.
+    -- El formato local boliviano y el internacional comparten una clave.
+    -- La clave de dos enteros es independiente del bloqueo de profesional.
+    -- ========================================================
+    v_phone_key := regexp_replace(
+        regexp_replace(p_customer_phone, '[^0-9]', '', 'g'), '^591([0-9]{8})$', '\1'
+    );
+    PERFORM pg_advisory_xact_lock(hashtext(p_tenant_id::text), hashtext(v_phone_key));
+
+    -- Leer después de adquirir el bloqueo para incluir altas concurrentes ya confirmadas.
+    IF EXISTS (
+        SELECT 1 FROM public.appointments a
+        WHERE a.tenant_id = p_tenant_id
+          AND a.status = 'pending'
+          AND regexp_replace(
+              regexp_replace(a.customer_phone, '[^0-9]', '', 'g'), '^591([0-9]{8})$', '\1'
+          ) = v_phone_key
+        LIMIT 1 OFFSET 2  -- basta con encontrar la tercera
+    ) THEN
+        RETURN jsonb_build_object('success', false, 'error', 'PENDING_APPOINTMENT_LIMIT');
+    END IF;
+
+    -- ========================================================
+    -- 6. INSERT ATÓMICO
     -- ========================================================
 
     INSERT INTO public.appointments (
@@ -416,7 +440,7 @@ BEGIN
     INTO v_inserted_row;
 
     -- ========================================================
-    -- 6. RESPUESTA
+    -- 7. RESPUESTA
     -- ========================================================
 
     RETURN jsonb_build_object(

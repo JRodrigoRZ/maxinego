@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura tras renew_verified_subscription.
+-- Comparación de solo lectura con la estructura tras limit_pending_appointments.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -87,6 +87,10 @@ WITH tablas AS (
     ('función de creación de citas', 1, (SELECT count(*) FROM rutinas WHERE proname='create_appointment_atomic'
       AND prosecdef AND prosrc LIKE '%pg_advisory_xact_lock%' AND prosrc LIKE '%hashtext%'
       AND prosrc LIKE '%RETURNING%')),
+    ('límite de pendientes por comercio y teléfono', 1, (SELECT count(*) FROM rutinas
+      WHERE proname='create_appointment_atomic' AND prosrc LIKE '%PENDING_APPOINTMENT_LIMIT%'
+      AND prosrc LIKE '%pg_advisory_xact_lock(hashtext(p_tenant_id::text), hashtext(v_phone_key))%'
+      AND prosrc LIKE '%a.status = ''pending''%' AND prosrc LIKE '%LIMIT 1 OFFSET 2%')),
     ('agenda reservada al servidor', 2, (SELECT count(*) FROM rutinas
       WHERE proname IN ('create_appointment_atomic','get_public_occupied_intervals')
       AND has_function_privilege('service_role',oid,'EXECUTE')
