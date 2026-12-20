@@ -1,3 +1,4 @@
+import { deliveryQuote, readShipping, shippingError } from '../../src/lib/shipping.js';
 import { cartAmounts, couponDiscount, productPricing, unitWithExtras } from '../../src/lib/productPricing.js';
 import { verifyBuyer } from '../../src/server/buyerSession.js';
 import { promotionPeriod } from '../../src/lib/promotionDates.js';
@@ -12,18 +13,6 @@ const supabaseServiceRoleKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-type CheckoutDeliveryMethod = 'delivery' | 'pickup';
-
-interface CheckoutShippingSettings {
-  offersShipping: boolean;
-  shippingType: 'free' | 'fixed';
-  fixedCost: number;
-  minOrderAmount: number;
-  maxOrderAmount: number;
-  availableDays: string[];
-  availableHours: string;
-}
 
 interface ConfirmedCheckoutModifier {
   name: string;
@@ -51,64 +40,8 @@ interface ConfirmedCheckoutItem {
   selectedModifiers: ConfirmedCheckoutModifier[];
 }
 
-// Fallback vigente del checkout para comercios que aún no persistieron stores.shipping.
-const DEFAULT_CHECKOUT_SHIPPING: CheckoutShippingSettings = {
-  offersShipping: true,
-  shippingType: 'fixed',
-  fixedCost: 15,
-  minOrderAmount: 50,
-  maxOrderAmount: 0,
-  availableDays: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
-  availableHours: '11:00 a 20:30',
-};
-
 function isValidUUID(str: unknown): boolean {
   return typeof str === 'string' && UUID_REGEX.test(str.trim());
-}
-
-function isValidShippingSettings(value: unknown): value is CheckoutShippingSettings {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-
-  const settings = value as Record<string, unknown>;
-  return (
-    typeof settings.offersShipping === 'boolean' &&
-    (settings.shippingType === 'free' || settings.shippingType === 'fixed') &&
-    typeof settings.fixedCost === 'number' &&
-    Number.isFinite(settings.fixedCost) &&
-    settings.fixedCost >= 0 &&
-    typeof settings.minOrderAmount === 'number' &&
-    Number.isFinite(settings.minOrderAmount) &&
-    settings.minOrderAmount >= 0 &&
-    typeof settings.maxOrderAmount === 'number' &&
-    Number.isFinite(settings.maxOrderAmount) &&
-    settings.maxOrderAmount >= 0 &&
-    Array.isArray(settings.availableDays) &&
-    typeof settings.availableHours === 'string'
-  );
-}
-
-function calculateShippingCost(
-  deliveryMethod: CheckoutDeliveryMethod,
-  subtotal: number,
-  storedSettings: unknown
-): { cost: number; available: boolean } {
-  if (deliveryMethod === 'pickup') return { cost: 0, available: true };
-
-  const settings = isValidShippingSettings(storedSettings)
-    ? storedSettings
-    : DEFAULT_CHECKOUT_SHIPPING;
-
-  if (!settings.offersShipping) return { cost: 0, available: false };
-
-  // Conserva la regla vigente del CheckoutModal: para tarifa fija, el umbral
-  // minOrderAmount convierte el envío en gratuito; por debajo se cobra fixedCost.
-  const cost =
-    settings.shippingType === 'fixed' &&
-    !(settings.minOrderAmount > 0 && subtotal >= settings.minOrderAmount)
-      ? settings.fixedCost
-      : 0;
-
-  return { cost: Number(cost.toFixed(2)), available: true };
 }
 
 export default async function handler(req: any, res: any) {
@@ -632,20 +565,12 @@ export default async function handler(req: any, res: any) {
       promoRecord = promoData;
     }
 
-    // Costo de envío calculado exclusivamente desde stores.shipping y la regla
-    // vigente del checkout. El importe enviado por el comprador no se utiliza.
-    const shippingResult = calculateShippingCost(
-      deliveryMethod,
-      serverItemsSubtotal,
-      store.shipping
-    );
-    if (!shippingResult.available) {
-      return res.status(400).json({
-        success: false,
-        error: 'Este comercio no ofrece envío a domicilio. Selecciona pickup.',
-      });
-    }
-    const cleanShippingCost = shippingResult.cost;
+    // Solo cuenta el catálogo confirmado antes del cupón y sin gastos de envío.
+    const shipping = readShipping(store.shipping);
+    const validateDelivery = () => shippingError(shipping, serverItemsSubtotal, body);
+    const deliveryIssue = validateDelivery();
+    if (deliveryIssue) return res.status(400).json({ success: false, error: deliveryIssue });
+    const cleanShippingCost = deliveryMethod === 'pickup' ? 0 : deliveryQuote(shipping, serverItemsSubtotal).cost;
 
     // Determinación autoritativa del total confirmado basado estrictamente en el subtotal canónico
     const confirmedTotal = Number(
@@ -677,7 +602,7 @@ export default async function handler(req: any, res: any) {
       appliedPromotion,
     };
     // El cálculo de precios puede haber consumido los últimos segundos del plazo.
-    const expired = validateOptions();
+    const expired = validateOptions() || validateDelivery();
     if (expired) return res.status(400).json({ success: false, error: expired });
 
     const { data: order, error: saveError } = await supabase.rpc(buyer.id ? 'create_buyer_order' : 'create_order_atomic', {

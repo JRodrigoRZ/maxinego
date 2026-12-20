@@ -1,3 +1,4 @@
+import { deliveryQuote, readShipping, shippingError, shippingWindow } from '../../lib/shipping';
 import { cartAmounts, couponDiscount } from '../../lib/productPricing';
 import { useAuth } from '../../context/AuthContext';
 import { BuyerAccess } from './BuyerAccess';
@@ -203,9 +204,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [email, setEmail] = useState(savedProfile?.email || '');
   const [saveProfile, setSaveProfile] = useState(true);
 
-  // Método de entrega
+  const { subtotal, eligible } = cartAmounts(items);
+  const clock = useBookingClock();
+  const shipping = React.useMemo(() => readShipping(shippingSettings), [shippingSettings]);
+  const quote = deliveryQuote(shipping, subtotal);
+  const deliverySlots = React.useMemo(() => shippingWindow(shipping, scheduledSettings),
+    [shipping, scheduledSettings, clock]);
+  const deliveryUnavailable = quote.error || (!quote.open && !deliverySlots
+    ? 'Fuera de horario y sin franjas de reparto disponibles.' : null);
   const [deliveryMethod, setDeliveryMethod] = useState<CheckoutDeliveryMethod>(
-    shippingSettings.offersShipping ? 'delivery' : 'pickup'
+    quote.open && !quote.error ? 'delivery' : 'pickup'
   );
   const [deliveryAddress, setDeliveryAddress] = useState(savedProfile?.address || '');
   const [deliveryReference, setDeliveryReference] = useState(savedProfile?.reference || '');
@@ -213,18 +221,24 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   // Pedidos programados
   const [isScheduled, setIsScheduled] = useState(false);
-  const clock = useBookingClock();
-  const deliveryWindow = orderWindow(scheduledSettings);
+  const deliveryWindow = deliveryMethod === 'delivery' ? deliverySlots : orderWindow(scheduledSettings);
+  const mustSchedule = deliveryMethod === 'delivery' && !quote.open;
   const [scheduledDate, setScheduledDate] = useState('');
   const [scheduledSlot, setScheduledSlot] = useState('');
   const eligibleSlots = deliveryWindow?.slotsFor(scheduledDate) ?? [];
-  const startScheduling = (enabled: boolean) => {
-    setIsScheduled(enabled);
-    if (!enabled || !deliveryWindow) return;
-    const date = deliveryWindow.slotsFor(clock.tomorrow).length ? clock.tomorrow : deliveryWindow.minDate;
+  const startScheduling = (enabled: boolean, slots = deliveryWindow) => {
+    setIsScheduled(enabled && !!slots);
+    const date = enabled && slots ? slots.minDate : '';
     setScheduledDate(date);
-    setScheduledSlot(deliveryWindow.slotsFor(date)[0] ?? '');
+    setScheduledSlot(slots?.slotsFor(date)[0] ?? '');
   };
+  const selectMethod = (method: CheckoutDeliveryMethod) => {
+    if (method === deliveryMethod || (method === 'delivery' && deliveryUnavailable)) return;
+    setFormError(null);
+    setDeliveryMethod(method);
+    startScheduling(method === 'delivery' && !quote.open, method === 'delivery' ? deliverySlots : null);
+  };
+  const deliveryIssue = shippingError(shipping, subtotal, { deliveryMethod, isScheduled, scheduledDate, scheduledSlot });
 
   // Método de pago
   const [paymentMethod, setPaymentMethod] = useState<CheckoutPaymentMethod>(() => {
@@ -254,7 +268,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
     return null;
   });
-  const { subtotal, eligible } = cartAmounts(items);
   const couponIssue = !chosenPromo ? null
     : promotionPeriod(chosenPromo.startDate, chosenPromo.endDate, clock.today) !== 'current'
       ? 'El cupón ya no está vigente. Revisa el total actualizado.'
@@ -308,22 +321,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return () => clearInterval(timer);
   }, [cooldownRemaining]);
 
-  // Costo de envío según configuración real del comercio
-  let shippingCost = 0;
-  if (deliveryMethod === 'delivery' && shippingSettings.offersShipping) {
-    if (shippingSettings.shippingType === 'fixed') {
-      if (
-        shippingSettings.minOrderAmount > 0 &&
-        subtotal >= shippingSettings.minOrderAmount
-      ) {
-        shippingCost = 0;
-      } else {
-        shippingCost = shippingSettings.fixedCost;
-      }
-    } else {
-      shippingCost = 0;
-    }
-  }
+  const shippingCost = deliveryMethod === 'delivery' ? quote.cost : 0;
 
   // Cálculo de descuento
   const discountAmount = appliedPromo
@@ -393,6 +391,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     e.preventDefault();
     setFormError(null);
     if (accountBusy || isProcessing) return;
+    const issue = shippingError(shipping, subtotal, { deliveryMethod, isScheduled, scheduledDate, scheduledSlot });
+    if (issue) {
+      setFormError(issue);
+      return;
+    }
 
     // Si cambió el importe, dejar que el cliente revise el total antes de enviarlo.
     if (chosenPromo && (!appliedPromo ||
@@ -1059,10 +1062,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </h4>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className={shipping.offersShipping ? 'grid grid-cols-2 gap-3' : 'grid gap-3'}>
+                {shipping.offersShipping && (
                 <button
                   type="button"
-                  onClick={() => setDeliveryMethod('delivery')}
+                  disabled={!!deliveryUnavailable}
+                  aria-pressed={deliveryMethod === 'delivery'}
+                  onClick={() => selectMethod('delivery')}
                   className={`p-3 rounded-2xl border text-left transition cursor-pointer flex flex-col gap-1 ${
                     deliveryMethod === 'delivery'
                       ? 'bg-stone-100 dark:bg-stone-800 border-stone-400 dark:border-stone-600 text-stone-900 dark:text-white shadow-2xs'
@@ -1074,15 +1080,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <span className="text-stone-900 dark:text-white">Envío a Domicilio</span>
                   </div>
                   <span className="text-[10px] text-stone-500 dark:text-stone-400">
-                    {shippingSettings.shippingType === 'fixed'
-                      ? `Costo de envío: Bs ${shippingSettings.fixedCost.toFixed(2)}`
-                      : 'Envío gratuito'}
+                    {deliveryUnavailable ? 'No disponible' : quote.cost > 0
+                      ? `Envío por Bs ${quote.cost.toFixed(2)}` : 'Envío gratuito'}
                   </span>
                 </button>
+                )}
 
                 <button
                   type="button"
-                  onClick={() => setDeliveryMethod('pickup')}
+                  aria-pressed={deliveryMethod === 'pickup'}
+                  onClick={() => selectMethod('pickup')}
                   className={`p-3 rounded-2xl border text-left transition cursor-pointer flex flex-col gap-1 ${
                     deliveryMethod === 'pickup'
                       ? 'bg-stone-100 dark:bg-stone-800 border-stone-400 dark:border-stone-600 text-stone-900 dark:text-white shadow-2xs'
@@ -1098,6 +1105,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </span>
                 </button>
               </div>
+
+              {shipping.offersShipping && (
+                <div className="space-y-1 text-xs text-stone-600 dark:text-stone-300">
+                  <p>Reparto en hora de Bolivia · {shipping.availableDays.join(', ')} · {shipping.availableHours}</p>
+                  {shipping.shippingType === 'fixed' && shipping.minOrderAmount > 0 && (
+                    <p>Envío gratis desde Bs {shipping.minOrderAmount.toFixed(2)} antes del cupón.</p>
+                  )}
+                  {deliveryUnavailable ? <p role="status">{deliveryUnavailable}</p> : !quote.open && (
+                    <p>Solo hay reparto programado. Elige envío a domicilio para ver las franjas disponibles.</p>
+                  )}
+                </div>
+              )}
+              {deliveryIssue && !deliveryUnavailable && (
+                <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">{deliveryIssue}</p>
+              )}
 
               {/* Campos específicos de Delivery */}
               {deliveryMethod === 'delivery' && (
@@ -1207,13 +1229,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         Programación de Pedido
                       </h4>
                       <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                        ¿Deseas programar tu entrega o retiro para una fecha específica?
+                        {mustSchedule ? 'Elige una franja de reparto para recibir tu pedido.'
+                          : '¿Deseas programar tu entrega o retiro para una fecha específica?'}
                       </p>
                     </div>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
                       type="checkbox"
+                      aria-label="Programar pedido"
+                      disabled={mustSchedule && isScheduled}
                       checked={isScheduled}
                       onChange={(e) => startScheduling(e.target.checked)}
                       className="sr-only peer"
@@ -1232,6 +1257,23 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <label className="text-[10px] text-stone-500 dark:text-stone-400">Fecha de Entrega/Retiro:</label>
+                        {deliveryMethod === 'delivery' ? (
+                          <select
+                            required
+                            aria-label="Día de reparto"
+                            value={deliverySlots?.dates.includes(scheduledDate) ? scheduledDate : ''}
+                            onChange={e => {
+                              setScheduledDate(e.target.value);
+                              setScheduledSlot(deliverySlots?.slotsFor(e.target.value)[0] ?? '');
+                            }}
+                            className="w-full px-3 py-2 rounded-xl bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-xs"
+                          >
+                            <option value="" disabled>Selecciona el día</option>
+                            {deliverySlots?.dates.map(date => (
+                              <option key={date} value={date}>{date.split('-').reverse().join('/')}</option>
+                            ))}
+                          </select>
+                        ) : (
                         <input
                           type="date"
                           min={deliveryWindow?.minDate}
@@ -1244,6 +1286,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           }}
                           className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 text-stone-900 dark:text-white text-xs focus:outline-none focus:border-stone-400"
                         />
+                        )}
                       </div>
 
                       <div className="space-y-1">
@@ -1265,7 +1308,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                     {!eligibleSlots.includes(scheduledSlot) && (
                       <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">
-                        Elige otra fecha u horario disponible, o desactiva la programación para pedir ahora.
+                        Elige una fecha y una franja disponibles o cambia la modalidad de entrega.
                       </p>
                     )}
                     {scheduledSettings.specialConditions && (
@@ -1588,7 +1631,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           <button
             type="submit"
             form="checkout-form"
-            disabled={accountBusy || isProcessing || cooldownRemaining > 0}
+            disabled={accountBusy || isProcessing || cooldownRemaining > 0 || !!deliveryIssue || (isScheduled && !eligibleSlots.includes(scheduledSlot))}
             style={{ backgroundColor: primaryColor, color: contrastColor }}
             className="flex-1 py-3 px-6 rounded-xl font-bold text-xs shadow-sm flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-105 active:scale-[0.98] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >

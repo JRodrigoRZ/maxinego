@@ -36,9 +36,8 @@ import {
   getStoreSchedule,
   getCachedStoreSchedule,
   fetchStoreSchedule,
-  getCachedStoreShipping,
+  DEFAULT_STORE_SHIPPING,
   fetchStoreShipping,
-  getStoreShipping,
   getCachedStoreScheduledOrders,
   fetchStoreScheduledOrders,
   getStoreScheduledOrders,
@@ -214,6 +213,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     setSelectedPromo(null);
     setSelectedProduct(null);
     setIsBookingOpen(false);
+    setIsCheckoutOpen(false);
     setIsOrdersHistoryOpen(false);
 
     resolveStoreBySlug(slug)
@@ -228,7 +228,6 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           const prof = getStorefrontPreview(tenantId);
           const app = getCachedStoreAppearance(resolved);
           const sch = getCachedStoreSchedule(tenantId);
-          const shp = getCachedStoreShipping(tenantId);
           const sco = getCachedStoreScheduledOrders(tenantId);
           const paySet = getCachedStorePaymentSettings(tenantId);
           const prods = getCachedStoreProducts(tenantId);
@@ -264,7 +263,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             }
           });
 
-          setShipping(shp);
+          setShipping(DEFAULT_STORE_SHIPPING);
 
           // Sincronizar configuración oficial de envíos desde Supabase
           fetchStoreShipping(tenantId, settings).then((remoteShp) => {

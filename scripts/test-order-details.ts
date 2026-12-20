@@ -19,6 +19,12 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
   t.mock.method(Date, 'now', () => now);
   const dates = { start_date: '2030-01-05', end_date: '2030-01-05' };
   const schedule = { enabled: true, minAdvanceHours: 3, maxAdvanceDays: 5, availableSlots: ['12:00 - 13:00'] };
+  const allDays = {
+    offersShipping: true, shippingType: 'fixed', fixedCost: 15, minOrderAmount: 50, maxOrderAmount: 0,
+    availableDays: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
+    availableHours: '00:00 a 24:00',
+  };
+  let shipping: Record<string, unknown> = allDays;
   const payments = { qrSimple: true, qrImageUrl: 'https://orders.invalid/qr', cashOnDelivery: true, bankTransfer: false };
   let publicProfile: Record<string, unknown> = { phone: '00000001', whatsapp: '00000002' };
   let saved: any;
@@ -48,7 +54,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     const method = init?.method || 'GET';
     assert.equal(url.host, 'orders.invalid');
     if (url.pathname.endsWith('/stores')) return Response.json({ id: store, status: 'activo', name: 'Ejemplo', slug: 'ejemplo',
-      scheduled_orders: schedule, payment_settings: payments,
+      shipping, scheduled_orders: schedule, payment_settings: payments,
       profile: publicProfile });
     if (url.pathname.endsWith('/products')) return Response.json([{
       id: product, tenant_id: store, status: 'activo', is_available: true, price: 20, name: 'Menú original',
@@ -207,6 +213,38 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     } finally {
       delete offer.offer_active;
       Object.assign(coupon, { discount_type: 'percentage', discount_value: 10, min_purchase: 0 });
+    }
+  });
+
+  await t.test('El servidor controla límites, pausa, horarios y retiro sin confiar en el navegador', async () => {
+    const current = { ...request, isScheduled: false };
+    const quantity = (n: number) => ({ ...current, items: [{ ...request.items[0], quantity: n }] });
+    const pickup = { ...request, deliveryMethod: 'pickup' };
+    try {
+      shipping = { ...allDays, minDeliveryAmount: 40, maxOrderAmount: 80 };
+      const first = mutations;
+      assert.equal((await send({ ...quantity(1), shipping: { minDeliveryAmount: 0 } })).code, 400);
+      assert.equal((await send(quantity(4))).code, 400);
+      assert.equal(mutations, first);
+      assert.equal((await send(quantity(2))).result.confirmedShippingCost, 15);
+      assert.equal((await send(quantity(3))).result.confirmedShippingCost, 0);
+      shipping = { ...shipping, availableDays: ['Martes'], availableHours: '14:00 a 16:00' };
+      const before = mutations;
+      assert.equal((await send(current)).code, 400);
+      assert.equal((await send(request)).code, 400);
+      const tuesday = { ...request, scheduledDate: '2030-01-08' };
+      assert.equal((await send(tuesday)).code, 400);
+      assert.equal(mutations, before);
+      assert.equal((await send(pickup)).result.confirmedShippingCost, 0);
+      shipping = { ...shipping, availableHours: '12:00 a 13:00' };
+      assert.equal((await send(tuesday)).result.confirmedTotal, 54.6);
+      shipping = {};
+      const previous = mutations;
+      assert.equal((await send({ ...request, shipping: allDays })).code, 400);
+      assert.equal(mutations, previous);
+      assert.equal((await send(pickup)).result.confirmedShippingCost, 0);
+    } finally {
+      shipping = allDays;
     }
   });
 

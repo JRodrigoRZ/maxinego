@@ -455,7 +455,8 @@ export interface StoreShippingSettings {
   offersShipping: boolean;
   shippingType: 'free' | 'fixed';
   fixedCost: number; // en Bs
-  minOrderAmount: number; // en Bs
+  minOrderAmount: number; // Envío gratis desde este importe (campo histórico)
+  minDeliveryAmount?: number; // Pedido mínimo a domicilio, cero si no está configurado
   maxOrderAmount: number; // en Bs (0 = sin límite)
   availableDays: string[];
   availableHours: string;

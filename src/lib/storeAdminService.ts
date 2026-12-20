@@ -1,3 +1,4 @@
+import { DEFAULT_STORE_SHIPPING, readShipping, shippingSettingsError } from './shipping';
 import { retireProductPhotos } from './productImages';
 import type { QueryData } from '@supabase/supabase-js';
 import { readPages } from './readPages';
@@ -1369,8 +1370,8 @@ export function getDefaultStoreHighlights(tenantId: string): StoreHighlightItem[
         title: 'Envíos a Domicilio',
         description:
           shipping.shippingType === 'free'
-            ? 'Envíos sin costo adicional según monto'
-            : `Tarifa fija de envío Bs ${shipping.fixedCost}`,
+            ? 'Envíos sin costo dentro del horario de reparto'
+            : `Envío Bs ${shipping.fixedCost}` + (shipping.minOrderAmount > 0 ? ` · Gratis desde Bs ${shipping.minOrderAmount}` : ''),
         badge: shipping.shippingType === 'free' ? 'Gratis' : 'Delivery',
       });
     }
@@ -1962,102 +1963,35 @@ export async function saveStoreSchedule(
 // ----------------------------------------------------------------------------
 // 5. ENVÍOS (La plataforma NO calcula automáticamente el costo)
 // ----------------------------------------------------------------------------
-export const DEFAULT_STORE_SHIPPING: StoreShippingSettings = {
-  offersShipping: true,
-  shippingType: 'fixed',
-  fixedCost: 15, // Bs 15 tarifa fija
-  minOrderAmount: 50, // Bs 50 mínimo
-  maxOrderAmount: 0, // Sin límite
-  availableDays: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
-  availableHours: '11:00 a 20:30',
-};
+export { DEFAULT_STORE_SHIPPING };
 
-function isValidShippingSettings(data: any): data is StoreShippingSettings {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    return false;
-  }
-  if (typeof data.offersShipping !== 'boolean') {
-    return false;
-  }
-  if (data.shippingType !== 'free' && data.shippingType !== 'fixed') {
-    return false;
-  }
-  if (typeof data.fixedCost !== 'number' || isNaN(data.fixedCost)) {
-    return false;
-  }
-  if (typeof data.minOrderAmount !== 'number' || isNaN(data.minOrderAmount)) {
-    return false;
-  }
-  if (typeof data.maxOrderAmount !== 'number' || isNaN(data.maxOrderAmount)) {
-    return false;
-  }
-  if (!Array.isArray(data.availableDays)) {
-    return false;
-  }
-  if (typeof data.availableHours !== 'string') {
-    return false;
-  }
-  return true;
-}
-
-/**
- * Retorna la configuración de envíos desde caché local (síncrono).
- * Aislamiento estricto por tenantId.
- * Fallback a DEFAULT_STORE_SHIPPING si no hay caché válida.
- */
 export function getCachedStoreShipping(tenantId: string): StoreShippingSettings {
-  if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
-    return JSON.parse(JSON.stringify(DEFAULT_STORE_SHIPPING));
-  }
-  const cached = loadFromStorage<StoreShippingSettings>(tenantId, 'shipping', DEFAULT_STORE_SHIPPING);
-  if (isValidShippingSettings(cached)) {
-    return cached;
-  }
-  return JSON.parse(JSON.stringify(DEFAULT_STORE_SHIPPING));
+  if (!isValidTenantId(tenantId)) return readShipping(null);
+  return readShipping(loadFromStorage<StoreShippingSettings>(tenantId, 'shipping', DEFAULT_STORE_SHIPPING));
 }
 
-/**
- * Consulta la configuración de envíos del comercio con Supabase como fuente canónica.
- * Flujo:
- * 1. Valida tenantId.
- * 2. Consulta stores.shipping filtrando por stores.id = tenantId.
- * 3. Si Supabase devuelve un StoreShippingSettings válido: lo utiliza, actualiza la caché local del tenant y lo retorna.
- * 4. Si la consulta falla o aún no tiene datos configurados: recurre al valor existente de localStorage (fallback).
- * 5. Si tampoco existe localStorage válido, utiliza DEFAULT_STORE_SHIPPING.
- * 6. NO sobrescribe Supabase automáticamente durante la lectura (migración conservadora).
- */
-export async function fetchStoreShipping(tenantId: string, settingsRead?: StorefrontSettings): Promise<StoreShippingSettings> {
-  if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
-    return JSON.parse(JSON.stringify(DEFAULT_STORE_SHIPPING));
-  }
-
-  const cached = getCachedStoreShipping(tenantId);
-
+// Una configuración vacía en Supabase prevalece sobre cualquier copia antigua.
+// En el editor, un fallo de lectura debe impedir sobrescribir ajustes no vistos.
+export async function fetchStoreShipping(
+  tenantId: string, settingsRead?: StorefrontSettings, editing = false
+): Promise<StoreShippingSettings> {
+  if (!isValidTenantId(tenantId)) return readShipping(null);
   try {
     const { data, error } = settingsRead && settingsRead.tenantId === tenantId
       ? await settingsRead.pending
-      : await supabase
-      .from('stores')
-      .select('id, shipping')
-      .eq('id', tenantId)
-      .maybeSingle();
-
-    if (!error && data && isValidShippingSettings(data.shipping)) {
-      const remoteShipping = data.shipping as StoreShippingSettings;
-      // Actualizar la caché local del tenant con el valor canónico
-      saveToStorage(tenantId, 'shipping', remoteShipping);
-      return remoteShipping;
+      : await supabase.from('stores').select('id, shipping').eq('id', tenantId).maybeSingle();
+    if (error || data?.id !== tenantId) throw new Error('No se pudo verificar el comercio.');
+    const raw = data.shipping;
+    if (editing && raw && Object.keys(raw).length > 0 && shippingSettingsError(raw)) {
+      throw new Error('La configuración existente no se pudo verificar.');
     }
-
-    if (error) {
-      console.warn('[CentralBo StoreAdmin] Aviso al consultar shipping en Supabase:', error.message);
-    }
-  } catch (err) {
-    console.warn('[CentralBo StoreAdmin] Excepción al consultar shipping en Supabase:', err);
+    const shipping = readShipping(raw);
+    saveToStorage(tenantId, 'shipping', shipping);
+    return shipping;
+  } catch (error) {
+    if (editing) throw error;
+    return readShipping(null);
   }
-
-  // Fallback seguro: caché local existente o DEFAULT_STORE_SHIPPING
-  return cached;
 }
 
 // Alias para compatibilidad de API con getStoreSchedule / fetchStoreSchedule
@@ -2076,9 +2010,8 @@ export async function saveStoreShipping(
     return { success: false, error: 'Identificador de comercio (tenantId) no válido.' };
   }
 
-  if (!isValidShippingSettings(settings)) {
-    return { success: false, error: 'Formato de configuración de envíos inválido o incompleto.' };
-  }
+  const issue = shippingSettingsError(settings);
+  if (issue) return { success: false, error: issue };
 
   const now = new Date().toISOString();
 
@@ -2100,7 +2033,7 @@ export async function saveStoreShipping(
       };
     }
 
-    if (!updatedRows || updatedRows.length === 0) {
+    if (updatedRows?.length !== 1 || updatedRows[0].id !== tenantId) {
       return {
         success: false,
         error: 'No se pudo actualizar el comercio en Supabase. Verifique permisos de administrador o sesión activa.',

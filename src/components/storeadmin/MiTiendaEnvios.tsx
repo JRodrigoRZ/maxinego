@@ -1,3 +1,4 @@
+import { shippingDays as ALL_DAYS } from '../../lib/shipping';
 import React, { useState, useEffect } from 'react';
 import {
   Truck,
@@ -21,8 +22,6 @@ interface MiTiendaEnviosProps {
   store: Store;
 }
 
-const ALL_DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-
 export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
   const [shipping, setShipping] = useState<StoreShippingSettings>(() =>
     getCachedStoreShipping(store.id)
@@ -39,7 +38,10 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
     setIsLoading(true);
     setLoadingError(null);
 
-    fetchStoreShipping(store.id)
+    setShipping(getCachedStoreShipping(store.id));
+    setSaveError(null);
+    setSavedSuccess(false);
+    fetchStoreShipping(store.id, undefined, true)
       .then((remoteShipping) => {
         if (mounted) {
           setShipping(remoteShipping);
@@ -49,7 +51,7 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
       .catch((err) => {
         if (mounted) {
           console.warn('[MiTiendaEnvios] Error al sincronizar envíos desde Supabase:', err);
-          setLoadingError('No se pudo sincronizar con el servidor. Mostrando configuración en caché local.');
+          setLoadingError('No se pudieron verificar los envíos. Vuelve a abrir esta sección antes de guardar.');
           setIsLoading(false);
         }
       });
@@ -71,6 +73,7 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading || loadingError || isSaving) return;
     setIsSaving(true);
     setSaveError(null);
     setSavedSuccess(false);
@@ -106,7 +109,7 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
 
         <button
           type="submit"
-          disabled={isSaving}
+          disabled={isSaving || isLoading || !!loadingError}
           className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-2xs transition cursor-pointer self-start sm:self-auto"
         >
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -118,9 +121,8 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
       <div className="p-3.5 rounded-xl bg-[#EEF4FF] dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-xs text-[#14213D] dark:text-[#B8C6DA] flex items-start gap-2.5 shadow-2xs">
         <Info className="w-4 h-4 text-[#1769FF] dark:text-[#3B82F6] flex-shrink-0 mt-0.5" />
         <p>
-          <strong className="font-semibold text-[#14213D] dark:text-[#F8FAFC]">Política MAXINEGO:</strong> La plataforma no calcula automáticamente tarifas
-          dinámicas por distancia geográfica. El comercio define si el servicio es gratuito o
-          aplica una tarifa plana transparente en Bolivianos (Bs).
+          El retiro en tienda es gratuito y no tiene límites de reparto. Activa el envío para ofrecerlo a domicilio.
+          Los límites y el envío gratis se calculan sobre el subtotal de productos antes del cupón.
         </p>
       </div>
 
@@ -145,6 +147,7 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
         </div>
       )}
 
+      <fieldset className="space-y-6 min-w-0" disabled={isSaving || isLoading || !!loadingError}>
       {/* 1. Modalidad y Costo de Envío */}
       <div className="p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
         <div className="flex items-center justify-between">
@@ -213,7 +216,7 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
                   <input
                     type="number"
                     min="0"
-                    step="1"
+                    step="0.01"
                     value={shipping.fixedCost}
                     onChange={(e) =>
                       setShipping({ ...shipping, fixedCost: Number(e.target.value) })
@@ -225,6 +228,18 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
               )}
             </div>
 
+            {shipping.shippingType === 'fixed' && (
+              <label className="block space-y-1.5 text-xs font-medium text-[#52627A] dark:text-[#B8C6DA]">
+                <span>Envío gratis desde (Bs)</span>
+                <input
+                  type="number" min="0" step="0.01" value={shipping.minOrderAmount}
+                  onChange={e => setShipping({ ...shipping, minOrderAmount: Number(e.target.value) })}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white"
+                />
+                <span className="block text-[11px]">Se conserva el importe anterior de envío gratis. Con 0 siempre se cobra la tarifa fija.</span>
+              </label>
+            )}
+
             {/* Restricciones de Monto Mínimo y Máximo */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
               <div>
@@ -234,25 +249,27 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
                 <input
                   type="number"
                   min="0"
-                  value={shipping.minOrderAmount}
+                  step="0.01"
+                  value={shipping.minDeliveryAmount ?? 0}
                   onChange={(e) =>
-                    setShipping({ ...shipping, minOrderAmount: Number(e.target.value) })
+                    setShipping({ ...shipping, minDeliveryAmount: Number(e.target.value) })
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] transition shadow-2xs"
                   placeholder="0 = Sin pedido mínimo"
                 />
                 <span className="text-[10px] text-[#52627A] dark:text-slate-400 mt-1 block">
-                  Los clientes deben alcanzar este valor para poder pedir a domicilio.
+                  Con 0 no hay un mínimo para pedir a domicilio.
                 </span>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-[#52627A] dark:text-[#B8C6DA] mb-1.5">
-                  Monto Máximo de Compra (Bs)
+                  Monto máximo para reparto (Bs)
                 </label>
                 <input
                   type="number"
                   min="0"
+                  step="0.01"
                   value={shipping.maxOrderAmount}
                   onChange={(e) =>
                     setShipping({ ...shipping, maxOrderAmount: Number(e.target.value) })
@@ -315,10 +332,16 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
               }
               className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] transition shadow-2xs"
               placeholder="Ej. 11:30 a 15:00 y 18:30 a 22:00"
+              maxLength={300}
             />
+            <p className="mt-2 text-xs text-[#52627A] dark:text-slate-300">
+              Usa la hora de Bolivia, por ejemplo 11:30 a 15:00 y 18:30 a 22:00. Fuera de horario solo se
+              admite reparto programado. Configura franjas completas dentro de estos horarios en Pedidos programados.
+            </p>
           </div>
         </div>
       )}
+      </fieldset>
     </form>
   );
 };
