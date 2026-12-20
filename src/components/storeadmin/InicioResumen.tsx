@@ -1,3 +1,4 @@
+import { orderReference } from '../../lib/orderReference';
 import React from 'react';
 import { completedSales, formatSales } from '../../lib/storeSales';
 import {
@@ -417,8 +418,8 @@ export const InicioResumen: React.FC<InicioResumenProps> = ({ store, onNavigateT
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs text-[#1769FF] dark:text-[#3B82F6] font-bold">
-                              #{ord.id.slice(-4).toUpperCase()}
+                            <span className="font-mono break-all text-xs text-[#1769FF] dark:text-[#3B82F6] font-bold">
+                              {orderReference(ord.id, ord.order_number)}
                             </span>
                             <span className="text-xs font-semibold text-[#14213D] dark:text-[#F8FAFC] truncate">
                               {ord.customer_name || 'Cliente'}

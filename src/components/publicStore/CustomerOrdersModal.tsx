@@ -4,8 +4,7 @@ import { BuyerHistory } from './BuyerHistory';
 import React, { useState } from 'react';
 import { History, ShoppingBag, Calendar, MessageCircle, Clock, CheckCircle2, AlertCircle, XCircle, X } from 'lucide-react';
 import { getCustomerPlacedOrders, getCustomerAppointments } from './cartStorage';
-import { PlacedOrderRecord } from './types';
-import { AppointmentRequest } from '../../types';
+import { orderReference } from '../../lib/orderReference';
 
 interface CustomerOrdersModalProps {
   tenantId: string;
@@ -41,7 +40,10 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
   const guest = !user && !isLoading;
   const [activeTab, setActiveTab] = useState<'orders' | 'appointments'>(initialTab);
 
-  const storeOrders = guest ? getCustomerPlacedOrders(tenantId) : [];
+  const storeOrders = guest ? getCustomerPlacedOrders(tenantId).map(order => ({
+    ...order,
+    reference: orderReference(order.id, order.orderNumber),
+  })) : [];
   const storeAppointments = guest ? getCustomerAppointments(tenantId) : [];
   const contrastColor = getContrastColor(primaryColor);
 
@@ -180,7 +182,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                         className="font-mono text-xs font-bold"
                         style={{ color: primaryColor }}
                       >
-                        {order.orderNumber}
+                        {!order.orderNumber && 'Referencia '}{order.reference}
                       </span>
                       <p className="text-[11px] text-stone-500 dark:text-stone-400">
                         {new Date(order.createdAt).toLocaleString('es-BO')}
@@ -216,7 +218,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
 
                     {cleanWhatsapp && (
                       <a
-                        href={`https://wa.me/${cleanWhatsapp.startsWith('591') ? cleanWhatsapp : '591' + cleanWhatsapp}?text=${encodeURIComponent(`Hola ${storeName}, consulto por el estado de mi pedido ${order.orderNumber}`)}`}
+                        href={`https://wa.me/${cleanWhatsapp.startsWith('591') ? cleanWhatsapp : '591' + cleanWhatsapp}?text=${encodeURIComponent(`Hola ${storeName}, consulto por el estado de mi pedido ${order.reference}`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 text-xs font-semibold transition border border-emerald-500/30"

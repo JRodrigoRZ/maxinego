@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { orderReference } from '../src/lib/orderReference';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -30,6 +31,49 @@ test('Historial de comprador con sesiones simuladas', async t => {
     assert.deepEqual(Object.keys(params).sort(), ['p_before','p_before_id','p_kind','p_tenant_id']);
     if (error) return { error: { message: 'Offline' }, data: null };
     return { data: { buyerId: account, kind: params.p_kind, entries, hasMore: false }, error: null };
+  });
+  await t.test('Un pedido de invitado sin número conserva su referencia al volver a abrirlo', () => {
+    const receipt = { id: '11111111-1111-4111-8111-1111abcd90ef', tenantId: store,
+      total: 12.25, status: 'pendiente', items: [], createdAt: appointment.createdAt };
+    const key = 'maxinego_customer_orders_v5_' + store;
+    for (const value of [undefined, null, '', '   ', 42]) {
+      const raw = JSON.stringify([{ ...receipt, orderNumber: value }]);
+      device = new Map([[key, raw]]);
+      for (let i = 0; i < 5; i++) {
+        const [order] = cart.getCustomerPlacedOrders(store);
+        assert.equal(order.orderNumber, '');
+        assert.equal(orderReference(order.id, order.orderNumber), '#90EF');
+      }
+      assert.equal(device.get(key), raw);
+      assert.equal(cart.getCustomerPlacedOrders('tienda-b').length, 0);
+    }
+    const [order] = cart.getCustomerPlacedOrders(store);
+    cart.recordCustomerPlacedOrder({ ...order, id: 'otro-pedido', orderNumber: 'ORD-123' });
+    const [recent, previous] = cart.getCustomerPlacedOrders(store);
+    assert.equal(orderReference(recent.id, recent.orderNumber), '#ORD-123');
+    assert.equal(previous.orderNumber, '');
+    assert.equal(orderReference(previous.id, previous.orderNumber), '#90EF');
+    assert.doesNotMatch(device.get(key)!, /#90EF/);
+  });
+  await t.test('Las copias anteriores conservan su número o usan la misma terminación que el comercio', () => {
+    const old = { tenantId: store, total: 10, items: [], createdAt: appointment.createdAt };
+    for (const key of ['centralbo_customer_orders_v5_' + store, 'maxinego_customer_orders_v5', 'centralbo_customer_orders_v5']) {
+      const raw = JSON.stringify([
+        { ...old, id: 'antiguo-ab12' },
+        { ...old, id: 'antiguo-cd34', orderNumber: ' ORD-123456 ' },
+        { ...old, id: 'antiguo-ef56', order_number: 'ORD-ABC' },
+        { ...old, id: 'otro', tenantId: 'tienda-b' },
+      ]);
+      device = new Map([[key, raw]]);
+      for (let i = 0; i < 2; i++) {
+        assert.deepEqual(cart.getCustomerPlacedOrders(store).map(order => orderReference(order.id, order.orderNumber)),
+          ['#AB12', '#ORD-123456', '#ORD-ABC']);
+      }
+      assert.equal(device.get(key), raw);
+    }
+    assert.equal(orderReference('antiguo-ab12', '  '), '#AB12');
+    assert.equal(orderReference('antiguo-ab12', '#ORD-AB12'), '#ORD-AB12');
+    device = new Map();
   });
   await t.test('Los comprobantes guardados traducen los tres estados y no mezclan comercios', () => {
     for (const [status, expected] of [['pending','pendiente'],['confirmed','confirmada'],['rejected','rechazada'],

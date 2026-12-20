@@ -123,13 +123,14 @@ function sanitizePlacedOrder(data: any, tenantId?: string): PlacedOrderRecord | 
 
   const validStatuses = ['pendiente', 'recibido', 'pagado', 'en_preparacion', 'despachado', 'completado', 'cancelado'] as const;
   const status = validStatuses.includes(data.status) ? data.status : 'pendiente';
+  const number = [data.orderNumber, data.order_number].find(value => typeof value === 'string' && value.trim());
 
   const validPaymentMethods: CheckoutPaymentMethod[] = ['transferencia', 'qr', 'acordado', 'contra_entrega'];
   const paymentMethod: CheckoutPaymentMethod = validPaymentMethods.includes(data.paymentMethod) ? data.paymentMethod : 'acordado';
 
   return {
     id: String(data.id).trim(),
-    orderNumber: typeof data.orderNumber === 'string' ? data.orderNumber.slice(0, 50) : `ORD-${Math.floor(100000 + Math.random() * 900000)}`,
+    orderNumber: number?.trim().slice(0, 50) ?? '',
     tenantId: tId,
     storeName: typeof data.storeName === 'string' ? data.storeName.slice(0, 100) : '',
     storeSlug: typeof data.storeSlug === 'string' ? data.storeSlug.slice(0, 100) : '',

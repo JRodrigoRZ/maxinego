@@ -1,3 +1,4 @@
+import { orderReference } from '../../lib/orderReference';
 import React, { useState } from 'react';
 import {
   ShoppingBag,
@@ -146,7 +147,7 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
     const result = await updateOrderStatus(store.id, orderId, newStatus);
     if (result.success && result.order) {
       replaceOrder(result.order);
-      setNotification(`Pedido #${result.order.order_number || orderId.slice(-4).toUpperCase()} actualizado a "${ORDER_STATUS_META[newStatus].label}".`);
+      setNotification(`Pedido ${orderReference(result.order.id, result.order.order_number)} actualizado a "${ORDER_STATUS_META[newStatus].label}".`);
       setTimeout(() => setNotification(null), 3000);
     } else if (result.error) {
       setNotification(`Error al actualizar estado: ${result.error}`);
@@ -298,7 +299,7 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <span className="font-mono text-xs font-black text-[#1769FF] dark:text-indigo-300">
-                        #{ord.order_number || ord.id.slice(-4).toUpperCase()}
+                        {orderReference(ord.id, ord.order_number)}
                       </span>
                       <span className="text-xs font-bold text-[#14213D] dark:text-white">
                         {ord.customer_name || 'Cliente Particular'}
