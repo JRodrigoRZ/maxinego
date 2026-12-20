@@ -31,7 +31,8 @@ test('Alta de citas sin llamadas externas', async (t) => {
       schedule: [{ dayOfWeek: 1, isOpen: true, startTime: '09:00', endTime: '17:00' }] },
   };
   const calls: string[] = [];
-  let rpc: () => Response = () => Response.json(saved);
+  let sentEmail: unknown;
+  let rpc: () => Response = () => Response.json({ ...saved, appointment: { ...row, customer_email: sentEmail } });
   let clientReply: () => Response;
   t.mock.method(globalThis, 'fetch', async (url: string | URL | Request, init: RequestInit) => {
     if (String(url) === '/api/appointments/create-appointment') return clientReply();
@@ -42,9 +43,12 @@ test('Alta de citas sin llamadas externas', async (t) => {
     calls.push(path);
     if (path === '/auth/v1/user') return new Headers(init.headers).get('authorization') === 'Bearer comprador'
       ? Response.json({ id: professionalId }) : Response.json({ message: 'expired' }, { status: 401 });
+    if (path === '/rest/v1/rpc/create_buyer_appointment' || path === '/rest/v1/rpc/create_appointment_atomic') {
+      sentEmail = JSON.parse(String(init.body)).p_customer_email;
+    }
     if (path === '/rest/v1/rpc/create_buyer_appointment') {
       const payload = JSON.parse(String(init.body));
-      return Response.json({ success: true, appointment: { ...row, customer_id: payload.p_customer_id } });
+      return Response.json({ success: true, appointment: { ...row, customer_id: payload.p_customer_id, customer_email: sentEmail } });
     }
     if (path === '/rest/v1/rpc/create_appointment_atomic') return rpc();
     const table = path.split('/').pop() as keyof typeof reads;
@@ -93,6 +97,36 @@ test('Alta de citas sin llamadas externas', async (t) => {
     assert.equal(code, 201);
     assert.equal(body.appointment.customer_id, professionalId);
     assert.equal(calls.at(-1), '/rest/v1/rpc/create_buyer_appointment');
+  });
+
+  await t.test('Correo opcional en citas con cuenta y como invitado, incluidas versiones anteriores', async () => {
+    for (const authorization of [undefined, 'Bearer comprador']) {
+      for (const [value, expected] of [
+        [undefined, ''], [null, ''], ['', ''], ['   ', ''],
+        ['cliente@maxinego.app', ''], [' CLIENTE@MAXINEGO.APP ', ''],
+        ['  Ana+turno@example.invalid  ', 'Ana+turno@example.invalid'],
+      ]) {
+        sentEmail = undefined;
+        const { code, body } = await submit(authorization, {
+          ...request, requiresAccount: !!authorization, customerEmail: value,
+        });
+        assert.equal(code, 201);
+        assert.equal(sentEmail, expected);
+        assert.equal(body.appointment.customer_email, expected);
+        assert.equal(calls.filter(path => path.includes('/rpc/')).length, 1);
+      }
+    }
+  });
+
+  await t.test('El historial de invitado conserva el correo indicado y no inventa uno', async () => {
+    const { getCustomerAppointments, recordCustomerAppointment } = await import('../src/components/publicStore/cartStorage');
+    for (const [value, expected] of [[undefined, ''], ['', ''], ['cliente@maxinego.app', ''],
+      ['  Ana+turno@example.invalid  ', 'Ana+turno@example.invalid']]) {
+      recordCustomerAppointment({ ...request, tenant_id: tenantId, professionalName: 'Prueba',
+        serviceName: 'Consulta', customerEmail: value, createdAt: row.created_at, status: 'pending' } as any);
+      assert.equal(getCustomerAppointments(tenantId)[0].customerEmail, expected);
+    }
+    memory.clear();
   });
 
   async function verifyUnavailable() {

@@ -34,3 +34,10 @@ export function hasAppointmentReceipt(response: unknown, expected: AppointmentId
     typeof row.created_at === 'string' && Number.isFinite(Date.parse(row.created_at))
   );
 }
+
+// Los formularios anteriores enviaban esta dirección cuando el cliente omitía el correo.
+// El campo de la cita admite una cadena vacía y no se completa con el correo de la cuenta.
+export function appointmentEmail(value: unknown): string {
+  const email = typeof value === 'string' ? value.trim() : '';
+  return email.toLowerCase() === 'cliente@maxinego.app' ? '' : email;
+}

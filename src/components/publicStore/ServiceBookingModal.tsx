@@ -1,3 +1,4 @@
+import { appointmentEmail } from '../../lib/appointmentReceipt';
 import { useAuth } from '../../context/AuthContext';
 import { BuyerAccess } from './BuyerAccess';
 import { recordTraffic } from '../../lib/storeTraffic';
@@ -111,7 +112,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
   const [customerPhone, setCustomerPhone] = useState(
     savedProfile?.whatsapp || savedProfile?.phone || ''
   );
-  const [customerEmail, setCustomerEmail] = useState(savedProfile?.email || '');
+  const [customerEmail, setCustomerEmail] = useState(appointmentEmail(savedProfile?.email));
   const [notes, setNotes] = useState('');
 
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -268,7 +269,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
       professionalName: currentProfessional.name,
       customerName: trimmedName.slice(0, 100),
       customerPhone: trimmedPhone.slice(0, 25),
-      customerEmail: customerEmail.trim().slice(0, 120) || 'cliente@maxinego.app',
+      customerEmail: appointmentEmail(customerEmail).slice(0, 120),
       date: selectedDate,
       time: selectedTime,
       durationMinutes: serviceDuration,
@@ -738,8 +739,9 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] text-stone-600 dark:text-stone-400">Email de Contacto (Opcional)</label>
+                <label htmlFor="booking-contact-email" className="text-[11px] text-stone-600 dark:text-stone-400">Correo de contacto (opcional)</label>
                 <input
+                  id="booking-contact-email"
                   type="email"
                   maxLength={120}
                   value={customerEmail}

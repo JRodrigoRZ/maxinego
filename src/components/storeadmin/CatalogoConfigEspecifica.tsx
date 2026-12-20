@@ -1,3 +1,4 @@
+import { appointmentEmail } from '../../lib/appointmentReceipt';
 import React, { useState, useEffect } from 'react';
 import { useBookingClock } from '../../lib/useBookingClock';
 import { AgendaAvailability, AgendaReadNotice, useAgendaList } from './AgendaRead';
@@ -1219,7 +1220,10 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                       <div className="text-[11px] text-[#52627A] dark:text-slate-400 flex items-center gap-4 flex-wrap">
                         <span>Cliente: <strong className="text-[#14213D] dark:text-slate-200">{apt.customerName}</strong></span>
                         <span>Tel: <strong className="text-emerald-600 dark:text-emerald-400">{apt.customerPhone}</strong></span>
-                        {apt.customerEmail && <span>Email: {apt.customerEmail}</span>}
+                        <span className="inline-flex min-w-0 items-center gap-1 break-all">
+                          <Mail aria-hidden className="size-3.5 shrink-0" />
+                          {appointmentEmail(apt.customerEmail) || 'Sin correo registrado'}
+                        </span>
                       </div>
 
                       {apt.notes && (

@@ -237,6 +237,23 @@ test('Lecturas de la agenda de servicios', async t => {
     await svc.fetchAgendaProfessionals(tenant);
   });
 
+  await t.test('La agenda distingue un correo real del ejemplo histórico sin modificar la cita', async () => {
+    const { createElement: h } = await import('react');
+    const { renderToStaticMarkup: render } = await import('react-dom/server');
+    const { CatalogoConfigEspecifica } = await import('../src/components/storeadmin/CatalogoConfigEspecifica');
+    for (const email of ['', 'cliente@maxinego.app', 'Ana+turno@example.invalid']) {
+      replies.appointments = () => Response.json([{ ...appointment, customer_email: email }]);
+      await svc.fetchStoreAppointments(tenant);
+      const before = [...storage];
+      const html = render(h(CatalogoConfigEspecifica, { store: { id: tenant, store_type: 'servicios' } as any }));
+      assert.doesNotMatch(html, /cliente@maxinego\.app/i);
+      assert.equal(html.includes('Sin correo registrado'), email !== 'Ana+turno@example.invalid');
+      assert.equal(html.includes('Ana+turno@example.invalid'), email === 'Ana+turno@example.invalid');
+      assert.equal(svc.getStoreAppointments(tenant)[0].customerEmail, email);
+      assert.deepEqual([...storage], before);
+    }
+  });
+
   await t.test('La agenda distingue carga, errores con o sin copia y turnos verificados', async () => {
     const { createElement: h } = await import('react');
     const { renderToStaticMarkup: render } = await import('react-dom/server');

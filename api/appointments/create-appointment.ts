@@ -1,6 +1,6 @@
 import { verifyBuyer } from '../../src/server/buyerSession.js';
 import { createClient } from '@supabase/supabase-js';
-import { hasAppointmentReceipt, UNVERIFIED_APPOINTMENT } from '../../src/lib/appointmentReceipt.js';
+import { appointmentEmail, hasAppointmentReceipt, UNVERIFIED_APPOINTMENT } from '../../src/lib/appointmentReceipt.js';
 import { isFutureSlot, validBookingDate, validBookingTime } from '../../src/lib/bookingTime.js';
 
 const supabaseUrl =
@@ -267,7 +267,7 @@ export default async function handler(req: any, res: any) {
     }
 
     const appointmentId = inputId && isValidUUID(inputId) ? inputId : crypto.randomUUID();
-    const cleanEmail = (typeof customerEmail === 'string' ? customerEmail.trim() : '').slice(0, 150);
+    const cleanEmail = appointmentEmail(customerEmail).slice(0, 150);
     const cleanNotes = (typeof notes === 'string' ? notes.trim() : '').slice(0, 500);
 
     // La consulta de disponibilidad puede cruzar el inicio del turno.

@@ -1,3 +1,4 @@
+import { appointmentEmail } from '../../lib/appointmentReceipt';
 import { appointmentStatus } from '../../lib/buyerHistory';
 import { CartItem, CustomerSavedProfile, PlacedOrderRecord, CheckoutPaymentMethod } from './types';
 import { AppointmentRequest, StoreType } from '../../types';
@@ -183,7 +184,7 @@ function sanitizeAppointmentRequest(data: any, tenantId?: string): AppointmentRe
     professionalName: typeof data.professionalName === 'string' ? data.professionalName.slice(0, 100) : '',
     customerName: typeof data.customerName === 'string' ? data.customerName.trim().slice(0, 100) : '',
     customerPhone: typeof data.customerPhone === 'string' ? data.customerPhone.trim().slice(0, 25) : '',
-    customerEmail: typeof data.customerEmail === 'string' ? data.customerEmail.trim().slice(0, 120) : 'cliente@maxinego.app',
+    customerEmail: appointmentEmail(data.customerEmail).slice(0, 120),
     date: data.date,
     time: data.time.slice(0, 10),
     status: status,
