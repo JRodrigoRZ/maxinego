@@ -1,3 +1,4 @@
+import { deliveryTerms, matchesQuote, promoTerms, type OrderQuote } from '../../src/lib/orderQuote.js';
 import { deliveryQuote, readShipping, shippingError } from '../../src/lib/shipping.js';
 import { cartAmounts, couponDiscount, productPricing, unitWithExtras } from '../../src/lib/productPricing.js';
 import { verifyBuyer } from '../../src/server/buyerSession.js';
@@ -327,7 +328,8 @@ export default async function handler(req: any, res: any) {
 
       const { price: canonicalPrice, hasOffer } = productPricing({ price: rawCanonicalPrice, attributes });
       // El cliente solo comunica lo que vio. El catálogo decide el importe.
-      if (it.expectedOfferPrice !== undefined && it.expectedOfferPrice !== (hasOffer ? canonicalPrice : null)) {
+      if (body.subtotal === undefined && it.expectedOfferPrice !== undefined &&
+          it.expectedOfferPrice !== (hasOffer ? canonicalPrice : null)) {
         return res.status(409).json({
           success: false, code: 'OFFER_CHANGED',
           error: 'Cambió la oferta de un artículo. Revisa el carrito antes de confirmar de nuevo.',
@@ -584,6 +586,23 @@ export default async function handler(req: any, res: any) {
       id: promoRecord.id, code: promoRecord.code, discountType: promoRecord.discount_type,
       discountValue: Number(promoRecord.discount_value), minPurchase: Number(promoRecord.min_purchase || 0),
     } : null;
+    // Antes de guardar, comparar el importe y cada línea aunque el total coincida.
+    const current: OrderQuote = {
+      items: confirmedItems.map(item => ({
+        productId: item.productId, productName: item.productName, quantity: item.quantity,
+        basePrice: item.basePrice, unitPrice: item.unitPrice,
+        expectedOfferPrice: item.hasOffer ? item.basePrice : null,
+        selectedModifiers: item.selectedModifiers,
+      })),
+      subtotal: serverItemsSubtotal, discountAmount, shippingCost: cleanShippingCost, total: confirmedTotal,
+      promoTerms: promoTerms(appliedPromotion), deliveryTerms: deliveryTerms(deliveryMethod, shipping),
+    };
+    if (!matchesQuote(body, current)) {
+      return res.status(409).json({
+        success: false, code: 'ORDER_CHANGED', orderId: cleanOrderId, tenantId: cleanTenantId, quote: current,
+        error: 'El pedido cambió. Revisa los importes actualizados y vuelve a confirmar.',
+      });
+    }
     const storePhone = typeof store.profile?.phone === 'string' ? store.profile.phone.trim() || null : null;
     const storeWhatsapp = typeof store.profile?.whatsapp === 'string' ? store.profile.whatsapp.trim() || storePhone : storePhone;
     const checkout = {

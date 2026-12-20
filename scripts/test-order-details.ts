@@ -40,9 +40,9 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     customerEmail: 'prueba@example.invalid', deliveryMethod: 'delivery', deliveryAddress: 'Calle de prueba',
     deliveryReference: 'Puerta azul', orderNotes: 'Tocar el timbre', isScheduled: true,
     scheduledDate: '2030-01-07', scheduledSlot: '12:00 - 13:00', paymentMethod: 'qr',
-    promoCode: 'PROMO', total: 1, shippingCost: 999,
-    items: [{ productId: product, quantity: 2, unitPrice: 1, selectedSize: 'M',
-      selectedColor: { name: 'Rojo' }, selectedModifiers: [{ name: 'Extra', price: 0 }], kitchenNotes: 'Sin sal' }],
+    promoCode: 'PROMO', total: 54.6, shippingCost: 15,
+    items: [{ productId: product, quantity: 2, unitPrice: 22, selectedSize: 'M',
+      selectedColor: { name: 'Rojo' }, selectedModifiers: [{ name: 'Extra', price: 2 }], kitchenNotes: 'Sin sal' }],
   };
   const header = {
     id: orderId, tenant_id: store, created_at: '2026-12-18T00:00:00Z', status: 'pendiente', total: 54.6,
@@ -108,6 +108,12 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
   }
 
   await t.test('Se verifican precios, envío, cupón, opciones y programación', async () => {
+    const stale = await send({ ...request, total: 1, shippingCost: 999,
+      items: [{ ...request.items[0], unitPrice: 1, selectedModifiers: [{ name: 'Extra', price: 0 }] }] });
+    assert.equal(stale.code, 409);
+    assert.equal(stale.result.quote.total, 54.6);
+    assert.equal(stale.result.quote.items[0].selectedModifiers[0].price, 2);
+    assert.equal(mutations, 0);
     const { code, result } = await send(request);
     assert.equal(code, 200);
     assert.equal(result.orderNumber, header.order_number);
@@ -156,7 +162,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
   });
 
   await t.test('Retiro sin exponer una dirección guardada y sin programación', async () => {
-    const { code } = await send({ ...request, deliveryMethod: 'pickup', pickupNotes: 'Al llegar',
+    const { code } = await send({ ...request, deliveryMethod: 'pickup', total: 39.6, shippingCost: 0, pickupNotes: 'Al llegar',
       isScheduled: false, paymentMethod: 'contra_entrega', orderNotes: null });
     assert.equal(code, 200);
     assert.equal(saved.p_checkout.pickupNotes, 'Al llegar');
@@ -166,11 +172,11 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     assert.equal(saved.p_total, 39.6);
   });
   await t.test('Ofertas explícitas, precios confirmados y cupones sin acumulación', async () => {
-    const pickup = { ...request, deliveryMethod: 'pickup', isScheduled: false, paymentMethod: 'contra_entrega' };
+    const pickup = { ...request, deliveryMethod: 'pickup', total: 39.6, shippingCost: 0, isScheduled: false, paymentMethod: 'contra_entrega' };
     // El cliente puede enviar precios e indicadores incorrectos. El servidor consulta el catálogo.
-    const mixed = { ...pickup, items: [
-      { ...request.items[0], expectedOfferPrice: 15, hasOffer: false },
-      { productId: other, quantity: 2, unitPrice: 1, hasOffer: true, expectedOfferPrice: null },
+    const mixed = { ...pickup, total: 52, items: [
+      { ...request.items[0], unitPrice: 17, expectedOfferPrice: 15, hasOffer: false },
+      { productId: other, quantity: 2, unitPrice: 10, hasOffer: true, expectedOfferPrice: null },
     ] };
     try {
       offer.offer_active = true;
@@ -180,7 +186,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
       assert.equal(changed.result.code, 'OFFER_CHANGED');
       assert.equal((await send(pickup)).code, 400);
       assert.equal(mutations, before);
-      const only = await send({ ...pickup, promoCode: '' });
+      const only = await send({ ...pickup, total: 34, items: [mixed.items[0]], promoCode: '' });
       assert.equal(only.code, 200);
       assert.equal(only.result.confirmedTotal, 34);
       assert.equal(only.result.confirmedItems[0].basePrice, 15);
@@ -195,7 +201,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
       const receipt = saved;
       coupon.discount_type = 'fixed';
       coupon.discount_value = 30;
-      const buyer = await send({ ...mixed, requiresAccount: true }, 'Bearer comprador');
+      const buyer = await send({ ...mixed, total: 34, requiresAccount: true }, 'Bearer comprador');
       assert.equal(buyer.code, 200);
       assert.equal(saved.p_checkout.discount, 20);
       assert.equal(saved.p_total, 34);
@@ -205,7 +211,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
       offer.offer_active = false;
       assert.equal((await send(mixed)).code, 409);
       assert.equal(mutations, before);
-      const regular = await send({ ...pickup, promoCode: '' });
+      const regular = await send({ ...pickup, total: 44, promoCode: '' });
       assert.equal(regular.result.confirmedTotal, 44);
       assert.equal(receipt.p_checkout.subtotal, 54);
       assert.equal(receipt.p_items[0].unitPrice, 17);
@@ -219,7 +225,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
   await t.test('El servidor controla límites, pausa, horarios y retiro sin confiar en el navegador', async () => {
     const current = { ...request, isScheduled: false };
     const quantity = (n: number) => ({ ...current, items: [{ ...request.items[0], quantity: n }] });
-    const pickup = { ...request, deliveryMethod: 'pickup' };
+    const pickup = { ...request, deliveryMethod: 'pickup', total: 39.6, shippingCost: 0 };
     try {
       shipping = { ...allDays, minDeliveryAmount: 40, maxOrderAmount: 80 };
       const first = mutations;
@@ -227,7 +233,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
       assert.equal((await send(quantity(4))).code, 400);
       assert.equal(mutations, first);
       assert.equal((await send(quantity(2))).result.confirmedShippingCost, 15);
-      assert.equal((await send(quantity(3))).result.confirmedShippingCost, 0);
+      assert.equal((await send({ ...quantity(3), shippingCost: 0, total: 59.4 })).result.confirmedShippingCost, 0);
       shipping = { ...shipping, availableDays: ['Martes'], availableHours: '14:00 a 16:00' };
       const before = mutations;
       assert.equal((await send(current)).code, 400);

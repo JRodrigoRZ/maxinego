@@ -1226,9 +1226,20 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           items={cartItems}
           onClose={() => setIsCheckoutOpen(false)}
           onOrderCompleted={handleOrderCompleted}
-          onOfferChanged={async () => {
-            const refreshed = await fetchStoreProducts(store.id);
-            setProducts(current => current === products ? refreshed : current);
+          refreshCheckout={async () => {
+            const settings = loadStorefrontSettings(store.id);
+            const [catalog, delivery, schedule, payment, coupons] = await Promise.all([
+              fetchStoreProducts(store.id), fetchStoreShipping(store.id, settings),
+              fetchStoreScheduledOrders(store.id, settings), fetchStorePaymentSettings(store.id, settings),
+              fetchPublicActivePromotions(store.id),
+            ]);
+            setProducts(current => current === products ? catalog : current);
+            setShipping(current => current === shipping ? delivery : current);
+            setScheduledOrders(current => current === scheduledOrders ? schedule : current);
+            setPaymentSettings(current => current === paymentSettings ? payment : current);
+            setPromotions(current => current === promotions ? coupons : current);
+            setSelectedPromo(current => current && current === selectedPromo
+              ? coupons.find(p => p.code === current.code) ?? null : current);
           }}
           primaryColor={primaryColor}
           initialPromotion={selectedPromo}

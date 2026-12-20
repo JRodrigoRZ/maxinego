@@ -1,3 +1,5 @@
+import { deliveryTerms, promoTerms, validRevision, type OrderQuote } from '../../lib/orderQuote';
+import { OrderReview } from './OrderReview';
 import { deliveryQuote, readShipping, shippingError, shippingWindow } from '../../lib/shipping';
 import { cartAmounts, couponDiscount } from '../../lib/productPricing';
 import { useAuth } from '../../context/AuthContext';
@@ -67,7 +69,7 @@ interface CheckoutModalProps {
   items: CartItem[];
   onClose: () => void;
   onOrderCompleted: () => void;
-  onOfferChanged?: () => Promise<void>;
+  refreshCheckout?: () => Promise<void>;
   primaryColor?: string;
   initialPromotion?: PromotionCode | null;
   activePromotions?: PromotionCode[];
@@ -143,7 +145,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   items,
   onClose,
   onOrderCompleted,
-  onOfferChanged,
+  refreshCheckout,
   primaryColor = '#2563eb',
   initialPromotion = null,
   activePromotions = [],
@@ -203,6 +205,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const lastAttempt = React.useRef<{ fingerprint: string; id: string } | null>(null);
   const [email, setEmail] = useState(savedProfile?.email || '');
   const [saveProfile, setSaveProfile] = useState(true);
+  const submitting = React.useRef(false);
+  const [review, setReview] = useState<{
+    fingerprint: string; id: string; before: OrderQuote; next: OrderQuote;
+  } | null>(null);
 
   const { subtotal, eligible } = cartAmounts(items);
   const clock = useBookingClock();
@@ -283,6 +289,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setAppliedPromo(initialPromotion);
       setPromoCodeInput(initialPromotion.code);
       setPromoError(null);
+    } else {
+      setAppliedPromo(null);
     }
   }, [initialPromotion]);
 
@@ -387,12 +395,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   };
 
   // Confirmar y registrar pedido
-  const handleConfirmOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitOrder = async (acceptRevision: boolean) => {
+    if (acceptRevision !== !!review) return;
     setFormError(null);
     if (accountBusy || isProcessing) return;
     const issue = shippingError(shipping, subtotal, { deliveryMethod, isScheduled, scheduledDate, scheduledSlot });
     if (issue) {
+      setReview(null);
       setFormError(issue);
       return;
     }
@@ -400,6 +409,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     // Si cambió el importe, dejar que el cliente revise el total antes de enviarlo.
     if (chosenPromo && (!appliedPromo ||
         promotionPeriod(chosenPromo.startDate, chosenPromo.endDate) !== 'current')) {
+      setReview(null);
       handleRemovePromo();
       setFormError(couponIssue || 'El cupón ya no está vigente. Revisa el nuevo total antes de confirmar.');
       return;
@@ -474,6 +484,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       { paymentMethod, isScheduled, scheduledDate, scheduledSlot }, effectivePaymentSettings, scheduledSettings
     );
     if (optionError) {
+      setReview(null);
       setFormError(optionError);
       return;
     }
@@ -501,13 +512,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return {
         kitchenNotes: it.kitchenNotes?.trim() || null,
         product_id: String(it.productId).trim(),
+        productName: it.name,
+        basePrice: it.basePrice,
         quantity: qty,
         unit_price: unitPrice,
         expectedOfferPrice: it.hasOffer ? it.basePrice : null,
         selectedSize: it.selectedSize || null,
         selectedColor: it.selectedColor ? { name: it.selectedColor.name } : null,
         selectedModifiers: Array.isArray(it.selectedModifiers)
-          ? it.selectedModifiers.map((modifier) => ({ name: modifier.name }))
+          ? it.selectedModifiers.map(({ name, price }) => ({ name, price }))
           : [],
       };
     });
@@ -534,6 +547,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         customerEmail: email.trim().slice(0, 120) || null,
         status: 'pendiente',
         total: Number(finalTotal.toFixed(2)),
+        subtotal, discountAmount,
+        promoTerms: promoTerms(appliedPromo),
+        deliveryTerms: deliveryTerms(deliveryMethod, shipping),
         deliveryMethod,
         deliveryAddress: deliveryMethod === 'delivery' ? trimmedAddress : null,
         deliveryReference: deliveryMethod === 'delivery' ? deliveryReference.trim() : null,
@@ -547,6 +563,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         promoCode: appliedPromo?.code ? appliedPromo.code.trim() : undefined,
         items: payloadItems.map((it) => ({
           productId: it.product_id,
+          productName: it.productName,
+          basePrice: it.basePrice,
           quantity: it.quantity,
           unitPrice: it.unit_price,
           expectedOfferPrice: it.expectedOfferPrice,
@@ -559,11 +577,32 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
       // Mantener el identificador durante un reintento del mismo formulario.
       const fingerprint = JSON.stringify({ ...orderPayload, orderId: undefined, buyer: buyer?.id });
+      if (review && (review.fingerprint !== fingerprint || review.id !== lastAttempt.current?.id)) {
+        setReview(null);
+        setIsProcessing(false);
+        setFormError('El carrito o la sesión cambiaron. Revisa el pedido antes de confirmar.');
+        return;
+      }
       if (lastAttempt.current?.fingerprint === fingerprint) {
         orderId = orderPayload.orderId = lastAttempt.current.id;
       }
       lastAttempt.current = { fingerprint, id: orderId };
 
+      // Solo el botón de la revisión puede enviar las nuevas cifras. La API
+      // volverá a calcularlas con el catálogo y las condiciones actuales.
+      const shown: OrderQuote = review?.next ?? orderPayload;
+      const request = review ? {
+        ...orderPayload,
+        total: shown.total, subtotal: shown.subtotal,
+        discountAmount: shown.discountAmount, shippingCost: shown.shippingCost,
+        promoTerms: shown.promoTerms, deliveryTerms: shown.deliveryTerms,
+        items: orderPayload.items.map((item, i) => {
+          const line = shown.items[i];
+          return { ...item, productName: line.productName, basePrice: line.basePrice,
+            unitPrice: line.unitPrice, expectedOfferPrice: line.expectedOfferPrice,
+            selectedModifiers: line.selectedModifiers.map(({ name, price }) => ({ name, price })) };
+        }),
+      } : orderPayload;
       const headers = await buyerHeaders(buyer?.id);
       if (!headers) {
         setIsProcessing(false);
@@ -572,13 +611,24 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       }
       const response = await fetch('/api/checkout/create-order', {
         method: 'POST', headers,
-        body: JSON.stringify({ ...orderPayload, requiresAccount: !!buyer }),
+        body: JSON.stringify({ ...request, requiresAccount: !!buyer }),
       });
 
       const result = await response.json().catch(() => null);
 
+      if (response.status === 409 && result?.code === 'ORDER_CHANGED') {
+        if (result.orderId === orderId && result.tenantId === store.id && validRevision(result.quote, shown)) {
+          setReview({ fingerprint, id: orderId, before: shown, next: result.quote });
+        } else {
+          setReview(null);
+          setFormError('No se pudo verificar el nuevo desglose. Actualiza el carrito.');
+        }
+        setIsProcessing(false);
+        return;
+      }
       if (response.status === 409 && result?.code === 'OFFER_CHANGED') {
-        await onOfferChanged?.();
+        setReview(null);
+        await refreshCheckout?.();
         setIsProcessing(false);
         setFormError(result.error);
         return;
@@ -588,7 +638,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           (result.order.customer_id ?? null) !== (buyer?.id ?? null) ||
           result.order.tenant_id !== store.id || result.order.item_count !== items.length ||
           !result.orderNumber || result.order.order_number !== result.orderNumber ||
-          !result.order.created_at || result.confirmedItems?.length !== items.length) {
+          !result.order.created_at || !Array.isArray(result.confirmedItems) ||
+          result.confirmedItems.length !== items.length || Number(result.order.total) !== shown.total ||
+          result.confirmedTotal !== shown.total || result.confirmedSubtotal !== shown.subtotal ||
+          result.discountAmount !== shown.discountAmount || result.confirmedShippingCost !== shown.shippingCost ||
+          shown.items.some((line, i) => {
+            const saved = result.confirmedItems[i];
+            return saved?.productId !== line.productId || saved.quantity !== line.quantity ||
+              saved.unitPrice !== line.unitPrice || saved.basePrice !== line.basePrice;
+          })) {
+        if (response.status >= 400 && response.status < 500) {
+          setReview(null);
+          if (response.status === 400) await refreshCheckout?.();
+        }
         setIsProcessing(false);
         setFormError(
           result?.error ||
@@ -596,6 +658,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         );
         return;
       }
+      setReview(null);
       serverResult = result;
       orderNumber = result.orderNumber;
       lastAttempt.current = null;
@@ -732,6 +795,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     onOrderCompleted();
   };
 
+  const handleConfirmOrder = async (event?: React.FormEvent, acceptRevision = false) => {
+    event?.preventDefault();
+    if (submitting.current || placedOrder) return;
+    submitting.current = true;
+    try {
+      await submitOrder(acceptRevision);
+    } finally {
+      submitting.current = false;
+    }
+  };
+
   const generateWhatsAppMessage = (order: PlacedOrderRecord) => {
     let text = `¡Hola *${order.storeName}*! 👋 Acabo de realizar el pedido *#${order.orderNumber}* a través de su tienda online:\n\n`;
 
@@ -804,6 +878,29 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   // Perfil de movimiento del modal por vertical
   const modalMotionProps = getModalMotionProps(store.store_type, shouldReduceMotion);
+
+  if (review && !placedOrder) {
+    const method = deliveryMethod === 'delivery' ? 'Entrega a domicilio' : 'Retiro en tienda';
+    return <OrderReview
+      before={review.before} next={review.next}
+      delivery={isScheduled ? `${method} · ${scheduledDate} · ${scheduledSlot}` : method}
+      payment={availablePaymentOptions.find(option => option.id === paymentMethod)?.label ?? 'A coordinar'}
+      busy={isProcessing || accountBusy} error={formError}
+      onBack={async () => {
+        setReview(null);
+        setFormError(null);
+        setIsProcessing(true);
+        try {
+          await refreshCheckout?.();
+        } catch {
+          setFormError('No se pudo actualizar el carrito. Revisa los importes antes de continuar.');
+        } finally {
+          setIsProcessing(false);
+        }
+      }}
+      onConfirm={() => handleConfirmOrder(undefined, true)}
+    />;
+  }
 
   // PANTALLA DE ÉXITO Y ENVÍO A WHATSAPP
   if (placedOrder) {
@@ -938,6 +1035,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           <button
             onClick={onClose}
             className="p-1.5 rounded-xl text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer"
+            disabled={isProcessing}
             title="Cerrar ventana"
           >
             <X className="w-5 h-5" />
@@ -964,7 +1062,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           )}
 
           <BuyerAccess onEditing={setEditingAccount} disabled={isProcessing} />
-          <form id="checkout-form" onSubmit={handleConfirmOrder} className="space-y-5">
+          <form id="checkout-form" onSubmit={handleConfirmOrder}>
+            <fieldset disabled={isProcessing} className="min-w-0 space-y-5">
             {/* 1. INFORMACIÓN DEL CLIENTE */}
             <div className="space-y-3">
               <div className="flex items-center gap-1.5">
@@ -1615,6 +1714,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </span>
               </div>
             </div>
+            </fieldset>
           </form>
         </div>
 
@@ -1623,6 +1723,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            disabled={isProcessing}
             className="py-2.5 px-4 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200/80 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 text-xs font-semibold transition-all duration-150 hover:scale-[1.01] active:scale-95 cursor-pointer"
           >
             Volver a la Canasta
