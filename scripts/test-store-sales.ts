@@ -36,7 +36,7 @@ test('Resumen y estadísticas coinciden con los mismos pedidos, incluso con impo
     assert.equal(target.host, 'sales.invalid');
     if (target.pathname.endsWith('/orders')) {
       assert.equal(target.searchParams.get('tenant_id'), 'eq.' + tenantId);
-      return Response.json(rows);
+      return Response.json(rows, { headers: { 'Content-Range': '0-7/8' } });
     }
     assert.ok(target.pathname.endsWith('/rpc/store_analytics'));
     assert.equal(JSON.parse(String(init.body)).p_tenant_id, tenantId);

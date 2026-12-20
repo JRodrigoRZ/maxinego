@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   ShoppingBag,
   Clock,
@@ -19,10 +19,10 @@ import {
   ChevronUp,
   Package,
 } from 'lucide-react';
+import { useStoreOrders } from './useStoreOrders';
 import { OrderDetails } from './OrderDetails';
-import { Store, Order, OrderStatus } from '../../types';
+import { Store, OrderStatus } from '../../types';
 import {
-  fetchStoreOrders,
   fetchOrderDetails,
   updateOrderStatus,
 } from '../../lib/storeAdminService';
@@ -95,12 +95,10 @@ export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) =
 );
 
 const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const { orders, isLoading, loadError, retry, replaceOrder } = useStoreOrders(store.id);
+  const verified = !isLoading && !loadError;
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
   const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>({});
   type Receipt = Awaited<ReturnType<typeof fetchOrderDetails>>;
@@ -123,27 +121,12 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
     }
   };
 
-  const loadOrders = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      setDetails({});
-      setExpandedOrders({});
-      const remoteOrders = await fetchStoreOrders(store.id, true);
-      setOrders(remoteOrders);
-    } catch (err: any) {
-      console.error('[StoreAdminPedidos] Error al recuperar pedidos:', err);
-      setLoadError(err?.message || 'Error al conectar con la base de datos de pedidos.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadOrders();
-    setSelectedOrder(null);
+  const loadOrders = () => {
+    setDetails({});
+    setExpandedOrders({});
     setNotification(null);
-  }, [store.id]);
+    retry();
+  };
 
   const filteredOrders = orders.filter((o) => {
     if (statusFilter !== 'all' && o.status !== statusFilter) return false;
@@ -162,11 +145,7 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
   const handleStatusChange = async (orderId: string, newStatus: OrderStatus) => {
     const result = await updateOrderStatus(store.id, orderId, newStatus);
     if (result.success && result.order) {
-      const updatedList = orders.map((o) => (o.id === orderId ? result.order! : o));
-      setOrders(updatedList);
-      if (selectedOrder && selectedOrder.id === orderId) {
-        setSelectedOrder(result.order);
-      }
+      replaceOrder(result.order);
       setNotification(`Pedido #${result.order.order_number || orderId.slice(-4).toUpperCase()} actualizado a "${ORDER_STATUS_META[newStatus].label}".`);
       setTimeout(() => setNotification(null), 3000);
     } else if (result.error) {
@@ -184,7 +163,7 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
             <ShoppingBag className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" />
             <span>Gestión de Pedidos de la Tienda</span>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] border border-[#DEE7F2] dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 font-normal">
-              {orders.length} pedidos
+              {verified ? `${orders.length} pedidos` : isLoading ? 'Verificando…' : 'Sin verificar'}
             </span>
           </h2>
           <p className="text-xs text-[#52627A] dark:text-slate-400 mt-0.5">
@@ -236,12 +215,12 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
                   : 'bg-white text-[#52627A] border-[#DEE7F2] hover:text-[#14213D] hover:bg-[#EEF4FF] dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:text-slate-200'
               }`}
             >
-              Todos ({orders.length})
+              Todos{verified && ` (${orders.length})`}
             </button>
 
             {ALL_STATUSES.map((st) => {
               const meta = ORDER_STATUS_META[st];
-              const count = orders.filter((o) => o.status === st).length;
+              const count = verified ? orders.filter((o) => o.status === st).length : null;
               return (
                 <button
                   key={st}
@@ -254,7 +233,7 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
                   }`}
                 >
                   <span>{meta.label}</span>
-                  <span className="text-[10px] opacity-75">({count})</span>
+                  {count !== null && <span className="text-[10px] opacity-75">({count})</span>}
                 </button>
               );
             })}

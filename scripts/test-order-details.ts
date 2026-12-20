@@ -76,7 +76,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
       if (method === 'PATCH') return Response.json({ code: '42501' }, { status: 403 });
       assert.equal(method, 'GET');
       reads++;
-      if (!url.searchParams.has('id')) return Response.json([header]);
+      if (!url.searchParams.has('id')) return Response.json([header], { headers: { 'Content-Range': '0-0/1' } });
       assert.equal(url.searchParams.get('id'), 'eq.' + orderId);
       assert.equal(url.searchParams.get('order_items.tenant_id'), 'eq.' + store);
       return Response.json({ ...header, checkout_details: old ? null : saved.p_checkout,

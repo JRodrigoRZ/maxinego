@@ -1,3 +1,5 @@
+import type { QueryData } from '@supabase/supabase-js';
+import { readPages } from './readPages';
 import { buyerHeaders } from './buyerHistory';
 import { defaultPromotionDates, promotionDay, promotionPeriod } from './promotionDates';
 /**
@@ -3269,27 +3271,29 @@ async function readAgendaRows(
   tenantId: string, table: 'professionals' | 'appointments' | 'appointment_blocks', signal?: AbortSignal
 ) {
   if (!isValidTenantId(tenantId)) throw new Error('Comercio no válido.');
-  const query = supabase.from(table).select('*', { count: 'exact' }).eq('tenant_id', tenantId);
-  if (table === 'professionals') query.order('created_at', { ascending: true });
-  else query.order('date', { ascending: table === 'appointment_blocks' }).order('start_time', { ascending: true });
-  if (signal) query.abortSignal(signal);
-  const { data, error, count } = await query;
-  if (signal?.aborted || error || !Array.isArray(data) || (count != null && count !== data.length)) {
-    throw new Error('No se pudo consultar la agenda completa.');
-  }
-  const seen = new Set<string>();
-  for (const row of data) {
-    if (!row || typeof row.id !== 'string' || !row.id.trim() || row.tenant_id !== tenantId || seen.has(row.id)) {
+  const page = (from: number, to: number) => {
+    signal?.throwIfAborted();
+    const query = supabase.from(table).select('*', { count: 'exact' }).eq('tenant_id', tenantId);
+    if (table === 'professionals') query.order('created_at', { ascending: true });
+    else query.order('date', { ascending: table === 'appointment_blocks' }).order('start_time', { ascending: true });
+    if (signal) query.abortSignal(signal);
+    // Varias citas o bloqueos pueden compartir fecha y hora. El ID desempata entre páginas.
+    return query.order('id').range(from, to);
+  };
+  type Rows = QueryData<ReturnType<typeof page>>;
+  const data: Rows = [];
+  await readPages<Rows[number]>(page, row => {
+    if (typeof row.id !== 'string' || !row.id.trim() || row.tenant_id !== tenantId) {
       throw new Error('No se pudo comprobar a qué comercio pertenecen los registros.');
     }
-    seen.add(row.id);
-    if (table === 'professionals') continue;
-    if (!row.professional_id || !validBookingDate(row.date) || !validBookingTime(row.start_time) ||
-        !Number.isInteger(row.duration_minutes) || row.duration_minutes <= 0 ||
-        (table === 'appointments' && !['pending', 'confirmed', 'rejected'].includes(row.status))) {
-      throw new Error('No se pudo verificar el horario.');
-    }
-  }
+    if (table !== 'professionals' && (
+      !row.professional_id || !validBookingDate(row.date) || !validBookingTime(row.start_time) ||
+      !Number.isInteger(row.duration_minutes) || row.duration_minutes <= 0 ||
+      (table === 'appointments' && !['pending', 'confirmed', 'rejected'].includes(row.status))
+    )) throw new Error('No se pudo verificar el horario.');
+    data.push(row);
+  });
+  signal?.throwIfAborted();
   return data;
 }
 
@@ -4963,30 +4967,38 @@ export function getStoreOrders(tenantId: string): Order[] {
  */
 const ORDER_COLUMNS = 'id,tenant_id,customer_id,customer_name,customer_email,customer_phone,status,total,created_at,updated_at,order_number:checkout_details->>orderNumber';
 
-export async function fetchStoreOrders(tenantId: string, requireRemote = false): Promise<Order[]> {
-  if (!tenantId) return [];
+export async function fetchStoreOrders(
+  tenantId: string, requireRemote = true, signal?: AbortSignal
+): Promise<Order[]> {
+  if (!isValidTenantId(tenantId)) throw new Error('Comercio no válido.');
   try {
-    const orders = new Map<string, Order>();
-    const pageSize = 250;
-    for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await supabase.from('orders')
-        .select(ORDER_COLUMNS)
+    const orders: Order[] = [];
+    await readPages<Omit<Order, 'total'> & { total: number | string }>((from, to) => {
+      signal?.throwIfAborted();
+      const query = supabase.from('orders')
+        .select(ORDER_COLUMNS, { count: 'exact' })
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false })
         .order('id', { ascending: false })
-        .range(offset, offset + pageSize - 1);
-      if (error || !Array.isArray(data)) throw new Error('No se pudieron sincronizar los pedidos.');
-      for (const row of data) {
-        const order = sanitizeOrderItem({ ...row, total: Number(row.total) }, tenantId);
-        if (order && order.tenant_id === tenantId) orders.set(order.id, order);
+        .range(from, to);
+      if (signal) query.abortSignal(signal);
+      return query;
+    }, row => {
+      // Una fila inválida alteraría tanto el recuento como las ventas y el ticket promedio.
+      if (row.tenant_id !== tenantId || !CANONICAL_ORDER_STATUSES.includes(row.status) ||
+          (typeof row.total !== 'number' && (typeof row.total !== 'string' || !row.total.trim()))) {
+        throw new Error('Pedido incompleto.');
       }
-      if (data.length < pageSize) break;
-    }
-    const result = Array.from(orders.values());
-    saveStoreOrders(tenantId, result);
-    return result;
-  } catch {
-    if (requireRemote) throw new Error('No se pudieron sincronizar los pedidos. Pulsa Actualizar para reintentar.');
+      const order = sanitizeOrderItem({ ...row, total: Number(row.total) }, tenantId);
+      if (!order || order.id !== row.id) throw new Error('Pedido no válido.');
+      orders.push(order);
+    });
+    signal?.throwIfAborted();
+    saveStoreOrders(tenantId, orders);
+    return orders;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (requireRemote) throw new Error('No se pudo verificar la lista completa de pedidos. Vuelve a intentarlo.');
     return getStoreOrders(tenantId);
   }
 }

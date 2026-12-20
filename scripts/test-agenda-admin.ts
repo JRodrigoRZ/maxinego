@@ -143,6 +143,9 @@ test('Lecturas de la agenda de servicios', async t => {
     Reflect.deleteProperty(globalThis, 'window');
     Reflect.deleteProperty(globalThis, 'localStorage');
   });
+  const page = (rows: unknown[]) => Response.json(rows, {
+    headers: { 'Content-Range': rows.length ? '0-' + (rows.length - 1) + '/' + rows.length : '*/0' },
+  });
   const replies: Record<string, () => Response> = {};
   const calls: string[] = [];
   const fail = () => Response.json({ code: '42501' }, { status: 403 });
@@ -165,16 +168,16 @@ test('Lecturas de la agenda de servicios', async t => {
   });
 
   await t.test('Carga correcta y conservación de la última copia ante un fallo parcial', async () => {
-    replies.appointments = () => Response.json([appointment]);
-    replies.appointment_blocks = () => Response.json([block]);
-    replies.professionals = () => Response.json([staff]);
+    replies.appointments = () => page([appointment]);
+    replies.appointment_blocks = () => page([block]);
+    replies.professionals = () => page([staff]);
     assert.deepEqual((await read()).map(x => x.status), ['fulfilled', 'fulfilled', 'fulfilled']);
     replies.appointments = fail;
-    replies.appointment_blocks = () => Response.json([]);
+    replies.appointment_blocks = () => page([]);
     assert.deepEqual((await read()).map(x => x.status), ['rejected', 'fulfilled', 'fulfilled']);
     assert.equal(svc.getStoreAppointments(tenant)[0].id, appointment.id);
     assert.deepEqual(svc.getStoreReservedTimeSlots(tenant), []);
-    replies.appointments = () => Response.json([]);
+    replies.appointments = () => page([]);
     replies.appointment_blocks = fail;
     assert.deepEqual((await read()).map(x => x.status), ['fulfilled', 'rejected', 'fulfilled']);
     assert.deepEqual(svc.getStoreAppointments(tenant), []);
@@ -182,18 +185,18 @@ test('Lecturas de la agenda de servicios', async t => {
 
   await t.test('Reintentar solo bloqueos actualiza su copia y respeta una respuesta vacía real', async () => {
     calls.length = 0;
-    replies.appointment_blocks = () => Response.json([block]);
+    replies.appointment_blocks = () => page([block]);
     assert.equal((await svc.fetchStoreAppointmentBlocks(tenant))[0].reason, block.reason);
     assert.deepEqual(calls, ['appointment_blocks']);
     assert.equal(svc.getStoreReservedTimeSlots(tenant)[0].id, block.id);
-    replies.appointment_blocks = () => Response.json([]);
+    replies.appointment_blocks = () => page([]);
     assert.deepEqual(await svc.fetchStoreAppointmentBlocks(tenant), []);
     assert.deepEqual(svc.getStoreReservedTimeSlots(tenant), []);
   });
 
   await t.test('Error de red, respuesta incompleta, duplicada o ajena conservan ambas copias', async () => {
-    replies.appointments = () => Response.json([appointment]);
-    replies.appointment_blocks = () => Response.json([block]);
+    replies.appointments = () => page([appointment]);
+    replies.appointment_blocks = () => page([block]);
     await Promise.all([svc.fetchStoreAppointments(tenant), svc.fetchStoreAppointmentBlocks(tenant)]);
     const old = [...storage];
     for (const [name, row, load] of [
@@ -204,9 +207,9 @@ test('Lecturas de la agenda de servicios', async t => {
         () => { throw new TypeError('Sin red'); },
         () => new Response(null, { status: 204 }),
         () => Response.json([row], { headers: { 'content-range': '0-0/2' } }),
-        () => Response.json([{ ...row, tenant_id: 'otro-comercio' }]),
-        () => Response.json([{ ...row, start_time: null }]),
-        () => Response.json([row, row]),
+        () => page([{ ...row, tenant_id: 'otro-comercio' }]),
+        () => page([{ ...row, start_time: null }]),
+        () => page([row, row]),
       ]) {
         replies[name] = reply;
         await assert.rejects(load(tenant));
@@ -219,7 +222,7 @@ test('Lecturas de la agenda de servicios', async t => {
     const controller = new AbortController();
     replies.appointments = () => {
       controller.abort();
-      return Response.json([]);
+      return page([]);
     };
     await assert.rejects(svc.fetchStoreAppointments(tenant, controller.signal));
     assert.equal(svc.getStoreAppointments(tenant)[0].id, appointment.id);
@@ -227,13 +230,13 @@ test('Lecturas de la agenda de servicios', async t => {
 
   await t.test('El horario incompleto no genera turnos libres ni sustituye la copia', async () => {
     const old = [...storage];
-    replies.professionals = () => Response.json([{ ...staff, schedule: staff.schedule.slice(0, 3) }]);
+    replies.professionals = () => page([{ ...staff, schedule: staff.schedule.slice(0, 3) }]);
     await assert.rejects(svc.fetchAgendaProfessionals(tenant));
     assert.deepEqual([...storage], old);
-    replies.professionals = () => Response.json([{ ...staff, schedule: [] }]);
+    replies.professionals = () => page([{ ...staff, schedule: [] }]);
     const [closed] = await svc.fetchAgendaProfessionals(tenant);
     assert.ok(closed.schedule.every(day => !day.isOpen));
-    replies.professionals = () => Response.json([staff]);
+    replies.professionals = () => page([staff]);
     await svc.fetchAgendaProfessionals(tenant);
   });
 
@@ -242,7 +245,7 @@ test('Lecturas de la agenda de servicios', async t => {
     const { renderToStaticMarkup: render } = await import('react-dom/server');
     const { CatalogoConfigEspecifica } = await import('../src/components/storeadmin/CatalogoConfigEspecifica');
     for (const email of ['', 'cliente@maxinego.app', 'Ana+turno@example.invalid']) {
-      replies.appointments = () => Response.json([{ ...appointment, customer_email: email }]);
+      replies.appointments = () => page([{ ...appointment, customer_email: email }]);
       await svc.fetchStoreAppointments(tenant);
       const before = [...storage];
       const html = render(h(CatalogoConfigEspecifica, { store: { id: tenant, store_type: 'servicios' } as any }));

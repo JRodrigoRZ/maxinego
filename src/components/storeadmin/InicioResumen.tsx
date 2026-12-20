@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { completedSales, formatSales } from '../../lib/storeSales';
 import {
   ShoppingBag,
@@ -17,8 +17,8 @@ import {
   AlertCircle,
   Star,
 } from 'lucide-react';
-import { Store, OrderStatus, Order } from '../../types';
-import { fetchStoreOrders } from '../../lib/storeAdminService';
+import { Store, OrderStatus } from '../../types';
+import { useStoreOrders } from './useStoreOrders';
 import { useRouter } from '../../context/RouterContext';
 
 interface InicioResumenProps {
@@ -28,26 +28,7 @@ interface InicioResumenProps {
 
 export const InicioResumen: React.FC<InicioResumenProps> = ({ store, onNavigateTab }) => {
   const { navigate } = useRouter();
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  const [refresh, setRefresh] = useState(0);
-  const loadData = () => setRefresh(value => value + 1);
-
-  useEffect(() => {
-    let active = true;
-    setIsLoading(true);
-    setLoadError(null);
-    // Una copia local desactualizada no debe presentarse como ventas actuales.
-    fetchStoreOrders(store.id, true)
-      .then(rows => { if (active) setOrders(rows); })
-      .catch(() => {
-        if (active) setLoadError('No se pudieron sincronizar los pedidos del comercio.');
-      })
-      .finally(() => { if (active) setIsLoading(false); });
-    return () => { active = false; };
-  }, [store.id, refresh]);
+  const { orders, isLoading, loadError, retry: loadData } = useStoreOrders(store.id);
 
   const completed = completedSales(orders);
   const sales = formatSales(completed);
