@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Layers,
   Plus,
@@ -13,23 +13,27 @@ import {
 import { Store, Category } from '../../types';
 import {
   getCachedStoreCategories,
-  fetchStoreCategories,
+  fetchCategoryInventory,
   createStoreCategory,
   updateStoreCategory,
   deleteStoreCategory,
-  getStoreProducts,
 } from '../../lib/storeAdminService';
 
 interface CatalogoCategoriasProps {
   store: Store;
 }
 
-export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store }) => {
-  // 1. Mostrar inicialmente caché si existe
+export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store }) => (
+  <CategoryPanel key={store.id} store={store} />
+);
+
+const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
+  // La copia local solo aporta los nombres mientras se verifica el inventario.
   const [categories, setCategories] = useState<Category[]>(() =>
     getCachedStoreCategories(store.id)
   );
-  const products = getStoreProducts(store.id, store.store_type);
+  const [counts, setCounts] = useState<Map<string, number> | null>(null);
+  const reading = useRef<AbortController | null>(null);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -45,24 +49,34 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
   const [notification, setNotification] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // 2. Solicitar datos canónicos a Supabase al montar el componente
   const loadCategories = useCallback(async () => {
+    reading.current?.abort();
+    const controller = new AbortController();
+    reading.current = controller;
     setIsLoading(true);
     setLoadError(null);
+    setCounts(null);
     try {
-      const remoteCats = await fetchStoreCategories(store.id);
-      // Reemplazar la caché por la respuesta canónica remota ([] se conserva tal cual)
-      setCategories(remoteCats);
-    } catch (err: any) {
-      setLoadError(err?.message || 'Error al conectar con Supabase para cargar categorías.');
+      const inventory = await fetchCategoryInventory(store.id, controller.signal);
+      if (controller.signal.aborted) return;
+      setCategories(inventory.categories);
+      setCounts(inventory.counts);
+      return inventory;
+    } catch {
+      if (!controller.signal.aborted) {
+        setLoadError('No se pudieron verificar las categorías y sus productos. Reintenta para habilitar la eliminación.');
+      }
     } finally {
-      setIsLoading(false);
+      if (!controller.signal.aborted) setIsLoading(false);
     }
   }, [store.id]);
 
   useEffect(() => {
-    loadCategories();
+    void loadCategories();
+    return () => reading.current?.abort();
   }, [loadCategories]);
+
+  const busy = isLoading || isSubmitting || !!savingId || !!deletingId;
 
   const showNotification = (msg: string) => {
     setNotification(msg);
@@ -84,6 +98,7 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
     if (res.success && res.category) {
       setCategories((prev) => [...prev, res.category!]);
       setNewCatName('');
+      void loadCategories();
       showNotification(`Categoría "${trimmed}" creada exitosamente.`);
     } else {
       setErrorMessage(res.error || 'Error al crear la categoría en el servidor.');
@@ -137,38 +152,36 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
     }
   };
 
-  // Eliminación con verificación previa de productos
-  const handleDelete = async (catId: string, catName: string) => {
-    if (deletingId) return;
-
-    // Verificar si hay productos que pertenecen a esta categoría en memoria local
-    const associatedCount = products.filter((p) => p.category_id === catId).length;
-    if (associatedCount > 0) {
-      setErrorMessage(
-        `No se puede eliminar la categoría "${catName}" porque tiene ${associatedCount} producto${
-          associatedCount === 1 ? '' : 's'
-        } asociado${
-          associatedCount === 1 ? '' : 's'
-        }. Primero reasigna o elimina los productos en la sección Productos.`
-      );
-      return;
-    }
-
-    if (!window.confirm(`¿Estás seguro de eliminar la categoría "${catName}"?`)) {
-      return;
-    }
-
+  const handleDelete = async (catId: string) => {
+    if (busy || counts?.get(catId) !== 0) return;
     setDeletingId(catId);
     setErrorMessage(null);
+    setNotification(null);
+    try {
+      // La categoría puede haber cambiado en otro dispositivo desde la carga.
+      const latest = await loadCategories();
+      if (!latest) return;
+      const category = latest.categories.find(c => c.id === catId);
+      if (!category) {
+        setErrorMessage('La categoría ya no está disponible.');
+        return;
+      }
+      if (latest.counts.get(catId) !== 0) {
+        setErrorMessage('Esta categoría tiene productos asociados. Reasígnalos antes de eliminarla.');
+        return;
+      }
+      if (!window.confirm(`¿Estás seguro de eliminar la categoría "${category.name}"?`)) return;
 
-    const res = await deleteStoreCategory(store.id, catId);
-    setDeletingId(null);
-
-    if (res.success) {
-      setCategories((prev) => prev.filter((c) => c.id !== catId));
-      showNotification(`Categoría "${catName}" eliminada.`);
-    } else {
-      setErrorMessage(res.error || 'Error al eliminar la categoría en el servidor.');
+      const res = await deleteStoreCategory(store.id, catId);
+      if (res.success) {
+        setCategories(prev => prev.filter(c => c.id !== catId));
+        showNotification(`Categoría "${category.name}" eliminada.`);
+      } else {
+        setErrorMessage(res.error || 'Error al eliminar la categoría en el servidor.');
+        await loadCategories();
+      }
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -192,7 +205,7 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
         <button
           type="button"
           onClick={loadCategories}
-          disabled={isLoading}
+          disabled={busy}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 hover:bg-[#F8FAFC] dark:hover:border-slate-700 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white text-xs transition cursor-pointer self-start sm:self-auto disabled:opacity-50 shadow-2xs"
           title="Recargar categorías desde Supabase"
         >
@@ -236,6 +249,7 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
           <button
             type="button"
             onClick={loadCategories}
+            disabled={busy}
             className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 dark:bg-amber-900/60 dark:hover:bg-amber-800 dark:text-amber-200 text-[11px] font-semibold transition cursor-pointer"
           >
             Reintentar
@@ -261,7 +275,7 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
           />
           <button
             type="submit"
-            disabled={isSubmitting || !newCatName.trim()}
+            disabled={busy || !newCatName.trim()}
             className="px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
           >
             {isSubmitting ? (
@@ -294,7 +308,7 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
         </div>
 
         {/* Estado Vacío Auténtico: Cuando Supabase tiene [] categorías */}
-        {!isLoading && categories.length === 0 ? (
+        {!isLoading && !loadError && categories.length === 0 ? (
           <div className="py-10 text-center text-[#52627A] dark:text-slate-400 text-xs">
             <Layers className="w-8 h-8 text-[#94A3B8] dark:text-slate-600 mx-auto mb-2.5 opacity-60" />
             <p className="font-semibold text-[#14213D] dark:text-slate-300">No hay categorías registradas</p>
@@ -305,7 +319,10 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
         ) : (
           <div className="divide-y divide-[#DEE7F2] dark:divide-slate-800/80">
             {categories.map((cat) => {
-              const productCount = products.filter((p) => p.category_id === cat.id).length;
+              const productCount = counts?.get(cat.id);
+              const deleteLabel = productCount === undefined
+                ? 'Verifica el número de productos antes de eliminar'
+                : productCount > 0 ? 'Reasigna los productos antes de eliminar' : 'Eliminar categoría';
               const isBeingEdited = editingId === cat.id;
               const isSavingThis = savingId === cat.id;
               const isDeletingThis = deletingId === cat.id;
@@ -334,7 +351,7 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
                         />
                         <button
                           type="button"
-                          disabled={isSavingThis || !editingName.trim()}
+                          disabled={busy || !editingName.trim()}
                           onClick={() => handleSaveEdit(cat.id)}
                           className="px-2.5 py-1 rounded-lg bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50 shadow-2xs"
                         >
@@ -357,7 +374,9 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
                         <span className="text-[11px] text-[#52627A] dark:text-slate-400 flex items-center gap-1">
                           <Package className="w-3 h-3 text-[#52627A] dark:text-slate-400" />
                           <span>
-                            {productCount} producto{productCount === 1 ? '' : 's'}
+                            {productCount === undefined
+                              ? (isLoading ? 'Contando productos…' : 'Recuento no disponible')
+                              : `${productCount} producto${productCount === 1 ? '' : 's'}`}
                           </span>
                         </span>
                       </div>
@@ -368,7 +387,7 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
                   <div className="flex items-center gap-2 flex-shrink-0 self-end sm:self-auto">
                     <button
                       type="button"
-                      disabled={isSavingThis || isDeletingThis}
+                      disabled={busy}
                       onClick={() => handleToggleStatus(cat)}
                       className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border transition cursor-pointer disabled:opacity-50 ${
                         cat.status === 'activo'
@@ -382,7 +401,7 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
                     {!isBeingEdited && (
                       <button
                         type="button"
-                        disabled={isSavingThis || isDeletingThis}
+                        disabled={busy}
                         onClick={() => handleStartEdit(cat)}
                         className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white hover:bg-[#F8FAFC] transition cursor-pointer disabled:opacity-50 shadow-2xs"
                         title="Editar nombre"
@@ -393,10 +412,11 @@ export const CatalogoCategorias: React.FC<CatalogoCategoriasProps> = ({ store })
 
                     <button
                       type="button"
-                      disabled={isSavingThis || isDeletingThis}
-                      onClick={() => handleDelete(cat.id, cat.name)}
+                      disabled={busy || productCount !== 0}
+                      onClick={() => handleDelete(cat.id)}
                       className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 transition cursor-pointer disabled:opacity-50 shadow-2xs"
-                      title="Eliminar categoría"
+                      title={deleteLabel}
+                      aria-label={deleteLabel}
                     >
                       {isDeletingThis ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />

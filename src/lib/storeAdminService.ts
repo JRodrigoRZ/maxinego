@@ -4119,6 +4119,39 @@ async function readStoreCategories(tenantId: string): Promise<Category[]> {
   return cached;
 }
 
+// Solo para el panel. Leer también borradores e inactivos sin descargar el catálogo.
+// Si falta un recuento o una página, la caché no permite autorizar el borrado.
+export async function fetchCategoryInventory(tenantId: string, signal?: AbortSignal) {
+  if (!isValidTenantId(tenantId)) throw new Error('Comercio no válido.');
+  const categories: Category[] = [];
+  const counts = new Map<string, number>();
+  const page = (from: number, to: number) => {
+    signal?.throwIfAborted();
+    const query = supabase.from('categories')
+      .select('*,products!products_category_id_fkey(count)', { count: 'exact' })
+      .eq('tenant_id', tenantId)
+      .eq('products.tenant_id', tenantId)
+      .order('created_at').order('id').range(from, to);
+    if (signal) query.abortSignal(signal);
+    return query;
+  };
+
+  type Rows = QueryData<ReturnType<typeof page>>;
+  await readPages<Rows[number]>(page, row => {
+    const category = sanitizeCategoryItem(row, tenantId);
+    const totals = row.products;
+    const count = Array.isArray(totals) && totals.length === 1 ? totals[0]?.count : null;
+    if (!category || row.tenant_id !== tenantId || !Number.isSafeInteger(count) || count < 0) {
+      throw new Error('No se pudo verificar el número de productos de cada categoría.');
+    }
+    categories.push(category);
+    counts.set(category.id, count);
+  });
+  signal?.throwIfAborted();
+  saveToStorage(tenantId, 'categories', categories);
+  return { categories, counts };
+}
+
 /**
  * Crea una nueva categoría de catálogo en Supabase como fuente canónica.
  * - Genera un UUID estándar en Supabase (o por defecto gen_random_uuid()).
@@ -4294,34 +4327,27 @@ export async function deleteStoreCategory(
   tenantIdOrCategoryId: string,
   categoryIdArg?: string
 ): Promise<{ success: boolean; error?: string }> {
-  let tenantId = '';
-  let categoryId = '';
-
-  if (categoryIdArg) {
-    tenantId = tenantIdOrCategoryId;
-    categoryId = categoryIdArg;
-  } else {
-    categoryId = tenantIdOrCategoryId;
-  }
-
-  if (!categoryId || typeof categoryId !== 'string') {
-    return { success: false, error: 'Identificador de categoría no válido.' };
+  const tenantId = categoryIdArg === undefined ? null : tenantIdOrCategoryId;
+  const categoryId = categoryIdArg ?? tenantIdOrCategoryId;
+  if ((tenantId !== null && !isValidTenantId(tenantId)) ||
+      typeof categoryId !== 'string' || !categoryId.trim()) {
+    return { success: false, error: 'Identificador de comercio o categoría no válido.' };
   }
 
   try {
-    let query = supabase.from('categories').delete().eq('id', categoryId);
-    if (tenantId && isValidTenantId(tenantId)) {
-      query = query.eq('tenant_id', tenantId);
-    }
+    const query = supabase.from('categories').delete().eq('id', categoryId);
+    if (tenantId) query.eq('tenant_id', tenantId);
+    const { data, error } = await query.select('id,tenant_id').single();
 
-    const { error } = await query;
-
-    if (error) {
-      console.error('[CentralBo StoreAdmin] Error al eliminar categoría en Supabase:', error);
+    // Otra sesión puede asignar un producto durante la confirmación del usuario.
+    if (error?.code === '23503') {
       return {
         success: false,
-        error: error.message || 'Error al eliminar la categoría en el servidor.',
+        error: 'Esta categoría tiene productos asociados. Reasígnalos antes de eliminarla.',
       };
+    }
+    if (error || data?.id !== categoryId || (tenantId && data.tenant_id !== tenantId)) {
+      return { success: false, error: 'No se pudo confirmar la eliminación de la categoría.' };
     }
 
     // Sincronizar caché local únicamente tras confirmación remota

@@ -230,7 +230,7 @@ ALTER TABLE public.orders
   ADD CONSTRAINT orders_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES stores(id) ON DELETE CASCADE;
 
 ALTER TABLE public.products
-  ADD CONSTRAINT products_category_id_fkey FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL;
+  ADD CONSTRAINT products_category_id_fkey FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE NO ACTION NOT DEFERRABLE;
 
 ALTER TABLE public.products
   ADD CONSTRAINT products_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES stores(id) ON DELETE CASCADE;

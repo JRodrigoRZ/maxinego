@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura tras guard_product_images.
+-- Comparación de solo lectura con la estructura tras protect_product_categories.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -18,6 +18,14 @@ WITH tablas AS (
     ('tipos enumerados', 6, (SELECT count(*) FROM pg_type WHERE typnamespace='public'::regnamespace AND typtype='e')),
     ('restricciones PK/FK/UNIQUE/CHECK', 51, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
     ('claves foráneas', 17, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
+    ('protección de categorías con productos', 1, (
+      SELECT count(*) FROM pg_constraint c
+      WHERE c.conrelid='public.products'::regclass AND c.conname='products_category_id_fkey'
+        AND c.contype='f' AND c.confrelid='public.categories'::regclass
+        AND c.conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid=c.conrelid AND attname='category_id')]
+        AND c.confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid=c.confrelid AND attname='id')]
+        AND c.confdeltype='a' AND NOT c.condeferrable AND c.convalidated
+    )),
     ('índices', 46, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
     ('funciones públicas', 12, (SELECT count(*) FROM rutinas)),
     ('disparadores activos', 17, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
