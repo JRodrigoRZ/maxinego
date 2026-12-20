@@ -81,6 +81,7 @@ test('El resumen descuenta hasta las 23:59 de Bolivia y avisa al vencer', async 
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => null } });
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
+  const { AuthProvider } = await import('../src/context/AuthContext');
   const { CheckoutModal } = await import('../src/components/publicStore/CheckoutModal');
   let now = 0;
   t.mock.method(Date, 'now', () => now);
@@ -93,7 +94,7 @@ test('El resumen descuenta hasta las 23:59 de Bolivia y avisa al vencer', async 
   };
   for (const instant of ['2031-01-01T00:00:00Z','2031-01-01T03:59:59Z','2031-01-01T04:00:00Z']) {
     now = Date.parse(instant);
-    const html = renderToStaticMarkup(createElement(CheckoutModal, props as any));
+    const html = renderToStaticMarkup(createElement(AuthProvider, null, createElement(CheckoutModal, props as any)));
     const expired = instant.endsWith('04:00:00Z');
     assert.ok(html.includes('Confirmar Pedido • Bs ' + (expired ? '25.00' : '20.00')));
     assert.equal(html.includes('El cupón ya no está vigente'), expired);

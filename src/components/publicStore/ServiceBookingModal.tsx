@@ -1,3 +1,5 @@
+import { useAuth } from '../../context/AuthContext';
+import { BuyerAccess } from './BuyerAccess';
 import { recordTraffic } from '../../lib/storeTraffic';
 import React, { useState, useEffect } from 'react';
 import { useBookingClock } from '../../lib/useBookingClock';
@@ -101,7 +103,10 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
   const [selectedTime, setSelectedTime] = useState<string>('');
 
   // Perfil guardado si existe
-  const savedProfile = getSavedCustomerProfile(tenantId);
+  const { user: buyer, isLoading: checkingBuyer } = useAuth();
+  const [editingAccount, setEditingAccount] = useState(false);
+  const accountBusy = checkingBuyer || (editingAccount && !buyer);
+  const savedProfile = buyer || checkingBuyer ? null : getSavedCustomerProfile(tenantId);
   const [customerName, setCustomerName] = useState(savedProfile?.name || '');
   const [customerPhone, setCustomerPhone] = useState(
     savedProfile?.whatsapp || savedProfile?.phone || ''
@@ -189,6 +194,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (accountBusy || isSubmitting) return;
     setErrorMsg(null);
 
     // SEC-14A-03: Verificación de cooldown entre solicitudes de reserva
@@ -267,7 +273,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
       time: selectedTime,
       durationMinutes: serviceDuration,
       notes: notes.trim().slice(0, 300),
-    });
+    }, buyer?.id);
     setIsSubmitting(false);
 
     if (!result.success || !result.appointment) {
@@ -284,7 +290,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
 
     // Guardar en pedidos/citas del cliente local
     void recordTraffic(tenantId, undefined, result.appointment.id);
-    recordCustomerAppointment(result.appointment);
+    if (!buyer) recordCustomerAppointment(result.appointment);
 
     // SEC-14A-03: Registrar emisión para cooldown temporal (Maxinego)
     try {
@@ -449,6 +455,7 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
             </div>
           )}
 
+          <BuyerAccess onEditing={setEditingAccount} disabled={isSubmitting} />
           <form id="service-booking-form" onSubmit={handleSubmit} className="space-y-4">
             {/* 1. SELECCIONAR SERVICIO */}
             <div className="space-y-1.5">
@@ -765,7 +772,7 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
           <button
             type="submit"
             form="service-booking-form"
-            disabled={!selectedSlotAvailable || bookingCooldownRemaining > 0 || isSubmitting}
+            disabled={accountBusy || !selectedSlotAvailable || bookingCooldownRemaining > 0 || isSubmitting}
             className="w-full py-3 rounded-2xl text-white text-xs font-bold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:brightness-105 active:scale-98"
             style={{ backgroundColor: primaryColor }}
           >

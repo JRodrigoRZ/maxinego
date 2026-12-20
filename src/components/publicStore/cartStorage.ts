@@ -1,3 +1,4 @@
+import { appointmentStatus } from '../../lib/buyerHistory';
 import { CartItem, CustomerSavedProfile, PlacedOrderRecord, CheckoutPaymentMethod } from './types';
 import { AppointmentRequest, StoreType } from '../../types';
 
@@ -113,7 +114,7 @@ function sanitizePlacedOrder(data: any, tenantId?: string): PlacedOrderRecord | 
     return null;
   }
   const tId = typeof data.tenantId === 'string' && data.tenantId.trim() ? data.tenantId.trim() : (tenantId || '');
-  if (!tId) return null;
+  if (!tId || (tenantId && tId !== tenantId)) return null;
 
   const validItems = Array.isArray(data.items)
     ? data.items.map(sanitizeCartItem).filter((i: CartItem | null): i is CartItem => i !== null)
@@ -169,10 +170,9 @@ function sanitizeAppointmentRequest(data: any, tenantId?: string): AppointmentRe
     return null;
   }
   const tId = typeof data.tenant_id === 'string' && data.tenant_id.trim() ? data.tenant_id.trim() : (tenantId || '');
-  if (!tId) return null;
+  if (!tId || (tenantId && tId !== tenantId)) return null;
 
-  const validStatuses = ['pendiente', 'confirmada', 'rechazada'] as const;
-  const status = validStatuses.includes(data.status) ? data.status : 'pendiente';
+  const status = appointmentStatus(data.status) ?? 'pendiente';
 
   return {
     id: String(data.id).trim(),

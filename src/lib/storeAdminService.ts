@@ -1,3 +1,4 @@
+import { buyerHeaders } from './buyerHistory';
 import { defaultPromotionDates, promotionDay, promotionPeriod } from './promotionDates';
 /**
  * CentralBo — Servicio del Panel Admin de Tienda
@@ -3863,7 +3864,8 @@ export async function fetchStoreAppointments(
 
 export async function createStoreAppointment(
   tenantId: string,
-  apptInput: Partial<AppointmentRequest>
+  apptInput: Partial<AppointmentRequest>,
+  buyerId?: string
 ): Promise<{ success: boolean; appointment?: AppointmentRequest; error?: string; limitReached?: boolean }> {
   try {
     // 1. Intentar creación atómica server-side (protección de concurrencia y validación central)
@@ -3883,17 +3885,17 @@ export async function createStoreAppointment(
       notes: apptInput.notes,
     };
 
+    const headers = await buyerHeaders(buyerId);
+    if (!headers) return { success: false, error: 'Tu sesión cambió. Inicia sesión antes de confirmar la cita.' };
     const res = await fetch('/api/appointments/create-appointment', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
+      method: 'POST', headers,
+      body: JSON.stringify({ ...payload, requiresAccount: !!buyerId }),
     });
 
     const resData = await res.json().catch(() => null);
 
-    if (res.status !== 201 || !hasAppointmentReceipt(resData, payload)) {
+    if (res.status !== 201 || !hasAppointmentReceipt(resData, payload) ||
+        (resData.appointment.customer_id ?? null) !== (buyerId ?? null)) {
       return {
         success: false,
         limitReached: res.status === 409 && resData?.code === 'PENDING_APPOINTMENT_LIMIT',
@@ -3905,7 +3907,8 @@ export async function createStoreAppointment(
     const created = sanitizeAppointmentRequest(resData.appointment, tenantId);
     if (!created) return { success: false, error: UNVERIFIED_APPOINTMENT };
 
-    // Actualizar caché local
+    // Las citas de cuenta se consultan con sesión. No copiarlas al historial del dispositivo.
+    if (buyerId) return { success: true, appointment: created };
     const current = getStoreAppointments(tenantId);
     saveStoreAppointments(tenantId, [created, ...current.filter((a) => a.id !== created.id)]);
 

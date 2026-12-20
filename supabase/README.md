@@ -62,3 +62,9 @@ Las referencias bancarias se consultan con la sesión de Supabase y RLS. No se g
 La migración `renew_verified_subscription` añade la columna generada `renewal_on`. Solo los pagos verificados generan una fecha. Supabase suma uno, seis o doce meses de calendario a la fecha del abono (`paid_on`) y ajusta al último día del mes si ese día no existe.
 
 En ambos paneles se muestra el resultado de la última verificación del comercio, ordenada por `reviewed_at` y después por `id` en caso de empate. No se acumulan días de ciclos anteriores. Antes de confirmar, el panel muestra la nueva fecha y avisa si adelanta el vencimiento. Los pagos anteriores conservan su propia fecha. Un rechazo no sustituye la renovación vigente y los comercios sin pagos verificados siguen sin fecha registrada.
+
+## Historial del comprador
+
+La migración `buyer_history` mantiene el acceso de invitados. Solo las altas nuevas con sesión verificada por el servidor guardan el identificador de Supabase Auth en `orders.customer_id` o `appointments.customer_id`. Las funciones de alta de invitado llaman a la misma lógica con titular nulo. La propiedad se establece dentro de la transacción y no puede reasignarse. Las compras sin cuenta no se importan por teléfono ni correo.
+
+La consulta `buyer_history` se ejecuta con los permisos del usuario y filtra por `auth.uid()` incluso para administradores. Devuelve 20 registros por página, ordenados por fecha e identificador. El comprador puede filtrar por comercio. Para registrarse se usa el proveedor de correo y contraseña de Supabase Auth. Si el proyecto requiere confirmación, el comprador debe completar ese paso antes de comprar con la cuenta.

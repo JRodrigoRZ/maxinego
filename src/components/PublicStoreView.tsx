@@ -598,7 +598,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           />
         )}
         {isOrdersHistoryOpen && (
-          <CustomerOrdersModal
+          <CustomerOrdersModal initialTab={store.store_type === 'servicios' ? 'appointments' : 'orders'}
             tenantId={store.id}
             storeName={profile.name || store.name}
             storeWhatsapp={whatsapp}
@@ -647,7 +647,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   // Cantidad de pedidos pasados del cliente en esta tienda
   const pastOrdersCount = getCustomerPlacedOrders(store.id).length;
   const pastAppointmentsCount = getCustomerAppointments(store.id).length;
-  const totalCustomerActivity = pastOrdersCount + pastAppointmentsCount;
+  const totalCustomerActivity = user || authLoading ? 0 : pastOrdersCount + pastAppointmentsCount;
 
   // Banners comerciales: Exclusivo para planes BASIC y PRO con banners registrados
   const canShowBanners =
@@ -1259,7 +1259,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
 
       {/* MODAL: MIS PEDIDOS & CITAS */}
       {isOrdersHistoryOpen && store && profile && (
-        <CustomerOrdersModal
+        <CustomerOrdersModal initialTab={store.store_type === 'servicios' ? 'appointments' : 'orders'}
           tenantId={store.id}
           storeName={store.name}
           storeWhatsapp={profile.whatsapp || profile.phone || ''}

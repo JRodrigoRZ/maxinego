@@ -273,11 +273,17 @@ CREATE INDEX idx_store_users_user ON public.store_users USING btree (user_id);
 
 -- Funciones de la aplicación. El SELECT de permisos se comprueba aparte.
 
-CREATE FUNCTION public.create_appointment_atomic(p_id uuid, p_tenant_id uuid, p_service_id uuid, p_service_name character varying, p_professional_id uuid, p_professional_name character varying, p_customer_name character varying, p_customer_phone character varying, p_customer_email character varying, p_date date, p_start_time character varying, p_duration_minutes integer, p_notes text)
+-- Solo las nuevas operaciones con sesión verificada reciben un titular.
+-- Los registros de invitado permanecen sin asignar.
+ALTER TABLE public.appointments ADD COLUMN customer_id uuid;
+CREATE INDEX appointments_customer_history ON public.appointments (customer_id, created_at DESC, id DESC)
+  WHERE customer_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.create_buyer_appointment(p_customer_id uuid, p_id uuid, p_tenant_id uuid, p_service_id uuid, p_service_name character varying, p_professional_id uuid, p_professional_name character varying, p_customer_name character varying, p_customer_phone character varying, p_customer_email character varying, p_date date, p_start_time character varying, p_duration_minutes integer, p_notes text)
  RETURNS jsonb
  LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
+ SECURITY INVOKER
+ SET search_path TO 'pg_catalog'
 AS $function$
 DECLARE
     v_lock_key BIGINT;
@@ -407,6 +413,7 @@ BEGIN
     INSERT INTO public.appointments (
         id,
         tenant_id,
+        customer_id,
         service_id,
         service_name,
         professional_id,
@@ -423,6 +430,7 @@ BEGIN
     VALUES (
         COALESCE(p_id, gen_random_uuid()),
         p_tenant_id,
+        p_customer_id,
         p_service_id,
         p_service_name,
         p_professional_id,
@@ -450,6 +458,15 @@ BEGIN
 
 END;
 $function$;
+REVOKE ALL ON FUNCTION public.create_buyer_appointment(uuid, uuid, uuid, uuid, character varying, uuid, character varying, character varying, character varying, character varying, date, character varying, integer, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_buyer_appointment(uuid, uuid, uuid, uuid, character varying, uuid, character varying, character varying, character varying, character varying, date, character varying, integer, text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.create_appointment_atomic(p_id uuid, p_tenant_id uuid, p_service_id uuid, p_service_name character varying, p_professional_id uuid, p_professional_name character varying, p_customer_name character varying, p_customer_phone character varying, p_customer_email character varying, p_date date, p_start_time character varying, p_duration_minutes integer, p_notes text)
+RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog AS $guest$
+  SELECT public.create_buyer_appointment(NULL::uuid,p_id,p_tenant_id,p_service_id,p_service_name,
+    p_professional_id,p_professional_name,p_customer_name,p_customer_phone,p_customer_email,
+    p_date,p_start_time,p_duration_minutes,p_notes) #- '{appointment,customer_id}';
+$guest$;
 
 CREATE FUNCTION public.get_public_occupied_intervals(p_tenant_id uuid, p_professional_id uuid, p_date date)
  RETURNS TABLE(start_time character varying, duration_minutes integer)
@@ -589,12 +606,11 @@ $function$;
 
 -- Solo el servidor envía importes y opciones contrastados con el catálogo.
 -- La cabecera y todas las líneas se confirman en una única transacción.
-CREATE FUNCTION public.create_order_atomic(
-  p_id uuid, p_tenant_id uuid, p_customer_name text, p_customer_phone text,
-  p_customer_email text, p_total numeric, p_checkout jsonb, p_items jsonb
-) RETURNS jsonb
-LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
-AS $order$
+CREATE OR REPLACE FUNCTION public.create_buyer_order(p_customer_id uuid, p_id uuid, p_tenant_id uuid, p_customer_name text, p_customer_phone text, p_customer_email text, p_total numeric, p_checkout jsonb, p_items jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
 DECLARE
   saved public.orders%ROWTYPE;
   line_count integer;
@@ -620,9 +636,9 @@ BEGIN
     RAISE EXCEPTION 'Importes incoherentes' USING ERRCODE = '22023';
   END IF;
 
-  INSERT INTO public.orders (id, tenant_id, customer_name, customer_phone, customer_email,
+  INSERT INTO public.orders (id, tenant_id, customer_id, customer_name, customer_phone, customer_email,
                              status, total, checkout_details)
-  VALUES (p_id, p_tenant_id, p_customer_name, p_customer_phone, p_customer_email,
+  VALUES (p_id, p_tenant_id, p_customer_id, p_customer_name, p_customer_phone, p_customer_email,
           'pendiente', p_total, p_checkout)
   ON CONFLICT (id) DO NOTHING
   RETURNING * INTO saved;
@@ -641,7 +657,8 @@ BEGIN
   ELSE
     -- Un reintento tras perder la respuesta nunca sobrescribe el pedido original.
     SELECT * INTO saved FROM public.orders WHERE id = p_id AND tenant_id = p_tenant_id;
-    IF NOT FOUND OR saved.checkout_details IS DISTINCT FROM p_checkout
+    IF NOT FOUND OR saved.customer_id IS DISTINCT FROM p_customer_id
+       OR saved.checkout_details IS DISTINCT FROM p_checkout
        OR saved.customer_name IS DISTINCT FROM p_customer_name
        OR saved.customer_phone IS DISTINCT FROM p_customer_phone
        OR saved.customer_email IS DISTINCT FROM p_customer_email
@@ -659,10 +676,18 @@ BEGIN
   END IF;
 
   RETURN jsonb_build_object('id', saved.id, 'tenant_id', saved.tenant_id,
-    'status', saved.status, 'total', saved.total, 'created_at', saved.created_at,
+    'customer_id', saved.customer_id, 'status', saved.status, 'total', saved.total, 'created_at', saved.created_at,
     'order_number', saved.checkout_details->>'orderNumber', 'item_count', line_count);
 END
-$order$;
+$function$;
+REVOKE ALL ON FUNCTION public.create_buyer_order(uuid, uuid, uuid, text, text, text, numeric, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_buyer_order(uuid, uuid, uuid, text, text, text, numeric, jsonb, jsonb) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.create_order_atomic(p_id uuid, p_tenant_id uuid, p_customer_name text, p_customer_phone text, p_customer_email text, p_total numeric, p_checkout jsonb, p_items jsonb)
+RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog AS $guest$
+  SELECT public.create_buyer_order(NULL::uuid,p_id,p_tenant_id,p_customer_name,p_customer_phone,
+    p_customer_email,p_total,p_checkout,p_items) - 'customer_id';
+$guest$;
 
 REVOKE ALL ON FUNCTION public.create_order_atomic(uuid,uuid,text,text,text,numeric,jsonb,jsonb)
   FROM PUBLIC, anon, authenticated;
@@ -1324,6 +1349,83 @@ $payment$;
 REVOKE ALL ON FUNCTION maxinego_internal.record_subscription_payment() FROM PUBLIC, anon, authenticated, service_role;
 CREATE TRIGGER trg_subscription_payment BEFORE INSERT OR UPDATE ON public.subscription_payments
 FOR EACH ROW EXECUTE FUNCTION maxinego_internal.record_subscription_payment();
+
+CREATE POLICY appointments_customer_select ON public.appointments
+  FOR SELECT TO authenticated USING (customer_id = (SELECT auth.uid()));
+CREATE POLICY appointments_no_client_assignment ON public.appointments
+  AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (customer_id IS NULL);
+
+-- El panel del comercio puede gestionar el estado, pero nunca reasignar un comprobante.
+CREATE FUNCTION maxinego_internal.keep_buyer() RETURNS trigger
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog AS $guard$
+BEGIN
+  IF NEW.customer_id IS DISTINCT FROM OLD.customer_id THEN
+    RAISE EXCEPTION 'No se puede reasignar el titular' USING ERRCODE='42501';
+  END IF;
+  RETURN NEW;
+END
+$guard$;
+REVOKE ALL ON FUNCTION maxinego_internal.keep_buyer() FROM PUBLIC, anon, authenticated, service_role;
+CREATE TRIGGER orders_keep_buyer BEFORE UPDATE OF customer_id ON public.orders
+  FOR EACH ROW EXECUTE FUNCTION maxinego_internal.keep_buyer();
+CREATE TRIGGER appointments_keep_buyer BEFORE UPDATE OF customer_id ON public.appointments
+  FOR EACH ROW EXECUTE FUNCTION maxinego_internal.keep_buyer();
+
+
+-- Devuelve una página del historial propio. La cuenta se toma de la sesión,
+-- incluso si el comprador también administra la tienda. No buscar por teléfono ni correo.
+CREATE FUNCTION public.buyer_history(p_kind text, p_tenant_id uuid DEFAULT NULL,
+  p_before timestamptz DEFAULT NULL, p_before_id uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path = pg_catalog AS $history$
+DECLARE
+  buyer uuid := auth.uid();
+  entries jsonb;
+BEGIN
+  IF buyer IS NULL THEN RAISE EXCEPTION 'Sesión requerida' USING ERRCODE='42501'; END IF;
+  IF (p_before IS NULL) <> (p_before_id IS NULL) THEN
+    RAISE EXCEPTION 'Página no válida' USING ERRCODE='22023';
+  END IF;
+  IF p_kind = 'orders' THEN
+    SELECT jsonb_agg(jsonb_build_object(
+      'id',o.id, 'tenantId',o.tenant_id, 'createdAt',o.created_at, 'status',o.status,
+      'storeName',coalesce(o.checkout_details->>'storeName',s.name,'Comercio'),
+      'orderNumber',o.checkout_details->>'orderNumber', 'total',o.total,
+      'deliveryMethod',o.checkout_details->>'deliveryMethod', 'paymentMethod',o.checkout_details->>'paymentMethod',
+      'scheduledDate',o.checkout_details->>'scheduledDate', 'scheduledSlot',o.checkout_details->>'scheduledSlot',
+      'itemCount',o.checkout_details->'itemCount',
+      'items',(SELECT jsonb_agg(jsonb_build_object(
+        'productName',i.item_details->>'productName','quantity',i.quantity,'unitPrice',i.unit_price,
+        'size',i.item_details->>'selectedSize','color',i.item_details->>'selectedColor'
+      ) ORDER BY (i.item_details->>'position')::integer, i.id)
+      FROM public.order_items i WHERE i.order_id=o.id AND i.tenant_id=o.tenant_id)
+    ) ORDER BY o.created_at DESC,o.id DESC) INTO entries
+    FROM (SELECT * FROM public.orders
+      WHERE customer_id=buyer AND (p_tenant_id IS NULL OR tenant_id=p_tenant_id)
+        AND (p_before IS NULL OR (created_at,id)<(p_before,p_before_id))
+      ORDER BY created_at DESC,id DESC LIMIT 21) o
+    LEFT JOIN public.stores s ON s.id=o.tenant_id;
+  ELSIF p_kind = 'appointments' THEN
+    SELECT jsonb_agg(jsonb_build_object(
+      'id',a.id, 'tenantId',a.tenant_id, 'createdAt',a.created_at, 'status',a.status,
+      'storeName',coalesce(s.name,'Comercio'), 'serviceName',a.service_name,
+      'professionalName',a.professional_name,'date',a.date,'time',a.start_time,
+      'durationMinutes',a.duration_minutes,'notes',a.notes
+    ) ORDER BY a.created_at DESC,a.id DESC) INTO entries
+    FROM (SELECT * FROM public.appointments
+      WHERE customer_id=buyer AND (p_tenant_id IS NULL OR tenant_id=p_tenant_id)
+        AND (p_before IS NULL OR (created_at,id)<(p_before,p_before_id))
+      ORDER BY created_at DESC,id DESC LIMIT 21) a
+    LEFT JOIN public.stores s ON s.id=a.tenant_id;
+  ELSE
+    RAISE EXCEPTION 'Tipo no válido' USING ERRCODE='22023';
+  END IF;
+  entries := coalesce(entries,'[]'::jsonb);
+  RETURN jsonb_build_object('buyerId',buyer,'kind',p_kind,'hasMore',jsonb_array_length(entries)>20,
+    'entries',CASE WHEN jsonb_array_length(entries)>20 THEN entries - 20 ELSE entries END);
+END
+$history$;
+REVOKE ALL ON FUNCTION public.buyer_history(text,uuid,timestamptz,uuid) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.buyer_history(text,uuid,timestamptz,uuid) TO authenticated;
 
 -- Los buckets se gestionan por la API de Storage. Ver 04_validation_tests.sql.
 ROLLBACK;

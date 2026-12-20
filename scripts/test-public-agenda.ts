@@ -106,18 +106,19 @@ test('Agenda pública sin sesión ni acceso a datos reales', async t => {
     assert.equal(person.name, 'Especialista A');
     assert.deepEqual(person.serviceIds, [service]);
     assert.equal(person.phone, '');
+    const { AuthProvider } = await import('../src/context/AuthContext');
     const { ServiceBookingModal } = await import('../src/components/publicStore/ServiceBookingModal');
     const props = {
       tenantId: shop, storeName: 'Demo', storeWhatsapp: '', onClose() {}, professionals: list,
       services: [{ id: service, tenant_id: shop, name: 'Servicio', price: 15, attributes: {} } as Product],
     };
-    const html = renderToStaticMarkup(createElement(ServiceBookingModal, props));
+    const html = renderToStaticMarkup(createElement(AuthProvider, null, createElement(ServiceBookingModal, props)));
     assert.match(html, /Especialista A/);
     assert.match(html, /Consultando horarios/);
     assert.doesNotMatch(html, /Seleccionar turno de las/);
-    const failed = renderToStaticMarkup(createElement(ServiceBookingModal, {
+    const failed = renderToStaticMarkup(createElement(AuthProvider, null, createElement(ServiceBookingModal, {
       ...props, directoryState: 'error', professionals: [],
-    }));
+    })));
     assert.match(failed, /Reintentar/);
     assert.doesNotMatch(failed, /No hay profesionales/);
     assert.ok(projections.every(p => !/phone|avatar|notes|email|\*/.test(p)));

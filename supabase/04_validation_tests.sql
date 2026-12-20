@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura tras limit_pending_appointments.
+-- Comparación de solo lectura con la estructura tras buyer_history.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -13,15 +13,15 @@ WITH tablas AS (
   VALUES
     ('tablas', 12, (SELECT count(*) FROM tablas)),
     ('tablas con RLS', 12, (SELECT count(*) FROM tablas WHERE relrowsecurity AND NOT relforcerowsecurity)),
-    ('columnas', 130, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
+    ('columnas', 131, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
     ('columnas no nulas', 102, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped AND attnotnull)),
     ('tipos enumerados', 6, (SELECT count(*) FROM pg_type WHERE typnamespace='public'::regnamespace AND typtype='e')),
     ('restricciones PK/FK/UNIQUE/CHECK', 51, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
     ('claves foráneas', 17, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
-    ('índices', 45, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
-    ('funciones públicas', 8, (SELECT count(*) FROM rutinas)),
-    ('disparadores activos', 15, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
-    ('políticas public', 41, (SELECT count(*) FROM reglas WHERE schemaname='public')),
+    ('índices', 46, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
+    ('funciones públicas', 11, (SELECT count(*) FROM rutinas)),
+    ('disparadores activos', 17, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
+    ('políticas public', 43, (SELECT count(*) FROM reglas WHERE schemaname='public')),
     ('políticas storage.objects', 9, (SELECT count(*) FROM reglas WHERE schemaname='storage')),
     ('acceso a pagos de suscripción', 1, (SELECT count(*) FROM tablas WHERE oid=to_regclass('public.subscription_payments')
       AND relrowsecurity AND NOT has_any_column_privilege('anon',oid,'SELECT,INSERT,UPDATE')
@@ -84,11 +84,11 @@ WITH tablas AS (
       AND NOT prosecdef AND has_function_privilege('service_role',oid,'EXECUTE')
       AND NOT has_function_privilege('anon',oid,'EXECUTE')
       AND NOT has_function_privilege('authenticated',oid,'EXECUTE'))),
-    ('función de creación de citas', 1, (SELECT count(*) FROM rutinas WHERE proname='create_appointment_atomic'
-      AND prosecdef AND prosrc LIKE '%pg_advisory_xact_lock%' AND prosrc LIKE '%hashtext%'
+    ('función de creación de citas', 1, (SELECT count(*) FROM rutinas WHERE proname='create_buyer_appointment'
+      AND NOT prosecdef AND prosrc LIKE '%pg_advisory_xact_lock%' AND prosrc LIKE '%hashtext%'
       AND prosrc LIKE '%RETURNING%')),
     ('límite de pendientes por comercio y teléfono', 1, (SELECT count(*) FROM rutinas
-      WHERE proname='create_appointment_atomic' AND prosrc LIKE '%PENDING_APPOINTMENT_LIMIT%'
+      WHERE proname='create_buyer_appointment' AND prosrc LIKE '%PENDING_APPOINTMENT_LIMIT%'
       AND prosrc LIKE '%pg_advisory_xact_lock(hashtext(p_tenant_id::text), hashtext(v_phone_key))%'
       AND prosrc LIKE '%a.status = ''pending''%' AND prosrc LIKE '%LIMIT 1 OFFSET 2%')),
     ('agenda reservada al servidor', 2, (SELECT count(*) FROM rutinas
@@ -96,6 +96,18 @@ WITH tablas AS (
       AND has_function_privilege('service_role',oid,'EXECUTE')
       AND NOT has_function_privilege('anon',oid,'EXECUTE')
       AND NOT has_function_privilege('authenticated',oid,'EXECUTE'))),
+    ('altas de comprador reservadas al servidor', 2, (SELECT count(*) FROM rutinas
+      WHERE proname IN ('create_buyer_order','create_buyer_appointment') AND NOT prosecdef
+      AND has_function_privilege('service_role',oid,'EXECUTE')
+      AND NOT has_function_privilege('anon',oid,'EXECUTE')
+      AND NOT has_function_privilege('authenticated',oid,'EXECUTE'))),
+    ('historial de la cuenta actual', 1, (SELECT count(*) FROM rutinas
+      WHERE proname='buyer_history' AND NOT prosecdef AND prosrc LIKE '%auth.uid()%'
+      AND NOT has_function_privilege('anon',oid,'EXECUTE') AND has_function_privilege('authenticated',oid,'EXECUTE'))),
+    ('titular inmutable', 2, (SELECT count(*) FROM pg_trigger WHERE tgenabled='O'
+      AND tgname IN ('orders_keep_buyer','appointments_keep_buyer') AND tgrelid IN (SELECT oid FROM tablas))),
+    ('políticas de citas del comprador', 2, (SELECT count(*) FROM reglas WHERE schemaname='public'
+      AND tablename='appointments' AND policyname IN ('appointments_customer_select','appointments_no_client_assignment'))),
     ('funciones privilegiadas expuestas', 0, (SELECT count(*) FROM rutinas WHERE prosecdef AND
       (has_function_privilege('anon',oid,'EXECUTE') OR has_function_privilege('authenticated',oid,'EXECUTE')))),
     ('auxiliares internos de RLS', 3, (SELECT count(*) FROM pg_proc

@@ -33,13 +33,19 @@ test('Alta de citas sin llamadas externas', async (t) => {
   const calls: string[] = [];
   let rpc: () => Response = () => Response.json(saved);
   let clientReply: () => Response;
-  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request) => {
+  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request, init: RequestInit) => {
     if (String(url) === '/api/appointments/create-appointment') return clientReply();
     const { pathname: path, searchParams } = new URL(String(url));
     if (path === '/rest/v1/products') {
       assert.ok(searchParams.get('select')?.split(',').includes('is_available'));
     }
     calls.push(path);
+    if (path === '/auth/v1/user') return new Headers(init.headers).get('authorization') === 'Bearer comprador'
+      ? Response.json({ id: professionalId }) : Response.json({ message: 'expired' }, { status: 401 });
+    if (path === '/rest/v1/rpc/create_buyer_appointment') {
+      const payload = JSON.parse(String(init.body));
+      return Response.json({ success: true, appointment: { ...row, customer_id: payload.p_customer_id } });
+    }
     if (path === '/rest/v1/rpc/create_appointment_atomic') return rpc();
     const table = path.split('/').pop() as keyof typeof reads;
     if (Object.hasOwn(reads, table)) return Response.json([reads[table]]);
@@ -54,14 +60,14 @@ test('Alta de citas sin llamadas externas', async (t) => {
     setItem: (k: string, v: string) => memory.set(k, v),
   } });
 
-  async function submit() {
+  async function submit(authorization?: string, body: any = request) {
     calls.length = 0;
     const res = {
       code: 0, setHeader() {},
       status(code: number) { this.code = code; return this; },
       json(body: any) { return { code: this.code, body }; },
     };
-    return handler({ method: 'POST', body: request }, res);
+    return handler({ method: 'POST', body, headers: { authorization } }, res);
   }
 
   await t.test('La fila insertada llega como solicitud pendiente con su duración real', async () => {
@@ -75,6 +81,18 @@ test('Alta de citas sin llamadas externas', async (t) => {
     assert.equal(result.appointment?.createdAt, row.created_at);
     assert.equal(getStoreAppointments(tenantId)[0]?.id, request.id);
     memory.clear();
+  });
+
+  await t.test('La sesión decide el titular de la cita y un fallo no crea una reserva de invitado', async () => {
+    const form = { ...request, requiresAccount: true, customerId: serviceId };
+    assert.equal((await submit(undefined, form)).code, 401);
+    assert.deepEqual(calls, []);
+    assert.equal((await submit('Bearer caducado', form)).code, 401);
+    assert.deepEqual(calls, ['/auth/v1/user']);
+    const { code, body } = await submit('Bearer comprador', form);
+    assert.equal(code, 201);
+    assert.equal(body.appointment.customer_id, professionalId);
+    assert.equal(calls.at(-1), '/rest/v1/rpc/create_buyer_appointment');
   });
 
   async function verifyUnavailable() {

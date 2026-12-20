@@ -55,6 +55,16 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     if (url.pathname.endsWith('/promotions')) return Response.json([{
       id: 'promo', code: 'PROMO', ...dates, is_active: true, discount_type: 'percentage', discount_value: 10,
     }]);
+    if (url.pathname === '/auth/v1/user') {
+      return new Headers(init.headers).get('authorization') === 'Bearer comprador'
+        ? Response.json({ id: product, email: 'comprador@example.invalid', is_anonymous: false })
+        : Response.json({ message: 'expired' }, { status: 401 });
+    }
+    if (url.pathname.endsWith('/rpc/create_buyer_order')) {
+      mutations++;
+      saved = JSON.parse(String(init.body));
+      return Response.json({ ...header, customer_id: saved.p_customer_id, item_count: 1, total: saved.p_total });
+    }
     if (url.pathname.endsWith('/rpc/create_order_atomic')) {
       mutations++;
       saved = JSON.parse(String(init.body));
@@ -79,8 +89,8 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
 
   const { default: checkout } = await import('../api/checkout/create-order');
   const { fetchStoreOrders, fetchOrderDetails, updateOrderStatus } = await import('../src/lib/storeAdminService');
-  async function send(body: any) {
-    return checkout({ method: 'POST', body }, {
+  async function send(body: any, authorization?: string) {
+    return checkout({ method: 'POST', body, headers: { authorization } }, {
       code: 0, setHeader() {}, status(code: number) { this.code = code; return this; },
       json(result: any) { return { code: this.code, result }; },
     });
@@ -118,6 +128,20 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     assert.equal(historic.checkout, null);
     assert.equal(historic.items[0].product_name, 'Nombre posterior');
     assert.match(renderToStaticMarkup(createElement(OrderDetails, { order, ...historic })), /Pedido anterior/);
+  });
+
+  await t.test('El pedido se vincula solo a la identidad comprobada y nunca a un ID del formulario', async () => {
+    const before = mutations;
+    const signed = { ...request, requiresAccount: true, customer_id: store, buyerId: store };
+    assert.equal((await send(signed)).code, 401);
+    assert.equal((await send(signed, 'Bearer caducado')).code, 401);
+    assert.equal(mutations, before);
+    const registered = await send(signed, 'Bearer comprador');
+    assert.equal(registered.code, 200);
+    assert.equal(registered.result.order.customer_id, product);
+    assert.equal(saved.p_customer_id, product);
+    assert.equal((await send({ ...request, customer_id: store })).code, 200);
+    assert.equal(saved.p_customer_id, undefined);
   });
 
   await t.test('Retiro sin exponer una dirección guardada y sin programación', async () => {

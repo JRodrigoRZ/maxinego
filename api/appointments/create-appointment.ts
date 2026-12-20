@@ -1,3 +1,4 @@
+import { verifyBuyer } from '../../src/server/buyerSession.js';
 import { createClient } from '@supabase/supabase-js';
 import { hasAppointmentReceipt, UNVERIFIED_APPOINTMENT } from '../../src/lib/appointmentReceipt.js';
 import { isFutureSlot, validBookingDate, validBookingTime } from '../../src/lib/bookingTime.js';
@@ -146,6 +147,9 @@ export default async function handler(req: any, res: any) {
   const supabase = createClient(supabaseUrl, supabaseServiceRoleKey);
 
   try {
+    const buyer = await verifyBuyer(supabase, req.headers?.authorization, body.requiresAccount === true);
+    if (!buyer.ok) return res.status(401).json({ success: false, error: buyer.error });
+
     // 2. Validar que la tienda exista en public.stores y esté activa o en prueba
     const { data: storeData, error: storeErr } = await supabase
       .from('stores')
@@ -274,8 +278,9 @@ export default async function handler(req: any, res: any) {
     // 7. PROTECCIÓN CONTRA DOBLE RESERVA Y CONCURRENCIA
     // La comprobación del turno y el alta se hacen en una sola transacción.
     const { data: atomicResult, error: atomicErr } = await supabase.rpc(
-      'create_appointment_atomic',
+      buyer.id ? 'create_buyer_appointment' : 'create_appointment_atomic',
       {
+        ...(buyer.id ? { p_customer_id: buyer.id } : {}),
         p_id: appointmentId,
         p_tenant_id: tenantId,
         p_service_id: serviceId,
@@ -319,7 +324,7 @@ export default async function handler(req: any, res: any) {
     // Una respuesta ambigua puede llegar después del commit. No repetir la
     // escritura fuera del bloqueo de la RPC ni devolver el formulario como cita.
     if (
-      atomicErr ||
+      atomicErr || (atomicResult?.appointment?.customer_id ?? null) !== buyer.id ||
       !hasAppointmentReceipt(atomicResult, {
         id: appointmentId, tenantId, serviceId, professionalId, date, startTime: actualStartTime,
       }) ||

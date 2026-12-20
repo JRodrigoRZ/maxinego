@@ -1,3 +1,6 @@
+import { useAuth } from '../../context/AuthContext';
+import { BuyerAccess } from './BuyerAccess';
+import { buyerHeaders } from '../../lib/buyerHistory';
 import { OrderContactActions } from './OrderContactActions';
 import { receiptContact, whatsappNumber } from '../../lib/orderContact';
 import { promotionPeriod } from '../../lib/promotionDates';
@@ -145,7 +148,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 }) => {
   const shouldReduceMotion = useReducedMotion();
   const contrastColor = getContrastColor(primaryColor);
-  const savedProfile = getSavedCustomerProfile(store.id);
+  const { user: buyer, isLoading: checkingBuyer } = useAuth();
+  const [editingAccount, setEditingAccount] = useState(false);
+  const accountBusy = checkingBuyer || (editingAccount && !buyer);
+  const savedProfile = buyer || checkingBuyer ? null : getSavedCustomerProfile(store.id);
   const effectivePaymentSettings = paymentSettings || getStorePaymentSettings(store.id);
 
   // Opciones de pago configuradas y habilitadas por el comercio
@@ -404,6 +410,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const handleConfirmOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    if (accountBusy || isProcessing) return;
 
     // Si cambió el importe, dejar que el cliente revise el total antes de enviarlo.
     if (chosenPromo && (!appliedPromo ||
@@ -564,23 +571,27 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       };
 
       // Mantener el identificador durante un reintento del mismo formulario.
-      const fingerprint = JSON.stringify({ ...orderPayload, orderId: undefined });
+      const fingerprint = JSON.stringify({ ...orderPayload, orderId: undefined, buyer: buyer?.id });
       if (lastAttempt.current?.fingerprint === fingerprint) {
         orderId = orderPayload.orderId = lastAttempt.current.id;
       }
       lastAttempt.current = { fingerprint, id: orderId };
 
+      const headers = await buyerHeaders(buyer?.id);
+      if (!headers) {
+        setIsProcessing(false);
+        setFormError('Tu sesión cambió. Inicia sesión antes de confirmar el pedido.');
+        return;
+      }
       const response = await fetch('/api/checkout/create-order', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(orderPayload),
+        method: 'POST', headers,
+        body: JSON.stringify({ ...orderPayload, requiresAccount: !!buyer }),
       });
 
       const result = await response.json().catch(() => null);
 
       if (!response.ok || result?.success !== true || result.order?.id !== orderId ||
+          (result.order.customer_id ?? null) !== (buyer?.id ?? null) ||
           result.order.tenant_id !== store.id || result.order.item_count !== items.length ||
           !result.orderNumber || result.order.order_number !== result.orderNumber ||
           !result.order.created_at || result.confirmedItems?.length !== items.length) {
@@ -651,23 +662,25 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       };
     });
 
-    // 2. Crear registro en la persistencia del tenant con valores confirmados
-    const newTenantOrder: Order = {
-      id: orderId,
-      tenant_id: store.id,
-      customer_id: null,
-      customer_name: trimmedName.slice(0, 100),
-      customer_email: email.trim().slice(0, 120) || null,
-      customer_phone: trimmedPhone.slice(0, 25),
-      order_number: orderNumber,
-      status: serverResult.order.status as OrderStatus,
-      total: confirmedTotal,
-      created_at: serverResult.order.created_at,
-      updated_at: serverResult.order.created_at,
-    };
+    // Los comprobantes de cuenta permanecen en Supabase, fuera de la caché compartida.
+    if (!buyer) {
+      const newTenantOrder: Order = {
+        id: orderId,
+        tenant_id: store.id,
+        customer_id: null,
+        customer_name: trimmedName.slice(0, 100),
+        customer_email: email.trim().slice(0, 120) || null,
+        customer_phone: trimmedPhone.slice(0, 25),
+        order_number: orderNumber,
+        status: serverResult.order.status as OrderStatus,
+        total: confirmedTotal,
+        created_at: serverResult.order.created_at,
+        updated_at: serverResult.order.created_at,
+      };
 
-    const existingOrders = getStoreOrders(store.id);
-    saveStoreOrders(store.id, [newTenantOrder, ...existingOrders.filter((o) => o.id !== orderId)]);
+      const existingOrders = getStoreOrders(store.id);
+      saveStoreOrders(store.id, [newTenantOrder, ...existingOrders.filter((o) => o.id !== orderId)]);
+    }
 
     // Crear registro completo para el cliente local con valores confirmados
     const clientOrderRecord: PlacedOrderRecord = {
@@ -697,9 +710,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       status: serverResult.order.status,
     };
 
-    recordCustomerPlacedOrder(clientOrderRecord);
+    if (!buyer) recordCustomerPlacedOrder(clientOrderRecord);
 
-    if (saveProfile) {
+    if (!buyer && saveProfile) {
       saveCustomerProfile(
         {
           name: trimmedName.slice(0, 100),
@@ -955,6 +968,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
           )}
 
+          <BuyerAccess onEditing={setEditingAccount} disabled={isProcessing} />
           <form id="checkout-form" onSubmit={handleConfirmOrder} className="space-y-5">
             {/* 1. INFORMACIÓN DEL CLIENTE */}
             <div className="space-y-3">
@@ -1028,7 +1042,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 />
               </div>
 
-              <label className="flex items-center gap-2 pt-0.5 text-[11px] text-stone-600 dark:text-stone-400 cursor-pointer">
+              {!buyer && <label className="flex items-center gap-2 pt-0.5 text-[11px] text-stone-600 dark:text-stone-400 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={saveProfile}
@@ -1036,7 +1050,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   className="w-4 h-4 rounded text-indigo-600 bg-stone-50 dark:bg-stone-950 border-stone-300 dark:border-stone-700 focus:ring-0 cursor-pointer"
                 />
                 <span>Recordar mis datos en este navegador para futuras compras en {store.name}</span>
-              </label>
+              </label>}
             </div>
 
             {/* 2. MÉTODO DE ENTREGA */}
@@ -1573,7 +1587,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           <button
             type="submit"
             form="checkout-form"
-            disabled={isProcessing || cooldownRemaining > 0}
+            disabled={accountBusy || isProcessing || cooldownRemaining > 0}
             style={{ backgroundColor: primaryColor, color: contrastColor }}
             className="flex-1 py-3 px-6 rounded-xl font-bold text-xs shadow-sm flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-105 active:scale-[0.98] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >

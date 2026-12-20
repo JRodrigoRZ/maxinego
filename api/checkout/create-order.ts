@@ -1,3 +1,4 @@
+import { verifyBuyer } from '../../src/server/buyerSession.js';
 import { promotionPeriod } from '../../src/lib/promotionDates.js';
 import { createClient } from '@supabase/supabase-js';
 import { checkoutError } from '../../src/lib/checkoutOptions.js';
@@ -297,6 +298,9 @@ export default async function handler(req: any, res: any) {
   });
 
   try {
+    const buyer = await verifyBuyer(supabase, req.headers?.authorization, body.requiresAccount === true);
+    if (!buyer.ok) return res.status(401).json({ success: false, error: buyer.error });
+
     // FASE 4 & 16: Validación del comercio (tenant)
     const { data: store, error: storeError } = await supabase
       .from('stores')
@@ -671,13 +675,14 @@ export default async function handler(req: any, res: any) {
     const expired = validateOptions();
     if (expired) return res.status(400).json({ success: false, error: expired });
 
-    const { data: order, error: saveError } = await supabase.rpc('create_order_atomic', {
+    const { data: order, error: saveError } = await supabase.rpc(buyer.id ? 'create_buyer_order' : 'create_order_atomic', {
+      ...(buyer.id ? { p_customer_id: buyer.id } : {}),
       p_id: cleanOrderId, p_tenant_id: cleanTenantId, p_customer_name: cleanCustomerName,
       p_customer_phone: cleanCustomerPhone, p_customer_email: cleanCustomerEmail,
       p_total: confirmedTotal, p_checkout: checkout, p_items: confirmedItems,
     });
 
-    if (saveError || order?.id !== cleanOrderId || order.tenant_id !== cleanTenantId ||
+    if (saveError || (order?.customer_id ?? null) !== buyer.id || order?.id !== cleanOrderId || order.tenant_id !== cleanTenantId ||
         order.item_count !== confirmedItems.length || order.order_number !== orderNumber ||
         order.total == null || Number(order.total) !== confirmedTotal || !order.created_at || !order.status) {
       console.error('[Maxinego] No se verificó la escritura del pedido', saveError?.code || 'INVALID_RECEIPT');
