@@ -1,3 +1,4 @@
+import { cartAmounts, couponDiscount, productPricing, unitWithExtras } from '../../src/lib/productPricing.js';
 import { verifyBuyer } from '../../src/server/buyerSession.js';
 import { promotionPeriod } from '../../src/lib/promotionDates.js';
 import { createClient } from '@supabase/supabase-js';
@@ -43,6 +44,7 @@ interface ConfirmedCheckoutItem {
   } | null;
   quantity: number;
   basePrice: number;
+  hasOffer?: boolean;
   unitPrice: number;
   selectedSize: string | null;
   selectedColor: { name: string; hex: string } | null;
@@ -371,7 +373,6 @@ export default async function handler(req: any, res: any) {
 
     // Cálculo canónico del subtotal server-side. El precio base y los recargos
     // permitidos proceden exclusivamente del producto persistido.
-    let serverItemsSubtotal = 0;
     const confirmedItems: ConfirmedCheckoutItem[] = [];
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
@@ -386,11 +387,19 @@ export default async function handler(req: any, res: any) {
           error: 'No se pudo verificar el precio de uno o más productos.',
         });
       }
-      const canonicalPrice = Number(rawCanonicalPrice.toFixed(2));
       const attributes =
         dbProd.attributes && typeof dbProd.attributes === 'object' && !Array.isArray(dbProd.attributes)
           ? (dbProd.attributes as Record<string, unknown>)
           : {};
+
+      const { price: canonicalPrice, hasOffer } = productPricing({ price: rawCanonicalPrice, attributes });
+      // El cliente solo comunica lo que vio. El catálogo decide el importe.
+      if (it.expectedOfferPrice !== undefined && it.expectedOfferPrice !== (hasOffer ? canonicalPrice : null)) {
+        return res.status(409).json({
+          success: false, code: 'OFFER_CHANGED',
+          error: 'Cambió la oferta de un artículo. Revisa el carrito antes de confirmar de nuevo.',
+        });
+      }
 
       let selectedSize: string | null = null;
       if (it.selectedSize !== null && it.selectedSize !== undefined && it.selectedSize !== '') {
@@ -511,8 +520,7 @@ export default async function handler(req: any, res: any) {
         selectedModifiers.push(canonicalModifier);
       }
 
-      const modifiersTotal = selectedModifiers.reduce((sum, modifier) => sum + modifier.price, 0);
-      const rawConfirmedUnitPrice = canonicalPrice + modifiersTotal;
+      const rawConfirmedUnitPrice = unitWithExtras(canonicalPrice, selectedModifiers);
       if (!Number.isFinite(rawConfirmedUnitPrice) || rawConfirmedUnitPrice < 0) {
         console.error('[CentralBo Checkout API] Precio final inválido para producto:', pid);
         return res.status(500).json({
@@ -521,7 +529,6 @@ export default async function handler(req: any, res: any) {
         });
       }
       const confirmedUnitPrice = Number(rawConfirmedUnitPrice.toFixed(2));
-      serverItemsSubtotal += qty * confirmedUnitPrice;
       confirmedItems.push({
         productId: pid,
         productName: dbProd.name,
@@ -537,19 +544,22 @@ export default async function handler(req: any, res: any) {
         } : null,
         quantity: qty,
         basePrice: canonicalPrice,
+        ...(hasOffer ? { hasOffer: true } : {}),
         unitPrice: confirmedUnitPrice,
         selectedSize,
         selectedColor,
         selectedModifiers,
       });
     }
+    const { subtotal: serverItemsSubtotal, eligible } = cartAmounts(
+      confirmedItems.map(item => ({ price: item.unitPrice, quantity: item.quantity, hasOffer: item.hasOffer }))
+    );
     if (!Number.isFinite(serverItemsSubtotal) || serverItemsSubtotal < 0) {
       return res.status(400).json({
         success: false,
         error: 'El importe del pedido excede el rango permitido.',
       });
     }
-    serverItemsSubtotal = Number(serverItemsSubtotal.toFixed(2));
 
     // FASE PROMOCIONES: Validación server-side y aplicación real del descuento (Parte 3)
     let discountAmount = 0;
@@ -613,17 +623,12 @@ export default async function handler(req: any, res: any) {
         });
       }
 
-      // 5. Calcular discountAmount de forma autoritativa en servidor
-      const discountVal = Number(promoData.discount_value || 0);
-      if (promoData.discount_type === 'percentage') {
-        discountAmount = (serverItemsSubtotal * discountVal) / 100;
-      } else if (promoData.discount_type === 'fixed') {
-        discountAmount = discountVal;
+      if (eligible <= 0) {
+        return res.status(400).json({
+          success: false, error: 'El cupón solo se aplica a artículos sin oferta.',
+        });
       }
-
-      // Limitar descuento a no exceder el subtotal de productos ni ser negativo
-      discountAmount = Math.max(0, Math.min(discountAmount, serverItemsSubtotal));
-      discountAmount = Number(discountAmount.toFixed(2));
+      discountAmount = couponDiscount(eligible, promoData.discount_type, Number(promoData.discount_value));
       promoRecord = promoData;
     }
 

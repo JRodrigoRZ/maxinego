@@ -1,3 +1,4 @@
+import { productPricing } from '../../lib/productPricing';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Package,
@@ -314,6 +315,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
         is_featured: false,
         previous_price: null,
         offer_price: null,
+        offer_active: false,
         // Vertical defaults
         modifiers: store.store_type === 'restaurante' ? [] : undefined,
         kitchen_notes_allowed: store.store_type === 'restaurante',
@@ -437,6 +439,12 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
       cleanOfferPrice = numOffer;
     }
 
+    const offerActive = currentProduct.attributes?.offer_active === true;
+    if (offerActive && !productPricing({ price: numPrice, attributes: currentProduct.attributes }).hasOffer) {
+      showNotification('Para activar la oferta, el precio debe ser mayor que cero y menor que el regular.');
+      return;
+    }
+
     // 5. Límite estricto de descripción (máx 1000 caracteres)
     const cleanDescription =
       typeof currentProduct.description === 'string' && currentProduct.description.trim()
@@ -453,6 +461,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
       ...baseAttributes,
       previous_price: cleanPrevPrice,
       offer_price: cleanOfferPrice,
+      offer_active: offerActive,
     };
 
     // Procesar atributos según el vertical manteniendo los existentes
@@ -739,8 +748,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
           {filteredProducts.map((product) => {
             const cat = categories.find((c) => c.id === product.category_id);
             const isFeatured = product.attributes?.is_featured;
-            const offerPrice = product.attributes?.offer_price;
-            const previousPrice = product.attributes?.previous_price;
+            const { price, previousPrice, hasOffer } = productPricing(product);
 
             return (
               <div
@@ -774,7 +782,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
                           <span>Destacado</span>
                         </span>
                       )}
-                      {offerPrice && (
+                      {hasOffer && (
                         <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold shadow-xs">
                           Oferta
                         </span>
@@ -841,11 +849,11 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
                   {/* Precios (Bs) */}
                   <div className="flex items-baseline gap-2 pt-1">
                     <span className="text-base font-black text-emerald-600 dark:text-emerald-400">
-                      Bs {offerPrice || product.price}
+                      Bs {price}
                     </span>
-                    {(previousPrice || (offerPrice && product.price)) && (
+                    {previousPrice !== null && (
                       <span className="text-xs text-[#94A3B8] dark:text-slate-400 line-through">
-                        Bs {previousPrice || product.price}
+                        Bs {previousPrice}
                       </span>
                     )}
                   </div>
@@ -1028,7 +1036,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
                   <input
                     type="number"
                     min="0"
-                    step="0.5"
+                    step="0.01"
                     required
                     value={currentProduct.price || 0}
                     onChange={(e) =>
@@ -1045,7 +1053,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
                   <input
                     type="number"
                     min="0"
-                    step="0.5"
+                    step="0.01"
                     value={currentProduct.attributes?.previous_price || ''}
                     onChange={(e) =>
                       setCurrentProduct({
@@ -1068,7 +1076,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
                   <input
                     type="number"
                     min="0"
-                    step="0.5"
+                    step="0.01"
                     value={currentProduct.attributes?.offer_price || ''}
                     onChange={(e) =>
                       setCurrentProduct({
@@ -1083,6 +1091,32 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
                     className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500"
                   />
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-blue-600"
+                    checked={currentProduct.attributes?.offer_active === true}
+                    onChange={e => setCurrentProduct({
+                      ...currentProduct,
+                      attributes: { ...currentProduct.attributes, offer_active: e.target.checked },
+                    })}
+                  />
+                  Activar oferta
+                </label>
+                {currentProduct.attributes?.offer_active === true ? (
+                  productPricing({ price: currentProduct.price ?? 0, attributes: currentProduct.attributes }).hasOffer ? (
+                    <p className="mt-1 text-xs">Al guardar se aplicará el precio de oferta. Este artículo no recibirá descuentos por cupón.</p>
+                  ) : (
+                    <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-300">
+                      El precio de oferta debe ser mayor que cero y menor que el precio regular.
+                    </p>
+                  )
+                ) : (
+                  <p className="mt-1 text-xs">Se usará el precio regular. Puedes guardar una oferta y activarla después.</p>
+                )}
               </div>
 
               {/* Atributos Específicos según Vertical */}

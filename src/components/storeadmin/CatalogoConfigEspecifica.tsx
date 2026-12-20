@@ -1,3 +1,4 @@
+import { productPricing } from '../../lib/productPricing';
 import { appointmentEmail } from '../../lib/appointmentReceipt';
 import React, { useState, useEffect } from 'react';
 import { useBookingClock } from '../../lib/useBookingClock';
@@ -802,7 +803,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-semibold truncate">{srv.name}</p>
                             <p className="text-[10px] text-[#52627A] dark:text-slate-400">
-                              Bs. {srv.price} • {srv.duration || '60 min'}
+                              Bs. {productPricing(srv).price} • {srv.duration || '60 min'}
                             </p>
                           </div>
                           {isAssigned ? (

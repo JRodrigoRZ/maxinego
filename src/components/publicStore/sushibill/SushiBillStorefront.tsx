@@ -1,3 +1,4 @@
+import { productPricing } from '../../../lib/productPricing';
 import { History, MessageCircle, ShoppingBag } from 'lucide-react';
 import type { Category, Product, Store } from '../../../types';
 import sushiIllustration from './roll.svg';
@@ -86,14 +87,14 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
         <div className="sbill-heading"><h2 id={'sbill-title-' + s.key}>{s.name}</h2>{s.hint && <span>{s.hint}</span>}</div>
         {s.key === 'bandejas' && extras.length > 0 && <div className="sbill-coverages">
           <strong>Personalizá tu roll</strong>
-          <div>{extras.map(p => <span key={p.id}>{p.name} +{money(p.price)}</span>)}</div>
+          <div>{extras.map(p => <span key={p.id}>{p.name} +{money(productPricing(p).price)}</span>)}</div>
           <small>Coberturas por cada 10 piezas. Elegilas al abrir una bandeja.</small>
         </div>}
         <div className="sbill-list">
           {s.items.map(p => <article className="sbill-product" key={p.id}>
             {p.image_url && <img src={p.image_url} alt="" width="56" height="56" loading="lazy" />}
             <div className="sbill-details"><h3>{p.name}</h3>{p.description && <p>{p.description}</p>}</div>
-            <div className="sbill-price"><strong>{money(p.price)}</strong>
+            <div className="sbill-price"><strong>{money(productPricing(p).price)}</strong>
             {p.attributes?.sushiBillCoverage !== true &&
               <button type="button" onClick={() => onProduct(p)} aria-label={`Elegir ${p.name}`}>Elegir</button>}</div>
           </article>)}

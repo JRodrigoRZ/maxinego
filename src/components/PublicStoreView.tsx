@@ -1,3 +1,4 @@
+import { productPricing, priceCart, cartAmounts } from '../lib/productPricing';
 import { usePromotionDay } from '../lib/useBookingClock';
 import { promotionPeriod } from '../lib/promotionDates';
 import React, { useEffect, useState } from 'react';
@@ -139,7 +140,9 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   const [notFound, setNotFound] = useState<boolean>(false);
 
   // Estados del Carrito y Modales
-  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [storedCart, setCartItems] = useState<CartItem[]>([]);
+  // Actualizar solo la canasta abierta, nunca los importes de pedidos guardados.
+  const cartItems = React.useMemo(() => priceCart(storedCart, products), [storedCart, products]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
@@ -444,7 +447,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       let updated: CartItem[];
       if (existingIndex >= 0) {
         updated = [...prev];
-        updated[existingIndex].quantity += item.quantity;
+        updated[existingIndex] = { ...item, id: prev[existingIndex].id, quantity: prev[existingIndex].quantity + item.quantity };
       } else {
         updated = [...prev, item];
       }
@@ -466,12 +469,13 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
 
   const handleQuickAddToCart = (product: Product) => {
     if (!store) return;
+    const { price } = productPricing(product);
     const item: CartItem = {
       id: `${product.id}-${Date.now()}`,
       productId: product.id,
       name: product.name,
-      price: product.price,
-      basePrice: product.price,
+      price,
+      basePrice: price,
       quantity: 1,
       imageUrl: product.image_url,
       storeType: store.store_type,
@@ -629,7 +633,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     : (appearance.brandPrimaryColor || '#2563eb');
   const sushiBill = isSushiBill(store);
   const totalCartCount = cartItems.reduce((acc, it) => acc + it.quantity, 0);
-  const cartSubtotal = cartItems.reduce((acc, it) => acc + it.price * it.quantity, 0);
+  const { subtotal: cartSubtotal } = cartAmounts(cartItems);
 
   const getAccentClass = () => {
     if (store.slug?.includes('andes') || store.store_type === 'retail' || store.store_type === 'supermercado') {
@@ -1168,7 +1172,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       {/* MODAL: DETALLE DEL PRODUCTO */}
       {selectedProduct && (
         <ProductDetailModal
-          product={selectedProduct}
+          product={products.find(p => p.id === selectedProduct.id) ?? selectedProduct}
           storeType={store.store_type}
           storeName={profile.name || store.name}
           isPaidPlan={isStorePaidPlan(store)}
@@ -1223,6 +1227,10 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           items={cartItems}
           onClose={() => setIsCheckoutOpen(false)}
           onOrderCompleted={handleOrderCompleted}
+          onOfferChanged={async () => {
+            const refreshed = await fetchStoreProducts(store.id);
+            setProducts(current => current === products ? refreshed : current);
+          }}
           primaryColor={primaryColor}
           initialPromotion={selectedPromo}
           activePromotions={promotions}

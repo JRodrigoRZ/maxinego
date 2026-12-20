@@ -1,3 +1,4 @@
+import { cartAmounts, couponDiscount } from '../../lib/productPricing';
 import { useAuth } from '../../context/AuthContext';
 import { BuyerAccess } from './BuyerAccess';
 import { buyerHeaders } from '../../lib/buyerHistory';
@@ -65,6 +66,7 @@ interface CheckoutModalProps {
   items: CartItem[];
   onClose: () => void;
   onOrderCompleted: () => void;
+  onOfferChanged?: () => Promise<void>;
   primaryColor?: string;
   initialPromotion?: PromotionCode | null;
   activePromotions?: PromotionCode[];
@@ -140,6 +142,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   items,
   onClose,
   onOrderCompleted,
+  onOfferChanged,
   primaryColor = '#2563eb',
   initialPromotion = null,
   activePromotions = [],
@@ -251,29 +254,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
     return null;
   });
-  const appliedPromo = chosenPromo &&
-    promotionPeriod(chosenPromo.startDate, chosenPromo.endDate, clock.today) === 'current'
-      ? chosenPromo : null;
+  const { subtotal, eligible } = cartAmounts(items);
+  const couponIssue = !chosenPromo ? null
+    : promotionPeriod(chosenPromo.startDate, chosenPromo.endDate, clock.today) !== 'current'
+      ? 'El cupón ya no está vigente. Revisa el total actualizado.'
+    : eligible <= 0 ? 'El cupón solo se aplica a artículos sin oferta.'
+    : chosenPromo.minPurchase > subtotal ? `Compra mínima requerida de Bs ${chosenPromo.minPurchase.toFixed(2)} para aplicar este cupón.`
+    : null;
+  const appliedPromo = couponIssue ? null : chosenPromo;
   const [promoError, setPromoError] = useState<string | null>(null);
-  const [promoSuccessMsg, setPromoSuccessMsg] = useState<string | null>(() => {
-    if (initialPromotion && initialPromotion.isActive) {
-      return initialPromotion.discountType === 'percentage'
-        ? `¡Descuento del ${initialPromotion.discountValue}% aplicado con éxito!`
-        : `¡Descuento de Bs ${initialPromotion.discountValue.toFixed(2)} aplicado con éxito!`;
-    }
-    return null;
-  });
 
   // Sincronizar reactivamente si cambia la promoción seleccionada externamente
   useEffect(() => {
     if (initialPromotion && initialPromotion.isActive) {
       setAppliedPromo(initialPromotion);
       setPromoCodeInput(initialPromotion.code);
-      setPromoSuccessMsg(
-        initialPromotion.discountType === 'percentage'
-          ? `¡Descuento del ${initialPromotion.discountValue}% aplicado con éxito!`
-          : `¡Descuento de Bs ${initialPromotion.discountValue.toFixed(2)} aplicado con éxito!`
-      );
       setPromoError(null);
     }
   }, [initialPromotion]);
@@ -313,9 +308,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return () => clearInterval(timer);
   }, [cooldownRemaining]);
 
-  // Cálculo de importes
-  const subtotal = items.reduce((acc, it) => acc + it.price * it.quantity, 0);
-
   // Costo de envío según configuración real del comercio
   let shippingCost = 0;
   if (deliveryMethod === 'delivery' && shippingSettings.offersShipping) {
@@ -334,21 +326,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   }
 
   // Cálculo de descuento
-  let discountAmount = 0;
-  if (appliedPromo) {
-    if (appliedPromo.discountType === 'percentage') {
-      discountAmount = (subtotal * appliedPromo.discountValue) / 100;
-    } else {
-      discountAmount = Math.min(appliedPromo.discountValue, subtotal);
-    }
-  }
-
+  const discountAmount = appliedPromo
+    ? couponDiscount(eligible, appliedPromo.discountType, appliedPromo.discountValue) : 0;
   const finalTotal = Math.max(0, subtotal - discountAmount + shippingCost);
 
   // Aplicar cupón
   const handleApplyPromo = () => {
     setPromoError(null);
-    setPromoSuccessMsg(null);
 
     const code = promoCodeInput.trim().toUpperCase();
     if (!code) {
@@ -380,6 +364,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return;
     }
 
+    if (eligible <= 0) {
+      setPromoError('El cupón solo se aplica a artículos sin oferta.');
+      return;
+    }
     if (found.minPurchase > 0 && subtotal < found.minPurchase) {
       setPromoError(`Compra mínima requerida de Bs ${found.minPurchase.toFixed(2)} para aplicar este cupón.`);
       return;
@@ -389,18 +377,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     if (onSelectPromo) {
       onSelectPromo(found);
     }
-    setPromoSuccessMsg(
-      found.discountType === 'percentage'
-        ? `¡Descuento del ${found.discountValue}% aplicado con éxito!`
-        : `¡Descuento de Bs ${found.discountValue.toFixed(2)} aplicado con éxito!`
-    );
   };
 
   const handleRemovePromo = () => {
     setAppliedPromo(null);
     setPromoCodeInput('');
     setPromoError(null);
-    setPromoSuccessMsg(null);
     if (onRemovePromo) {
       onRemovePromo();
     }
@@ -416,7 +398,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     if (chosenPromo && (!appliedPromo ||
         promotionPeriod(chosenPromo.startDate, chosenPromo.endDate) !== 'current')) {
       handleRemovePromo();
-      setFormError('El cupón ya no está vigente. Revisa el nuevo total antes de confirmar.');
+      setFormError(couponIssue || 'El cupón ya no está vigente. Revisa el nuevo total antes de confirmar.');
       return;
     }
 
@@ -518,6 +500,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         product_id: String(it.productId).trim(),
         quantity: qty,
         unit_price: unitPrice,
+        expectedOfferPrice: it.hasOffer ? it.basePrice : null,
         selectedSize: it.selectedSize || null,
         selectedColor: it.selectedColor ? { name: it.selectedColor.name } : null,
         selectedModifiers: Array.isArray(it.selectedModifiers)
@@ -563,6 +546,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           productId: it.product_id,
           quantity: it.quantity,
           unitPrice: it.unit_price,
+          expectedOfferPrice: it.expectedOfferPrice,
           kitchenNotes: it.kitchenNotes,
           selectedSize: it.selectedSize,
           selectedColor: it.selectedColor,
@@ -589,6 +573,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       });
 
       const result = await response.json().catch(() => null);
+
+      if (response.status === 409 && result?.code === 'OFFER_CHANGED') {
+        await onOfferChanged?.();
+        setIsProcessing(false);
+        setFormError(result.error);
+        return;
+      }
 
       if (!response.ok || result?.success !== true || result.order?.id !== orderId ||
           (result.order.customer_id ?? null) !== (buyer?.id ?? null) ||
@@ -646,6 +637,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         ...item,
         name: confirmedItem.productName || item.name,
         price: confirmedItem.unitPrice,
+        hasOffer: confirmedItem.hasOffer === true,
         basePrice:
           typeof confirmedItem.basePrice === 'number' && Number.isFinite(confirmedItem.basePrice)
             ? confirmedItem.basePrice
@@ -1493,6 +1485,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <span>¿Tienes un Código de Promoción?</span>
               </label>
 
+              {eligible < subtotal && (
+                <p className="text-xs text-stone-600 dark:text-stone-300">
+                  {eligible > 0 ? `El cupón solo se aplica a los Bs ${eligible.toFixed(2)} sin oferta.`
+                    : 'Los artículos en oferta no admiten cupones.'}
+                </p>
+              )}
               {appliedPromo ? (
                 <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300">
                   <div>
@@ -1500,7 +1498,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <span className="ml-2 text-[11px]">
                       {appliedPromo.discountType === 'percentage'
                         ? `(${appliedPromo.discountValue}% OFF)`
-                        : `(-Bs ${appliedPromo.discountValue.toFixed(2)})`}
+                        : `(-Bs ${discountAmount.toFixed(2)})`}
                     </span>
                   </div>
                   <button
@@ -1533,13 +1531,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               {promoError && (
                 <p className="text-[11px] text-rose-600 dark:text-rose-400">{promoError}</p>
               )}
-              {chosenPromo && !appliedPromo && (
-                <p className="text-[11px] text-rose-600 dark:text-rose-400">
-                  El cupón ya no está vigente. Revisa el total actualizado.
+              {appliedPromo && (
+                <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                  Cupón aplicado con éxito. Ahorras Bs {discountAmount.toFixed(2)}.
                 </p>
               )}
-              {appliedPromo && promoSuccessMsg && (
-                <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{promoSuccessMsg}</p>
+              {couponIssue && (
+                <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                  {couponIssue}{' '}
+                  <button type="button" onClick={handleRemovePromo} className="underline">Quitar cupón</button>
+                </p>
               )}
             </div>
 

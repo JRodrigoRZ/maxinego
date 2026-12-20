@@ -1,3 +1,4 @@
+import { productPricing } from '../../lib/productPricing';
 import { appointmentEmail } from '../../lib/appointmentReceipt';
 import { useAuth } from '../../context/AuthContext';
 import { BuyerAccess } from './BuyerAccess';
@@ -480,7 +481,7 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
                   const srvDuration = typeof srv.attributes?.duration_minutes === 'number' && srv.attributes.duration_minutes > 0 ? `${srv.attributes.duration_minutes} min` : null;
                   return (
                     <option key={srv.id} value={srv.id}>
-                      {srv.name} — Bs {srv.price} {srvDuration ? `(${srvDuration})` : ''}
+                      {srv.name} — Bs {productPricing(srv).price} {srvDuration ? `(${srvDuration})` : ''}
                     </option>
                   );
                 })}

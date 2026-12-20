@@ -1,3 +1,4 @@
+import { productPricing } from '../src/lib/productPricing.js';
 import { promotionDay } from '../src/lib/promotionDates.js';
 import { createClient } from '@supabase/supabase-js';
 import { GoogleGenAI } from '@google/genai';
@@ -258,7 +259,7 @@ export default async function handler(req: any, res: any) {
             }
           }
 
-          return `• ${p.name} | Precio: Bs. ${p.price}${durationStr} | Categoría: ${catName}${desc}`;
+          return `• ${p.name} | Precio: Bs. ${productPricing(p).price}${durationStr} | Categoría: ${catName}${desc}`;
         }).join('\n')
       : isServices
       ? 'Actualmente no hay servicios registrados en el catálogo.'

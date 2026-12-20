@@ -1,3 +1,4 @@
+import { cartAmounts, couponDiscount } from '../../lib/productPricing';
 import React from 'react';
 import {
   ShoppingBag,
@@ -67,25 +68,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const subtotal = items.reduce((acc, it) => acc + it.price * it.quantity, 0);
+  const { subtotal, eligible } = cartAmounts(items);
   const totalItemCount = items.reduce((acc, it) => acc + it.quantity, 0);
   const contrastColor = getContrastColor(primaryColor);
 
   // Cálculo de descuento si hay cupón seleccionado y se cumple la compra mínima
-  let discountAmount = 0;
   const isPromoApplicable = Boolean(
     selectedPromo &&
-      selectedPromo.isActive &&
+      selectedPromo.isActive && eligible > 0 &&
       (!selectedPromo.minPurchase || selectedPromo.minPurchase <= 0 || subtotal >= selectedPromo.minPurchase)
   );
 
-  if (isPromoApplicable && selectedPromo) {
-    if (selectedPromo.discountType === 'percentage') {
-      discountAmount = (subtotal * selectedPromo.discountValue) / 100;
-    } else {
-      discountAmount = Math.min(selectedPromo.discountValue, subtotal);
-    }
-  }
+  const discountAmount = isPromoApplicable && selectedPromo
+    ? couponDiscount(eligible, selectedPromo.discountType, selectedPromo.discountValue) : 0;
   const estimatedTotal = Math.max(0, subtotal - discountAmount);
 
   return (
@@ -290,7 +285,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         <div className="text-[11px] text-stone-500 dark:text-stone-400 pt-0.5">
                           <span>Precio unitario: </span>
                           <span className="font-bold text-stone-800 dark:text-stone-200">
-                            Bs {item.price.toFixed(2)}
+                            Bs {item.price.toFixed(2)}{item.hasOffer && ' · Oferta'}
                           </span>
                         </div>
                       </div>
@@ -359,6 +354,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </span>
                 </div>
 
+                {eligible < subtotal && (
+                  <p className="text-xs text-stone-600 dark:text-stone-300">
+                    {eligible > 0 ? `Los cupones solo se aplican a los Bs ${eligible.toFixed(2)} sin oferta.`
+                      : 'Los artículos en oferta no admiten cupones.'}
+                  </p>
+                )}
                 {/* Cupón de descuento aplicado si cumple compra mínima */}
                 {isPromoApplicable && selectedPromo && discountAmount > 0 && (
                   <div className="flex justify-between items-center text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 p-2 rounded-xl border border-emerald-200 dark:border-emerald-800/40">
@@ -388,7 +389,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <Tag className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                       <span className="truncate">
-                        Cupón <strong>{selectedPromo.code}</strong> (mín. Bs {selectedPromo.minPurchase.toFixed(2)})
+                        Cupón <strong>{selectedPromo.code}</strong>{eligible > 0
+                          ? ` (mín. Bs ${selectedPromo.minPurchase.toFixed(2)})` : ' sin aplicar'}
                       </span>
                     </div>
                     {onRemovePromo && (
@@ -413,7 +415,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </div>
                 )}
 
-                {!selectedPromo && activePromotions.length > 0 && onSelectPromo && (
+                {!selectedPromo && eligible > 0 && activePromotions.length > 0 && onSelectPromo && (
                   <div className="p-2 rounded-xl bg-stone-100 dark:bg-stone-800/70 border border-stone-200/80 dark:border-stone-700/60 flex items-center justify-between text-xs">
                     <div className="flex items-center gap-1.5 text-stone-600 dark:text-stone-300">
                       <Tag className="w-3.5 h-3.5 text-stone-500" />

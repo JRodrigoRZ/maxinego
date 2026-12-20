@@ -1,3 +1,4 @@
+import { productPricing } from '../../../lib/productPricing';
 import { useEffect } from 'react';
 import { ArrowDown, ArrowUpRight, CalendarDays, Check, Clock3 } from 'lucide-react';
 import type { Product, ProfessionalItem } from '../../../types';
@@ -77,7 +78,7 @@ export function TirceStorefront({ tenantId, services, professionals, whatsapp, o
         <h2 id="tirce-service-title">Un espacio para vos.</h2>
         {services.length ? services.map((service) => {
           const duration = Number(service.attributes?.duration_minutes);
-          const price = tircePrice(service.price);
+          const price = tircePrice(productPricing(service).price);
           const bookable = isTirceServiceBookable(service, activeProfessionals);
           return (
             <article className="tirce-service" id={'prod-' + service.id} key={service.id}>

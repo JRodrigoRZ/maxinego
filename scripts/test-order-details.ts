@@ -24,6 +24,9 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
   let saved: any;
   let reply: 'ok' | 'fail' | 'partial' = 'ok';
   let old = false;
+  const other = '44444444-4444-4444-8444-444444444444';
+  const offer: { offer_price: number; offer_active?: boolean } = { offer_price: 15 };
+  const coupon = { discount_type: 'percentage', discount_value: 10, min_purchase: 0 };
   let mutations = 0;
   let reads = 0;
   const request = {
@@ -49,11 +52,13 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
       profile: publicProfile });
     if (url.pathname.endsWith('/products')) return Response.json([{
       id: product, tenant_id: store, status: 'activo', is_available: true, price: 20, name: 'Menú original',
-      attributes: { sizes: ['M'], colors: [{ name: 'Rojo', hex: '#ff0000' }], modifiers: [{ name: 'Extra', price: 2 }],
+      attributes: { ...offer, sizes: ['M'], colors: [{ name: 'Rojo', hex: '#ff0000' }], modifiers: [{ name: 'Extra', price: 2 }],
         is_combo: true, combo_items: ['Bebida'] },
-    }]);
+    }, ...(url.searchParams.get('id')?.includes(other) ? [{
+      id: other, tenant_id: store, status: 'activo', is_available: true, price: 10, name: 'Regular', attributes: {},
+    }] : [])]);
     if (url.pathname.endsWith('/promotions')) return Response.json([{
-      id: 'promo', code: 'PROMO', ...dates, is_active: true, discount_type: 'percentage', discount_value: 10,
+      id: 'promo', code: 'PROMO', ...dates, is_active: true, ...coupon,
     }]);
     if (url.pathname === '/auth/v1/user') {
       return new Headers(init.headers).get('authorization') === 'Bearer comprador'
@@ -63,13 +68,13 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     if (url.pathname.endsWith('/rpc/create_buyer_order')) {
       mutations++;
       saved = JSON.parse(String(init.body));
-      return Response.json({ ...header, customer_id: saved.p_customer_id, item_count: 1, total: saved.p_total });
+      return Response.json({ ...header, customer_id: saved.p_customer_id, item_count: saved.p_items.length, total: saved.p_total });
     }
     if (url.pathname.endsWith('/rpc/create_order_atomic')) {
       mutations++;
       saved = JSON.parse(String(init.body));
       if (reply === 'fail') return Response.json({ code: '22023' }, { status: 400 });
-      return Response.json({ ...header, item_count: reply === 'partial' ? 0 : 1, total: saved.p_total });
+      return Response.json({ ...header, item_count: reply === 'partial' ? 0 : saved.p_items.length, total: saved.p_total });
     }
     if (url.pathname.endsWith('/orders')) {
       assert.equal(url.searchParams.get('tenant_id'), 'eq.' + store);
@@ -154,6 +159,57 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     assert.equal(saved.p_checkout.shippingCost, 0);
     assert.equal(saved.p_total, 39.6);
   });
+  await t.test('Ofertas explícitas, precios confirmados y cupones sin acumulación', async () => {
+    const pickup = { ...request, deliveryMethod: 'pickup', isScheduled: false, paymentMethod: 'contra_entrega' };
+    // El cliente puede enviar precios e indicadores incorrectos. El servidor consulta el catálogo.
+    const mixed = { ...pickup, items: [
+      { ...request.items[0], expectedOfferPrice: 15, hasOffer: false },
+      { productId: other, quantity: 2, unitPrice: 1, hasOffer: true, expectedOfferPrice: null },
+    ] };
+    try {
+      offer.offer_active = true;
+      let before = mutations;
+      const changed = await send({ ...pickup, items: [{ ...request.items[0], expectedOfferPrice: null }] });
+      assert.equal(changed.code, 409);
+      assert.equal(changed.result.code, 'OFFER_CHANGED');
+      assert.equal((await send(pickup)).code, 400);
+      assert.equal(mutations, before);
+      const only = await send({ ...pickup, promoCode: '' });
+      assert.equal(only.code, 200);
+      assert.equal(only.result.confirmedTotal, 34);
+      assert.equal(only.result.confirmedItems[0].basePrice, 15);
+      assert.equal(saved.p_items[0].unitPrice, 17);
+      coupon.min_purchase = 50;
+      const guest = await send(mixed);
+      assert.equal(guest.code, 200);
+      assert.equal(guest.result.confirmedSubtotal, 54);
+      assert.equal(guest.result.confirmedTotal, 52);
+      assert.equal(saved.p_checkout.discount, 2);
+      assert.equal(saved.p_items[0].hasOffer, true);
+      const receipt = saved;
+      coupon.discount_type = 'fixed';
+      coupon.discount_value = 30;
+      const buyer = await send({ ...mixed, requiresAccount: true }, 'Bearer comprador');
+      assert.equal(buyer.code, 200);
+      assert.equal(saved.p_checkout.discount, 20);
+      assert.equal(saved.p_total, 34);
+      coupon.min_purchase = 55;
+      before = mutations;
+      assert.equal((await send(mixed)).code, 400);
+      offer.offer_active = false;
+      assert.equal((await send(mixed)).code, 409);
+      assert.equal(mutations, before);
+      const regular = await send({ ...pickup, promoCode: '' });
+      assert.equal(regular.result.confirmedTotal, 44);
+      assert.equal(receipt.p_checkout.subtotal, 54);
+      assert.equal(receipt.p_items[0].unitPrice, 17);
+      assert.equal(receipt.p_total, 52);
+    } finally {
+      delete offer.offer_active;
+      Object.assign(coupon, { discount_type: 'percentage', discount_value: 10, min_purchase: 0 });
+    }
+  });
+
   await t.test('El servidor cambia los cupones exactamente a medianoche en Bolivia', async () => {
     const original = now;
     const immediate = { ...request, isScheduled: false, scheduledDate: null, scheduledSlot: null };

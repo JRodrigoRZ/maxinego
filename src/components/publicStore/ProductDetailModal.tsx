@@ -1,3 +1,4 @@
+import { productPricing, unitWithExtras } from '../../lib/productPricing';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   X,
@@ -194,17 +195,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   }, [product.category_id, categories]);
 
   // Precios reales
-  const basePrice = product.price;
-  const previousPrice = product.attributes?.previous_price as number | undefined;
-  const hasOffer = previousPrice != null && previousPrice > basePrice;
-  const discountPercent = hasOffer
-    ? Math.round(((previousPrice - basePrice) / previousPrice) * 100)
-    : 0;
-  const savingsAmount = hasOffer ? previousPrice - basePrice : 0;
-
-  // Cálculo de modificadores sumados al precio
-  const modifiersSum = selectedModifiers.reduce((acc, m) => acc + m.price, 0);
-  const unitFinalPrice = basePrice + modifiersSum;
+  const { price: basePrice, previousPrice, hasOffer, discountPercent, savingsAmount } = productPricing(product);
+  const unitFinalPrice = unitWithExtras(basePrice, selectedModifiers);
   const totalItemPrice = unitFinalPrice * quantity;
 
   const contrastColor = getContrastColor(primaryColor);
@@ -482,7 +474,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   </span>
                   {hasOffer && previousPrice && (
                     <span className="text-sm line-through text-stone-400 dark:text-stone-500 select-none">
-                      Bs {previousPrice.toLocaleString('es-BO', { minimumFractionDigits: 2 })}
+                      Bs {unitWithExtras(previousPrice, selectedModifiers).toLocaleString('es-BO', { minimumFractionDigits: 2 })}
                     </span>
                   )}
                   {hasOffer && (

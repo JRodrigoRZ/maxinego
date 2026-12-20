@@ -16,6 +16,7 @@ export interface CartItem {
   name: string;
   price: number; // base price + modifier increments if any
   basePrice: number;
+  hasOffer?: boolean;
   quantity: number;
   imageUrl: string | null;
   storeType: StoreType;

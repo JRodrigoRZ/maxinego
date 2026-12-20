@@ -1,3 +1,4 @@
+import { productPricing } from '../../lib/productPricing';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
@@ -445,11 +446,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           }
         >
           {visibleProducts.map((product) => {
-            const previousPrice = product.attributes?.previous_price as number | undefined;
-            const hasOffer = previousPrice != null && previousPrice > product.price;
-            const discountPercent = hasOffer
-              ? Math.round(((previousPrice - product.price) / previousPrice) * 100)
-              : 0;
+            const { price, previousPrice, hasOffer, discountPercent } = productPricing(product);
             const isFeatured = Boolean(product.attributes?.is_featured);
             const hasBrokenImage = !product.image_url || imgErrors[product.id];
             const categoryName = product.category_id ? categoryMap.get(product.category_id) : undefined;
@@ -718,8 +715,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                         Bs
                       </span>
                       <span className="text-lg sm:text-xl font-black text-stone-950 dark:text-white tracking-tight tabular-nums">
-                        {product.price.toLocaleString('es-BO', {
-                          minimumFractionDigits: product.price % 1 === 0 ? 0 : 2,
+                        {price.toLocaleString('es-BO', {
+                          minimumFractionDigits: price % 1 === 0 ? 0 : 2,
                           maximumFractionDigits: 2,
                         })}
                       </span>
