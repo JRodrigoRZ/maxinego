@@ -1,3 +1,4 @@
+import { staffForService } from '../lib/serviceAssignments';
 import { productPricing, priceCart, cartAmounts } from '../lib/productPricing';
 import { usePromotionDay } from '../lib/useBookingClock';
 import { promotionPeriod } from '../lib/promotionDates';
@@ -564,7 +565,10 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   // remain the rollback; the booking and history components are the same ones.
   if (isTirceStorefront(store, import.meta.env.VITE_DISABLE_TIRCE_CUSTOM_VIEW === 'true')) {
     const tirceServices = listTirceServices(store.id, products);
-    const tirceProfessionals = professionals.filter((p) => p.tenant_id === store.id);
+    const tirceProfessionals = professionals.filter(p => p.tenant_id === store.id).map(person => ({
+      ...person,
+      serviceIds: tirceServices.filter(service => staffForService(service, [person]).length).map(service => service.id),
+    }));
     const bookableServices = tirceServices.filter((service) => isTirceServiceBookable(service, tirceProfessionals));
     const whatsapp = tirceContact(profile.whatsapp, profile.phone);
     const color = '#1e3f2c';
@@ -956,6 +960,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             generalSettings={generalSettings || undefined}
             onSelectProduct={(p) => setSelectedProduct(p)}
             onQuickAddToCart={handleQuickAddToCart}
+            serviceStaff={directoryState === 'ready' ? professionals : undefined}
             onRequestAppointment={
               store.store_type === 'servicios'
                 ? (serviceId) => handleRequestAppointment(serviceId)
@@ -1180,6 +1185,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           restaurantSettings={restaurantSettings || undefined}
           onAddToCart={(item) => handleAddToCart(item, false)}
           onOpenCart={() => setIsCartOpen(true)}
+          serviceStaff={directoryState === 'ready' ? professionals : undefined}
           onRequestAppointment={
             store.store_type === 'servicios'
               ? (serviceId) => {
@@ -1256,7 +1262,8 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           storeName={store.name}
           storeWhatsapp={profile.whatsapp || profile.phone || ''}
           services={products.filter(p => p.tenant_id === store.id && p.status === 'activo' &&
-            p.is_available && p.attributes?.is_service !== false)}
+            p.is_available && p.attributes?.is_service !== false &&
+            (directoryState !== 'ready' || staffForService(p, professionals).length > 0))}
           professionals={professionals}
           directoryState={directoryState}
           onRetryDirectory={() => setDirectoryAttempt(n => n + 1)}

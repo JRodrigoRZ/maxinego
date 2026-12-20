@@ -240,7 +240,7 @@ export default async function handler(req: any, res: any) {
     // FASE 4 & 16: Validación del comercio (tenant)
     const { data: store, error: storeError } = await supabase
       .from('stores')
-      .select('id, name, slug, status, shipping, profile, scheduled_orders, payment_settings')
+      .select('id, name, slug, status, store_type, shipping, profile, scheduled_orders, payment_settings')
       .eq('id', tenantId)
       .single();
 
@@ -475,7 +475,9 @@ export default async function handler(req: any, res: any) {
         serviceDetails: attributes.is_service === true ? {
           durationMinutes: typeof attributes.duration_minutes === 'number' ? attributes.duration_minutes : null,
           specialty: typeof attributes.specialty === 'string' ? attributes.specialty : null,
-          professionalName: typeof attributes.professional_name === 'string' ? attributes.professional_name : null,
+          // Un pedido del catálogo no confirma una cita con un profesional.
+          professionalName: store.store_type !== 'servicios' && typeof attributes.professional_name === 'string'
+            ? attributes.professional_name : null,
         } : null,
         quantity: qty,
         basePrice: canonicalPrice,

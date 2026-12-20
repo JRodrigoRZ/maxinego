@@ -1,3 +1,4 @@
+import { staffForService } from '../../lib/serviceAssignments';
 import { productPricing } from '../../lib/productPricing';
 import { appointmentEmail } from '../../lib/appointmentReceipt';
 import React, { useState, useEffect } from 'react';
@@ -100,7 +101,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   // 1. VERTICAL SERVICIOS (Profesionales, Disponibilidad, Citas, Bloqueos)
   // --------------------------------------------------------------------------
   const [services, setServices] = useState<Product[]>(() =>
-    getStoreProducts(store.id, 'servicios')
+    getStoreProducts(store.id, 'servicios').filter(p => p.attributes?.is_service !== false)
   );
   // Las copias locales sirven para consulta, nunca para certificar un turno libre.
   const agendaId = store.store_type === 'servicios' ? store.id : '';
@@ -118,7 +119,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
     fetchStoreProducts(store.id).then((remoteProds) => {
       if (mounted && Array.isArray(remoteProds)) {
         const srvs = remoteProds.filter(
-          (p) => p.attributes?.is_service || store.store_type === 'servicios'
+          (p) => store.store_type === 'servicios' && p.attributes?.is_service !== false
         );
         setServices(srvs);
       }
@@ -202,7 +203,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
     if (!staff.ready || !newProfName.trim()) return;
 
     const defaultSchedule = createDefaultProfessionalSchedule([1, 2, 3, 4, 5], '09:00', '18:00', '13:00');
-    const validServiceIds = services.map((s) => s.id);
+    // Los servicios se habilitan cuando el comercio los selecciona en la agenda.
 
     const res = await saveAgenda(() => createStoreProfessional(store.id, {
       name: newProfName.trim(),
@@ -210,7 +211,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
       phone: newProfPhone.trim() || '',
       avatarUrl: '',
       isActive: true,
-      serviceIds: validServiceIds,
+      serviceIds: [],
       schedule: defaultSchedule,
     }));
 
@@ -222,7 +223,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
       setNewProfSpecialty('');
       setNewProfPhone('');
       setIsAddingProf(false);
-      showNotification(`Profesional ${res.professional.name} añadido con éxito.`);
+      showNotification(`Selecciona los servicios que atiende ${res.professional.name} y guarda su agenda.`);
     } else {
       showNotification(res.error || 'Error al añadir profesional.', true);
     }
@@ -233,7 +234,10 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
     const target = professionals.find((p) => p.id === id);
     if (!target) return;
     const newActive = !target.isActive;
-    const res = await saveAgenda(() => updateStoreProfessional(store.id, id, { isActive: newActive }));
+    if (!newActive && !confirmScheduleChange({ ...target, isActive: false })) return;
+    const res = await saveAgenda(() => updateStoreProfessional(store.id, id, {
+      isActive: newActive, updated_at: target.updated_at,
+    }));
     if (!res.success || !res.professional) {
       showNotification(res.error || 'No se pudo actualizar el profesional.', true);
       return;
@@ -284,13 +288,29 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
     );
   };
 
+  const confirmScheduleChange = (next: ProfessionalItem) => {
+    const updated = professionals.map(person => person.id === next.id ? next : person);
+    const affected = services.filter(service => service.status === 'activo' && service.is_available &&
+      staffForService(service, professionals).length && !staffForService(service, updated).length);
+    return !affected.length || window.confirm(
+      affected.map(service => '«' + service.name + '»').join(', ') +
+      (affected.length === 1 ? ' quedará' : ' quedarán') +
+      ' sin reservas en línea. Las citas existentes se conservarán. ¿Quieres continuar?'
+    );
+  };
+
   // Guardar configuración de disponibilidad, horarios por día y servicios
   const handleSaveProfAvailability = async () => {
     if (!staff.ready || !currentProf) return;
 
+    // Conservar las asignaciones ajenas a la lista visible, incluso si la consulta fue parcial.
+    const visible = new Set(services.map(service => service.id));
+    const serviceIds = [...new Set([...editingServiceIds, ...currentProf.serviceIds.filter(id => !visible.has(id))])];
+    if (!confirmScheduleChange({ ...currentProf, schedule: editingSchedule, serviceIds })) return;
     const res = await saveAgenda(() => updateStoreProfessional(store.id, currentProf.id, {
+      updated_at: currentProf.updated_at,
       schedule: editingSchedule,
-      serviceIds: editingServiceIds,
+      serviceIds,
     }));
 
     if (res.success && res.professional) {
@@ -519,6 +539,10 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                 <span className="text-[10px] text-[#52627A] dark:text-slate-400 font-mono">
                   {staff.ready && <>{professionals.length} registrados</>}
                 </span>
+                <button type="button" disabled={!staff.ready} onClick={staff.retry}
+                  className="text-xs underline" title="Descartar cambios pendientes y volver a leer la agenda">
+                  Actualizar profesionales
+                </button>
                 <button
                   type="button"
                   disabled={!staff.ready}
@@ -543,6 +567,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                   <Plus className="w-4 h-4" />
                   <span>Registrar Nuevo Profesional en MAXINEGO</span>
                 </div>
+                <p className="text-xs">Después de guardarlo, selecciona los servicios que atenderá en su agenda.</p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <input
                     type="text"
@@ -803,7 +828,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-semibold truncate">{srv.name}</p>
                             <p className="text-[10px] text-[#52627A] dark:text-slate-400">
-                              Bs. {productPricing(srv).price} • {srv.duration || '60 min'}
+                              Bs. {productPricing(srv).price} • {Number(srv.attributes?.duration_minutes) || 60} min
                             </p>
                           </div>
                           {isAssigned ? (

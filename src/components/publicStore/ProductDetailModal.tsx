@@ -1,3 +1,5 @@
+import { staffForService } from '../../lib/serviceAssignments';
+import type { ProfessionalItem } from '../../types';
 import { productPricing, unitWithExtras } from '../../lib/productPricing';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
@@ -36,6 +38,7 @@ export interface ProductDetailModalProps {
   fashionSettings?: FashionSettings;
   restaurantSettings?: RestaurantSettings;
   onAddToCart: (item: CartItem) => void;
+  serviceStaff?: ProfessionalItem[];
   onRequestAppointment?: (serviceId: string) => void;
   onOpenSizeGuide?: () => void;
   onClose: () => void;
@@ -67,6 +70,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   fashionSettings,
   restaurantSettings,
   onAddToCart,
+  serviceStaff,
   onRequestAppointment,
   onOpenSizeGuide,
   onClose,
@@ -178,14 +182,18 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const comboItems = (product.attributes?.combo_items as string[]) || [];
 
   // Atributos de servicios reales
-  const isService = storeType === 'servicios' || Boolean(product.attributes?.is_service);
+  const isService = isServices ? product.attributes?.is_service !== false : Boolean(product.attributes?.is_service);
   const duration =
     typeof product.attributes?.duration_minutes === 'number' &&
     product.attributes.duration_minutes > 0
       ? product.attributes.duration_minutes
       : null;
   const specialty = (product.attributes?.specialty as string) || '';
-  const professionalName = (product.attributes?.professional_name as string) || '';
+  const assigned = isServices && serviceStaff ? staffForService(product, serviceStaff) : undefined;
+  const professionalName = isServices
+    ? assigned?.map(person => person.name).join(', ') ?? ''
+    : (product.attributes?.professional_name as string) || '';
+  const cannotBook = !product.is_available || assigned?.length === 0;
 
   // Nombre de la categoría real
   const categoryName = useMemo(() => {
@@ -251,7 +259,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         ? {
             durationMinutes: duration,
             specialty: specialty,
-            professionalName: professionalName,
+            professionalName: isServices ? null : professionalName,
           }
         : undefined,
     };
@@ -802,15 +810,17 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             <div className="w-full sm:w-auto flex-1 flex flex-col sm:flex-row items-center gap-2.5">
               <button
                 type="button"
+                disabled={cannotBook}
                 onClick={() => {
+                  if (cannotBook) return;
                   onClose();
                   onRequestAppointment(product.id);
                 }}
-                className="w-full sm:flex-1 py-3 px-5 rounded-2xl font-bold text-xs shadow-sm flex items-center justify-center gap-2 transition cursor-pointer active:scale-98 hover:brightness-105"
+                className="disabled:opacity-60 disabled:cursor-not-allowed w-full sm:flex-1 py-3 px-5 rounded-2xl font-bold text-xs shadow-sm flex items-center justify-center gap-2 transition cursor-pointer active:scale-98 hover:brightness-105"
                 style={{ backgroundColor: primaryColor, color: contrastColor }}
               >
                 <Calendar className="w-4 h-4" />
-                <span>Solicitar Cita con Especialista</span>
+                <span>{cannotBook ? 'Reservas no disponibles' : 'Solicitar Cita con Especialista'}</span>
               </button>
 
               <button

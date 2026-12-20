@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura tras protect_product_categories.
+-- Comparación de solo lectura con la estructura tras save_service_assignments.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -27,7 +27,11 @@ WITH tablas AS (
         AND c.confdeltype='a' AND NOT c.condeferrable AND c.convalidated
     )),
     ('índices', 46, (SELECT count(*) FROM pg_indexes WHERE schemaname='public')),
-    ('funciones públicas', 12, (SELECT count(*) FROM rutinas)),
+    ('funciones públicas', 13, (SELECT count(*) FROM rutinas)),
+    ('servicio y agenda con permisos de la sesión', 1, (SELECT count(*) FROM rutinas
+      WHERE oid=to_regprocedure('public.save_service_assignments(jsonb,timestamptz,jsonb)')
+        AND NOT prosecdef AND has_function_privilege('authenticated',oid,'EXECUTE')
+        AND NOT has_function_privilege('anon',oid,'EXECUTE'))),
     ('disparadores activos', 17, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
     ('políticas public', 43, (SELECT count(*) FROM reglas WHERE schemaname='public')),
     ('políticas storage.objects', 10, (SELECT count(*) FROM reglas WHERE schemaname='storage')),

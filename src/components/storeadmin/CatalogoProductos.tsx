@@ -1,3 +1,5 @@
+import { assignmentChanges, fitsService, staffForService, type AssignmentChange } from '../../lib/serviceAssignments';
+import { useAgendaList, AgendaReadNotice } from './AgendaRead';
 import { productPricing } from '../../lib/productPricing';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -38,7 +40,7 @@ import {
   getCachedStoreCategories,
   fetchStoreCategories,
   getStoreProfessionals,
-  fetchStoreProfessionals,
+  fetchAgendaProfessionals,
   isValidUUID,
   uploadProductImage,
   isStorePaidPlan,
@@ -50,20 +52,31 @@ interface CatalogoProductosProps {
   store: Store;
 }
 
-export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) => {
+export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) => (
+  <ProductPanel key={store.id} store={store} />
+);
+
+const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
   const [products, setProducts] = useState<Product[]>(() =>
     getCachedStoreProducts(store.id)
   );
   const [categories, setCategories] = useState<Category[]>(() =>
     getCachedStoreCategories(store.id)
   );
-  const [professionals, setProfessionals] = useState<ProfessionalItem[]>(() =>
-    getStoreProfessionals(store.id)
-  );
+  const serviceStore = store.store_type === 'servicios';
+  const staff = useAgendaList(serviceStore ? store.id : '', getStoreProfessionals, fetchAgendaProfessionals);
+  const professionals = staff.ready ? staff.items.filter(person => person.tenant_id === store.id) : [];
+  const [choices, setChoices] = useState<Record<string, boolean>>({});
+  const [assignmentError, setAssignmentError] = useState('');
+  const refreshStaff = () => {
+    setChoices({});
+    setAssignmentError('');
+    if (serviceStore) staff.retry();
+  };
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
-  // Sincronizar catálogo, categorías y profesionales oficiales desde Supabase (Fuente Canónica)
+  // El catálogo se carga aunque la agenda necesite reintentar.
   useEffect(() => {
     let mounted = true;
     setIsLoading(true);
@@ -71,18 +84,14 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
     Promise.all([
       fetchStoreProducts(store.id),
       fetchStoreCategories(store.id),
-      fetchStoreProfessionals(store.id),
     ])
-      .then(([remoteProds, remoteCats, remoteProfs]) => {
+      .then(([remoteProds, remoteCats]) => {
         if (!mounted) return;
         if (Array.isArray(remoteProds)) {
           setProducts(remoteProds);
         }
         if (Array.isArray(remoteCats)) {
           setCategories(remoteCats);
-        }
-        if (Array.isArray(remoteProfs)) {
-          setProfessionals(remoteProfs);
         }
         setIsLoading(false);
       })
@@ -102,6 +111,14 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
 
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [currentProduct, setCurrentProduct] = useState<Partial<Product> | null>(null);
+  const isService = serviceStore && currentProduct?.attributes?.is_service !== false;
+  const checked = (person: ProfessionalItem) =>
+    choices[person.id] ?? person.serviceIds.includes(currentProduct?.id ?? '');
+  const canBook = currentProduct && professionals.some(person =>
+    checked(person) && fitsService(person, currentProduct));
+  const confirmUnavailable = () => window.confirm(
+    'Falta un profesional asignado con horario suficiente. El servicio será visible sin reservas. ¿Quieres continuar?'
+  );
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
 
@@ -170,6 +187,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
   };
 
   const handleCloseModal = () => {
+    if (isSaving) return;
     resetImageState();
     setIsEditing(false);
     setCurrentProduct(null);
@@ -294,6 +312,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
   });
 
   const handleOpenCreate = () => {
+    refreshStaff();
     resetImageState();
     setNewSizeInput('');
     setNewColorName('');
@@ -326,8 +345,6 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
         is_service: store.store_type === 'servicios' ? true : undefined,
         duration_minutes: store.store_type === 'servicios' ? 45 : undefined,
         specialty: store.store_type === 'servicios' ? '' : undefined,
-        professional_name: store.store_type === 'servicios' ? '' : undefined,
-        professional_id: store.store_type === 'servicios' ? professionals[0]?.id || '' : undefined,
       },
     };
     setCurrentProduct(newProd);
@@ -335,6 +352,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
   };
 
   const handleOpenEdit = (p: Product) => {
+    refreshStaff();
     resetImageState();
     const existingImages: string[] = [];
     if (Array.isArray(p.images) && p.images.length > 0) {
@@ -378,6 +396,16 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
   };
 
   const handleToggleAvailability = async (p: Product) => {
+    if (serviceStore && p.attributes?.is_service !== false && !p.is_available && p.status === 'activo') {
+      try {
+        const latest = await fetchAgendaProfessionals(store.id);
+        staff.setItems(latest);
+        if (!staffForService(p, latest).length && !confirmUnavailable()) return;
+      } catch {
+        showNotification('No se pudo verificar la agenda. Reintenta antes de habilitar el servicio.');
+        return;
+      }
+    }
     const res = await toggleStoreProductAvailability(store.id, p.id, p.is_available);
     if (res.success && res.product) {
       setProducts((prev) => prev.map((item) => (item.id === p.id ? res.product! : item)));
@@ -503,10 +531,6 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
       const rawDur = Number(baseAttributes.duration_minutes);
       cleanAttributes.duration_minutes = Number.isFinite(rawDur) && rawDur > 0 ? rawDur : 45;
       cleanAttributes.specialty = typeof baseAttributes.specialty === 'string' ? baseAttributes.specialty.trim().slice(0, 100) : '';
-      cleanAttributes.professional_name = typeof baseAttributes.professional_name === 'string' ? baseAttributes.professional_name.trim().slice(0, 100) : '';
-      if (typeof baseAttributes.professional_id === 'string' && baseAttributes.professional_id.trim()) {
-        cleanAttributes.professional_id = baseAttributes.professional_id.trim();
-      }
     }
 
     const validCategoryId =
@@ -520,6 +544,36 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
         ? currentProduct.id
         : crypto.randomUUID();
 
+    let changes: AssignmentChange[] = [];
+    setAssignmentError('');
+    if (isService) {
+      if (!staff.ready) return;
+      try {
+        changes = assignmentChanges(currentProduct, professionals, choices);
+      } catch {
+        setAssignmentError('Actualiza la agenda antes de asignar profesionales.');
+        return;
+      }
+      if (currentProduct.status === 'activo' && currentProduct.is_available) {
+        let bookable = canBook;
+        // Sin cambios de casillas no habrá escritura en la agenda que compruebe su versión.
+        if (currentProduct.id && !changes.length) {
+          setIsSaving(true);
+          try {
+            const latest = await fetchAgendaProfessionals(store.id);
+            staff.setItems(latest);
+            setChoices({});
+            bookable = staffForService(currentProduct, latest).length > 0;
+          } catch {
+            setAssignmentError('No se pudo comprobar la agenda. Actualízala antes de publicar el servicio.');
+            return;
+          } finally {
+            setIsSaving(false);
+          }
+        }
+        if (!bookable && !confirmUnavailable()) return;
+      }
+    }
     setIsSaving(true);
     setIsUploadingImages(true);
 
@@ -581,12 +635,13 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
             ? currentProduct.status
             : 'activo',
         attributes: cleanAttributes,
-      });
+      }, changes);
 
       setIsSaving(false);
 
       setPendingPhotos(pendingPhotoCount(store.id));
       if (res.success && res.product) {
+        if (changes.length) refreshStaff();
         setProducts((prev) => prev.map((p) => (p.id === res.product!.id ? res.product! : p)));
         showNotification('Producto actualizado exitosamente en Supabase.');
         resetImageState();
@@ -594,6 +649,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
         setCurrentProduct(null);
       } else {
         reviewUploads();
+        if (isService) setAssignmentError(res.error || 'No se pudo confirmar el servicio.');
         showNotification(res.error || 'Error al actualizar el producto en el servidor.');
       }
     } else {
@@ -613,11 +669,12 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
         attributes: cleanAttributes,
       };
 
-      const res = await createStoreProduct(store.id, newProdPayload);
+      const res = await createStoreProduct(store.id, newProdPayload, changes);
 
       setIsSaving(false);
 
       if (res.success && res.product) {
+        if (changes.length) refreshStaff();
         setProducts((prev) => [res.product!, ...prev.filter((p) => p.id !== res.product!.id)]);
         showNotification('Nuevo producto añadido al catálogo en Supabase.');
         resetImageState();
@@ -625,6 +682,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
         setCurrentProduct(null);
       } else {
         reviewUploads();
+        if (isService) setAssignmentError(res.error || 'No se pudo confirmar el servicio.');
         showNotification(res.error || 'Error al crear el producto en el servidor.');
       }
     }
@@ -734,6 +792,8 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
         </div>
       </div>
 
+      {serviceStore && <AgendaReadNotice label="profesionales" source={staff} />}
+
       {/* Grid de Productos */}
       {filteredProducts.length === 0 ? (
         <div className="p-12 text-center rounded-2xl bg-white dark:bg-slate-950/30 border border-dashed border-[#DEE7F2] dark:border-slate-800 space-y-3">
@@ -746,6 +806,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredProducts.map((product) => {
+            const assigned = staffForService(product, professionals);
             const cat = categories.find((c) => c.id === product.category_id);
             const isFeatured = product.attributes?.is_featured;
             const { price, previousPrice, hasOffer } = productPricing(product);
@@ -877,6 +938,12 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
                     </div>
                   )}
 
+                  {serviceStore && staff.ready && product.attributes?.is_service !== false && (
+                    <p className={assigned.length ? 'text-xs text-teal-700 dark:text-teal-300' : 'text-xs text-amber-700 dark:text-amber-300'}>
+                      {assigned.length ? 'Agenda · ' + assigned.map(p => p.name).join(', ')
+                        : 'Sin reservas. Edita el servicio para confirmar el profesional y su horario.'}
+                    </p>
+                  )}
                   {store.store_type === 'servicios' && product.attributes?.duration_minutes && (
                     <div className="text-[11px] text-[#52627A] dark:text-slate-400 bg-[#F8FAFC] dark:bg-slate-900/60 p-2 rounded-lg border border-[#DEE7F2] dark:border-slate-800">
                       <span className="font-semibold text-[#14213D] dark:text-slate-300 block">Duración de Sesión:</span>
@@ -1551,26 +1618,43 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-[#52627A] dark:text-slate-300 mb-1">
-                      Profesional / Especialista Asignado
-                    </label>
-                    <input
-                      type="text"
-                      value={(currentProduct.attributes?.professional_name as string) || ''}
-                      onChange={(e) =>
-                        setCurrentProduct({
-                          ...currentProduct,
-                          attributes: {
-                            ...currentProduct.attributes,
-                            professional_name: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Ej: Dra. García, Carlos Estilista..."
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-teal-500"
-                    />
-                  </div>
+                  {isService && (
+                    <fieldset disabled={isSaving} className="space-y-2 text-xs text-slate-700 dark:text-slate-200">
+                      <legend className="font-semibold">Profesionales de la agenda</legend>
+                      <AgendaReadNotice label="profesionales" source={staff} />
+                      {staff.ready && (
+                        <>
+                          <p>Selecciona quién atiende este servicio. Al guardar se actualizará también su agenda.</p>
+                          {!professionals.length && <p>Registra primero un profesional en la agenda.</p>}
+                          {professionals.map(person => (
+                            <label key={person.id} className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                              <input type="checkbox" checked={checked(person)}
+                                disabled={!person.isActive && !person.serviceIds.includes(currentProduct.id ?? '')}
+                                onChange={event => {
+                                  const value = event.target.checked;
+                                  setChoices(previous => ({ ...previous, [person.id]: value }));
+                                }} />
+                              <span>{person.name}{person.specialty ? ' · ' + person.specialty : ''}
+                                {!person.isActive ? ' (inactivo)' : !fitsService(person, currentProduct)
+                                  ? ' (sin horario para esta duración)' : ''}
+                              </span>
+                            </label>
+                          ))}
+                          {!canBook && (
+                            <div role="status" className="rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                              {currentProduct.attributes?.professional_name && (
+                                <p>Referencia anterior de la ficha · {String(currentProduct.attributes.professional_name)}</p>
+                              )}
+                              Para aceptar reservas, confirma un profesional activo con tiempo suficiente en su horario.
+                            </div>
+                          )}
+                          <button type="button" onClick={refreshStaff} className="font-semibold underline">
+                            Actualizar agenda y descartar cambios de asignación
+                          </button>
+                        </>
+                      )}
+                    </fieldset>
+                  )}
                 </div>
               )}
 
@@ -1991,6 +2075,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
               </div>
               </div>
 
+              {assignmentError && <p role="alert" className="px-5 py-2 text-xs text-rose-700 dark:text-rose-300">{assignmentError}</p>}
               {/* Botones de acción del modal (Fijados y siempre accesibles) */}
               <div className="flex items-center justify-end gap-3 px-5 sm:px-6 py-3.5 border-t border-[#DEE7F2] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950/95 shrink-0">
                 <button
@@ -2002,7 +2087,7 @@ export const CatalogoProductos: React.FC<CatalogoProductosProps> = ({ store }) =
                 </button>
                 <button
                   type="submit"
-                  disabled={isSaving}
+                  disabled={isSaving || (isService && !staff.ready)}
                   className="px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition shadow-2xs"
                 >
                   {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

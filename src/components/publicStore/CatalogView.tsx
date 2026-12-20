@@ -1,3 +1,5 @@
+import { staffForService } from '../../lib/serviceAssignments';
+import type { ProfessionalItem } from '../../types';
 import { productPricing } from '../../lib/productPricing';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -38,6 +40,7 @@ interface CatalogViewProps {
   generalSettings?: GeneralSettings;
   onSelectProduct: (product: Product) => void;
   onQuickAddToCart: (product: Product) => void;
+  serviceStaff?: ProfessionalItem[];
   onRequestAppointment?: (serviceId: string) => void;
   onOpenSizeGuide?: () => void;
   primaryColor?: string;
@@ -86,6 +89,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   generalSettings,
   onSelectProduct,
   onQuickAddToCart,
+  serviceStaff,
   onRequestAppointment,
   onOpenSizeGuide,
   primaryColor = '#2563eb',
@@ -460,14 +464,18 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             const modifiers = (product.attributes?.modifiers as Array<{ name: string; price: number }>) || [];
 
             // Atributos de Servicios
-            const isService = isServices || Boolean(product.attributes?.is_service);
+            const isService = isServices ? product.attributes?.is_service !== false : Boolean(product.attributes?.is_service);
             const duration =
               typeof product.attributes?.duration_minutes === 'number' &&
               product.attributes.duration_minutes > 0
                 ? product.attributes.duration_minutes
                 : null;
             const specialty = (product.attributes?.specialty as string) || '';
-            const professionalName = (product.attributes?.professional_name as string) || '';
+            const assigned = isServices && serviceStaff ? staffForService(product, serviceStaff) : undefined;
+            const professionalName = isServices
+              ? assigned?.map(person => person.name).join(', ') ?? ''
+              : (product.attributes?.professional_name as string) || '';
+            const cannotBook = !product.is_available || assigned?.length === 0;
 
             // Proporción visual de la fotografía adaptada armónicamente a la vertical o al modelo especial
             const imageAspectClass = (() => {
@@ -731,21 +739,21 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     {isService && onRequestAppointment ? (
                       <button
                         type="button"
-                        disabled={!product.is_available}
+                        disabled={cannotBook}
                         onClick={(e) => {
-                          if (!product.is_available) return;
+                          if (cannotBook) return;
                           e.stopPropagation();
                           onRequestAppointment(product.id);
                         }}
                         className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all duration-200 shadow-2xs cursor-pointer ${
-                          !product.is_available
+                          cannotBook
                             ? 'bg-stone-100 dark:bg-stone-800 text-stone-400 dark:text-stone-500 cursor-not-allowed border border-stone-200 dark:border-stone-700/60 select-none'
                             : 'active:scale-95 hover:brightness-105 hover:shadow-xs'
                         }`}
-                        style={getButtonVisuals(product.is_available)}
+                        style={getButtonVisuals(!cannotBook)}
                       >
                         <Calendar className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-105" />
-                        <span>Agendar Cita</span>
+                        <span>{cannotBook ? 'Sin reservas' : 'Agendar Cita'}</span>
                       </button>
                     ) : (
                       <button

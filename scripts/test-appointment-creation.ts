@@ -74,6 +74,18 @@ test('Alta de citas sin llamadas externas', async (t) => {
     return handler({ method: 'POST', body, headers: { authorization } }, res);
   }
 
+  await t.test('El nombre de la ficha no autoriza al profesional hasta asignarle el servicio', async () => {
+    Object.assign(reads.products.attributes, { professional_name: row.professional_name, professional_id: professionalId });
+    reads.professionals.service_ids = [];
+    const denied = await submit();
+    assert.equal(denied.code, 400);
+    assert.match(denied.body.error, /no atiende/);
+    assert.ok(!calls.some(path => path.includes('/rpc/')));
+    reads.professionals.service_ids = [serviceId];
+    assert.equal((await submit()).code, 201);
+    assert.equal(calls.at(-1), '/rest/v1/rpc/create_appointment_atomic');
+  });
+
   await t.test('La fila insertada llega como solicitud pendiente con su duración real', async () => {
     const { code, body } = await submit();
     assert.equal(code, 201);

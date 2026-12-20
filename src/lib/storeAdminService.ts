@@ -1,3 +1,4 @@
+import type { AssignmentChange } from './serviceAssignments';
 import { DEFAULT_STORE_SHIPPING, readShipping, shippingSettingsError } from './shipping';
 import { retireProductPhotos } from './productImages';
 import type { QueryData } from '@supabase/supabase-js';
@@ -3150,7 +3151,7 @@ export async function fetchAgendaProfessionals(tenantId: string, signal?: AbortS
   return items;
 }
 
-// El editor de productos conserva su consulta con respaldo local.
+// Compatibilidad para lecturas que admiten respaldo local.
 export async function fetchStoreProfessionals(tenantId: string): Promise<ProfessionalItem[]> {
   try {
     return await fetchAgendaProfessionals(tenantId);
@@ -3279,11 +3280,12 @@ export async function updateStoreProfessional(
   let validServiceIds = existing.serviceIds;
   if (updates.serviceIds !== undefined || updates.service_ids !== undefined) {
     const rawIds = updates.serviceIds !== undefined ? updates.serviceIds : updates.service_ids!;
-    const storeProds = getStoreProducts(tenantId);
-    const tenantProductIds = new Set(storeProds.map((p) => p.id));
-    validServiceIds = (Array.isArray(rawIds) ? rawIds : [])
-      .filter((id) => typeof id === 'string' && isValidUUID(id))
-      .filter((id) => tenantProductIds.size === 0 || tenantProductIds.has(id));
+    // Una copia parcial del catálogo no puede borrar las asignaciones no visibles.
+    const known = new Set([...existing.serviceIds, ...getStoreProducts(tenantId).map(p => p.id)]);
+    if (!Array.isArray(rawIds) || rawIds.some(id => !isValidUUID(id) || !known.has(id))) {
+      return { success: false, error: 'Actualiza el catálogo antes de modificar los servicios de la agenda.' };
+    }
+    validServiceIds = [...new Set(rawIds)];
   }
 
   const payload: Record<string, any> = {};
@@ -3304,15 +3306,16 @@ export async function updateStoreProfessional(
   }
 
   try {
-    const { data, error } = await supabase
-      .from('professionals')
-      .update(payload)
-      .eq('tenant_id', tenantId)
-      .eq('id', profId)
-      .select('*')
-      .maybeSingle();
+    const query = supabase.from('professionals').update(payload)
+      .eq('tenant_id', tenantId).eq('id', profId);
+    if (updates.updated_at) query.eq('updated_at', updates.updated_at);
+    const { data, error } = await query.select('*').maybeSingle();
+    if (updates.updated_at && !error && !data) {
+      return { success: false, error: 'La agenda cambió en otro dispositivo. Actualiza los profesionales y revisa la asignación.' };
+    }
 
     if (error || !matchesAgendaRow(data, tenantId, profId) ||
+        (payload.service_ids && JSON.stringify(data.service_ids) !== JSON.stringify(payload.service_ids)) ||
         (payload.is_active !== undefined && data.is_active !== payload.is_active)) return agendaFailure();
     const professional = sanitizeProfessionalItem(data, tenantId);
     if (!professional) return agendaFailure();
@@ -4445,6 +4448,27 @@ async function readStoreProducts(tenantId: string): Promise<Product[]> {
   return cached;
 }
 
+// Solo se usa cuando el comercio cambia las asignaciones explícitamente.
+// Si falla una versión o un permiso, PostgreSQL revierte la operación completa.
+async function saveAssignedService(
+  tenantId: string, productId: string, payload: Record<string, unknown>,
+  version: string | null, changes: AssignmentChange[]
+) {
+  const { data, error } = await supabase.rpc('save_service_assignments', {
+    p_product: { ...payload, id: productId, tenant_id: tenantId },
+    p_expected_updated_at: version,
+    p_changes: changes,
+  });
+  if (error || data?.id !== productId || data?.tenant_id !== tenantId) {
+    return { data: null, error: {
+      message: error?.code === '42501'
+        ? 'Se necesitan permisos de administración para asignar profesionales.'
+        : 'No se confirmó el servicio y su asignación. Actualiza la agenda y revisa los cambios antes de reintentar.',
+    } };
+  }
+  return { data, error: null };
+}
+
 /**
  * Crea un nuevo producto de catálogo en Supabase como fuente canónica.
  * - NO genera manualmente el ID; delega en PostgreSQL gen_random_uuid().
@@ -4454,7 +4478,8 @@ async function readStoreProducts(tenantId: string): Promise<Product[]> {
  */
 export async function createStoreProduct(
   tenantId: string,
-  productInput: Partial<Product>
+  productInput: Partial<Product>,
+  changes: AssignmentChange[] = []
 ): Promise<{ success: boolean; product?: Product; error?: string }> {
   if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
     return { success: false, error: 'Identificador de comercio (tenantId) no válido.' };
@@ -4534,11 +4559,10 @@ export async function createStoreProduct(
   }
 
   try {
-    const { data, error } = await supabase
-      .from('products')
-      .insert(payload)
-      .select('*')
-      .single();
+    if (changes.length && !targetId) return { success: false, error: 'Falta el identificador del servicio.' };
+    const { data, error } = changes.length
+      ? await saveAssignedService(tenantId, targetId!, payload, null, changes)
+      : await supabase.from('products').insert(payload).select('*').single();
 
     if (error) {
       console.error('[CentralBo StoreAdmin] Error al crear producto en Supabase:', error);
@@ -4587,7 +4611,8 @@ export async function createStoreProduct(
 export async function updateStoreProduct(
   tenantId: string,
   productId: string,
-  updates: Partial<Product>
+  updates: Partial<Product>,
+  changes: AssignmentChange[] = []
 ): Promise<{ success: boolean; product?: Product; error?: string }> {
   if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
     return { success: false, error: 'Identificador de comercio (tenantId) no válido.' };
@@ -4689,7 +4714,12 @@ export async function updateStoreProduct(
 
     let query = supabase.from('products').update(payload).eq('id', productId).eq('tenant_id', tenantId);
     if (before) query = query.eq('updated_at', before.updated_at);
-    const { data, error } = await query.select('*').single();
+    if (changes.length && (!before || !updates.updated_at)) {
+      return { success: false, error: 'Actualiza el servicio antes de cambiar sus profesionales.' };
+    }
+    const { data, error } = changes.length
+      ? await saveAssignedService(tenantId, productId, payload, before!.updated_at, changes)
+      : await query.select('*').single();
 
     if (error) {
       console.error('[CentralBo StoreAdmin] Error al actualizar producto en Supabase:', error);

@@ -1,3 +1,4 @@
+import { staffForService } from '../../lib/serviceAssignments';
 import { productPricing } from '../../lib/productPricing';
 import { appointmentEmail } from '../../lib/appointmentReceipt';
 import { useAuth } from '../../context/AuthContext';
@@ -66,13 +67,8 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
 
   const selectedService = services.find((s) => s.id === selectedServiceId);
 
-  // Filtrar profesionales activos asignados a este servicio mediante sus serviceIds reales (H-02 Parte 1)
-  const availableProfessionals = professionals.filter(
-    (p) =>
-      p.tenant_id === tenantId && p.isActive &&
-      Array.isArray(p.serviceIds) &&
-      p.serviceIds.includes(selectedServiceId)
-  );
+  const availableProfessionals = selectedService?.tenant_id === tenantId && directoryState === 'ready'
+    ? staffForService(selectedService, professionals) : [];
 
   const [selectedProfId, setSelectedProfId] = useState<string>(() => {
     const preferredProfId = selectedService?.attributes?.professional_id as string;
@@ -470,9 +466,9 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
                   setSelectedServiceId(e.target.value);
                   setSelectedTime('');
                   const s = services.find((srv) => srv.id === e.target.value);
-                  if (s?.attributes?.professional_id) {
-                    setSelectedProfId(s.attributes.professional_id as string);
-                  }
+                  const staff = s?.tenant_id === tenantId ? staffForService(s, professionals) : [];
+                  const preferred = staff.find(p => p.id === s?.attributes?.professional_id);
+                  setSelectedProfId(preferred?.id ?? staff[0]?.id ?? '');
                 }}
                 className="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-stone-900 dark:text-white focus:outline-none text-xs focus:ring-1 focus:ring-stone-400"
               >
