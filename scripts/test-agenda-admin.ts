@@ -121,3 +121,153 @@ test('Agenda administrativa: solo persistir cambios confirmados por Supabase', a
   assert.equal(svc.getStoreReservedTimeSlots(tenant).length, 0);
   assert.equal(svc.getStoreProfessionals(tenant).length, 0);
 });
+
+test('Lecturas de la agenda de servicios', async t => {
+  process.env.VITE_SUPABASE_URL = 'https://agenda.invalid';
+  process.env.VITE_SUPABASE_ANON_KEY = 'test';
+  const svc = await import('../src/lib/storeAdminService');
+  const tenant = 'tienda-prueba';
+  const prof = '11111111-1111-4111-8111-111111111111';
+  const when = { date: '2030-01-01', start_time: '10:00', professional_id: prof, tenant_id: tenant, duration_minutes: 45 };
+  const appointment = { ...when, id: '22222222-2222-4222-8222-222222222222', status: 'pending',
+    service_name: 'Consulta', customer_name: 'Prueba', customer_phone: '00000000' };
+  const block = { ...when, id: '33333333-3333-4333-8333-333333333333', reason: 'Ausencia' };
+  const staff = { id: prof, tenant_id: tenant, name: 'Profesional', schedule: svc.createDefaultProfessionalSchedule() };
+  const storage = new Map<string, string>();
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {} });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  } });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+  const replies: Record<string, () => Response> = {};
+  const calls: string[] = [];
+  const fail = () => Response.json({ code: '42501' }, { status: 403 });
+  t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input);
+    assert.equal(init.method, 'GET');
+    assert.equal(url.hostname, 'agenda.invalid');
+    assert.equal(url.searchParams.get('tenant_id'), 'eq.' + tenant);
+    const name = url.pathname.split('/').pop()!;
+    calls.push(name);
+    return (replies[name] ?? fail)();
+  });
+  const read = () => Promise.allSettled([
+    svc.fetchStoreAppointments(tenant), svc.fetchStoreAppointmentBlocks(tenant), svc.fetchAgendaProfessionals(tenant),
+  ]);
+
+  await t.test('Sin copia, un fallo de permisos no equivale a tres listas vacías', async () => {
+    assert.deepEqual((await read()).map(x => x.status), ['rejected', 'rejected', 'rejected']);
+    assert.equal(storage.size, 0);
+  });
+
+  await t.test('Carga correcta y conservación de la última copia ante un fallo parcial', async () => {
+    replies.appointments = () => Response.json([appointment]);
+    replies.appointment_blocks = () => Response.json([block]);
+    replies.professionals = () => Response.json([staff]);
+    assert.deepEqual((await read()).map(x => x.status), ['fulfilled', 'fulfilled', 'fulfilled']);
+    replies.appointments = fail;
+    replies.appointment_blocks = () => Response.json([]);
+    assert.deepEqual((await read()).map(x => x.status), ['rejected', 'fulfilled', 'fulfilled']);
+    assert.equal(svc.getStoreAppointments(tenant)[0].id, appointment.id);
+    assert.deepEqual(svc.getStoreReservedTimeSlots(tenant), []);
+    replies.appointments = () => Response.json([]);
+    replies.appointment_blocks = fail;
+    assert.deepEqual((await read()).map(x => x.status), ['fulfilled', 'rejected', 'fulfilled']);
+    assert.deepEqual(svc.getStoreAppointments(tenant), []);
+  });
+
+  await t.test('Reintentar solo bloqueos actualiza su copia y respeta una respuesta vacía real', async () => {
+    calls.length = 0;
+    replies.appointment_blocks = () => Response.json([block]);
+    assert.equal((await svc.fetchStoreAppointmentBlocks(tenant))[0].reason, block.reason);
+    assert.deepEqual(calls, ['appointment_blocks']);
+    assert.equal(svc.getStoreReservedTimeSlots(tenant)[0].id, block.id);
+    replies.appointment_blocks = () => Response.json([]);
+    assert.deepEqual(await svc.fetchStoreAppointmentBlocks(tenant), []);
+    assert.deepEqual(svc.getStoreReservedTimeSlots(tenant), []);
+  });
+
+  await t.test('Error de red, respuesta incompleta, duplicada o ajena conservan ambas copias', async () => {
+    replies.appointments = () => Response.json([appointment]);
+    replies.appointment_blocks = () => Response.json([block]);
+    await Promise.all([svc.fetchStoreAppointments(tenant), svc.fetchStoreAppointmentBlocks(tenant)]);
+    const old = [...storage];
+    for (const [name, row, load] of [
+      ['appointments', appointment, svc.fetchStoreAppointments],
+      ['appointment_blocks', block, svc.fetchStoreAppointmentBlocks],
+    ] as const) {
+      for (const reply of [
+        () => { throw new TypeError('Sin red'); },
+        () => new Response(null, { status: 204 }),
+        () => Response.json([row], { headers: { 'content-range': '0-0/2' } }),
+        () => Response.json([{ ...row, tenant_id: 'otro-comercio' }]),
+        () => Response.json([{ ...row, start_time: null }]),
+        () => Response.json([row, row]),
+      ]) {
+        replies[name] = reply;
+        await assert.rejects(load(tenant));
+        assert.deepEqual([...storage], old);
+      }
+    }
+  });
+
+  await t.test('Una lectura cancelada no reemplaza la agenda con una respuesta tardía', async () => {
+    const controller = new AbortController();
+    replies.appointments = () => {
+      controller.abort();
+      return Response.json([]);
+    };
+    await assert.rejects(svc.fetchStoreAppointments(tenant, controller.signal));
+    assert.equal(svc.getStoreAppointments(tenant)[0].id, appointment.id);
+  });
+
+  await t.test('El horario incompleto no genera turnos libres ni sustituye la copia', async () => {
+    const old = [...storage];
+    replies.professionals = () => Response.json([{ ...staff, schedule: staff.schedule.slice(0, 3) }]);
+    await assert.rejects(svc.fetchAgendaProfessionals(tenant));
+    assert.deepEqual([...storage], old);
+    replies.professionals = () => Response.json([{ ...staff, schedule: [] }]);
+    const [closed] = await svc.fetchAgendaProfessionals(tenant);
+    assert.ok(closed.schedule.every(day => !day.isOpen));
+    replies.professionals = () => Response.json([staff]);
+    await svc.fetchAgendaProfessionals(tenant);
+  });
+
+  await t.test('La agenda distingue carga, errores con o sin copia y turnos verificados', async () => {
+    const { createElement: h } = await import('react');
+    const { renderToStaticMarkup: render } = await import('react-dom/server');
+    const { AgendaReadNotice, AgendaAvailability } = await import('../src/components/storeadmin/AgendaRead');
+    const { CatalogoConfigEspecifica } = await import('../src/components/storeadmin/CatalogoConfigEspecifica');
+    const markup = () => render(h(CatalogoConfigEspecifica, { store: { id: tenant, store_type: 'servicios' } as any }));
+    const old = markup();
+    assert.match(old, /Disponibilidad sin verificar/);
+    assert.match(old, /desactualizada/);
+    assert.match(old, /Ausencia/);
+    assert.doesNotMatch(old, /Confirmar Cita|No hay bloqueos|No hay solicitudes|>Disponible</);
+    storage.clear();
+    const empty = markup();
+    assert.match(empty, /Verificando citas/);
+    assert.match(empty, /Verificando bloqueos/);
+    assert.doesNotMatch(empty, /No hay bloqueos|No hay solicitudes|0 Pendientes|desactualizada/);
+    const ready = { status: 'ready' as const, retry() {} };
+    const error = { status: 'error' as const, retry() {} };
+    for (const label of ['citas', 'bloqueos', 'profesionales'] as const) {
+      const notice = (items: unknown[]) => render(h(AgendaReadNotice, { label, source: { ...error, items } }));
+      assert.ok(notice([]).includes('Reintentar ' + label));
+      assert.doesNotMatch(notice([]), /desactualizada/);
+      assert.match(notice([{}]), /desactualizada/);
+      assert.equal(render(h(AgendaReadNotice, { label, source: { ...ready, items: [] } })), '');
+    }
+    for (let i = 0; i < 3; i++) {
+      const sources = [ready, ready, ready].map((r, j) => i === j ? error : r);
+      const grid = render(h(AgendaAvailability, { sources, children: 'Disponible' }));
+      assert.match(grid, /Disponibilidad sin verificar/);
+      assert.doesNotMatch(grid, /Disponible/);
+    }
+    assert.equal(render(h(AgendaAvailability, { sources: [ready, ready, ready], children: 'Disponible' })), 'Disponible');
+  });
+});

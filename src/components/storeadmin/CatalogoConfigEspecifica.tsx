@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useBookingClock } from '../../lib/useBookingClock';
+import { AgendaAvailability, AgendaReadNotice, useAgendaList } from './AgendaRead';
 import {
   Sparkles,
   ChefHat,
@@ -34,9 +35,7 @@ import {
   ProfessionalItem,
   ProfessionalDaySchedule,
   ProfessionalAgendaSlot,
-  AgendaSlotStatus,
   ReservedTimeSlot,
-  AppointmentRequest,
   Product,
 } from '../../types';
 import {
@@ -50,21 +49,17 @@ import {
   fetchGeneralSettings,
   saveGeneralSettings,
   getStoreProfessionals,
-  fetchStoreProfessionals,
+  fetchAgendaProfessionals,
   createStoreProfessional,
   updateStoreProfessional,
   deleteStoreProfessional,
-  saveStoreProfessionals,
   getStoreReservedTimeSlots,
-  saveStoreReservedTimeSlots,
   fetchStoreAppointmentBlocks,
   createStoreAppointmentBlock,
   deleteStoreAppointmentBlock,
   getStoreAppointments,
-  saveStoreAppointments,
   fetchStoreAppointments,
   updateAppointmentStatus,
-  deleteStoreAppointment,
   getStoreProducts,
   fetchStoreProducts,
   getProfessionalAgendaSlots,
@@ -75,9 +70,11 @@ interface CatalogoConfigEspecificaProps {
   store: Store;
 }
 
-export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> = ({
-  store,
-}) => {
+export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> = ({ store }) => (
+  <CatalogoPorComercio key={store.id + '/' + store.store_type} store={store} />
+);
+
+const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store }) => {
   const [notification, setNotification] = useState<{ message: string; error: boolean } | null>(null);
   const showNotification = (message: string, error = false) => setNotification({ message, error });
   useEffect(() => {
@@ -103,48 +100,25 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
   const [services, setServices] = useState<Product[]>(() =>
     getStoreProducts(store.id, 'servicios')
   );
-  const [professionals, setProfessionals] = useState<ProfessionalItem[]>(() =>
-    getStoreProfessionals(store.id)
-  );
-  const [reservedSlots, setReservedSlots] = useState<ReservedTimeSlot[]>(() =>
-    getStoreReservedTimeSlots(store.id)
-  );
-  const [appointments, setAppointments] = useState<AppointmentRequest[]>(() =>
-    getStoreAppointments(store.id)
-  );
+  // Las copias locales sirven para consulta, nunca para certificar un turno libre.
+  const agendaId = store.store_type === 'servicios' ? store.id : '';
+  const staff = useAgendaList(agendaId, getStoreProfessionals, fetchAgendaProfessionals);
+  const blocks = useAgendaList(agendaId, getStoreReservedTimeSlots, fetchStoreAppointmentBlocks);
+  const requests = useAgendaList(agendaId, getStoreAppointments, fetchStoreAppointments);
+  const { items: professionals, setItems: setProfessionals } = staff;
+  const { items: reservedSlots, setItems: setReservedSlots } = blocks;
+  const { items: appointments, setItems: setAppointments } = requests;
+  const agendaReady = staff.ready && blocks.ready && requests.ready;
 
-  // Sincronizar profesionales, servicios, bloqueos y citas canónicos desde Supabase (H-02)
+  // Configuración de catálogo independiente de las lecturas de agenda.
   useEffect(() => {
     let mounted = true;
-    fetchStoreProfessionals(store.id).then((remoteProfs) => {
-      if (mounted && Array.isArray(remoteProfs)) {
-        setProfessionals(remoteProfs);
-        if (remoteProfs.length > 0) {
-          setSelectedProfId((prev) =>
-            remoteProfs.some((p) => p.id === prev) ? prev : remoteProfs[0].id
-          );
-        }
-      }
-    });
-
     fetchStoreProducts(store.id).then((remoteProds) => {
       if (mounted && Array.isArray(remoteProds)) {
         const srvs = remoteProds.filter(
           (p) => p.attributes?.is_service || store.store_type === 'servicios'
         );
         setServices(srvs);
-      }
-    });
-
-    fetchStoreAppointmentBlocks(store.id).then((remoteBlocks) => {
-      if (mounted && Array.isArray(remoteBlocks)) {
-        setReservedSlots(remoteBlocks);
-      }
-    });
-
-    fetchStoreAppointments(store.id).then((remoteAppts) => {
-      if (mounted && Array.isArray(remoteAppts)) {
-        setAppointments(remoteAppts);
       }
     });
 
@@ -176,6 +150,11 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
   // Profesional seleccionado para gestionar su agenda y disponibilidad
   const [selectedProfId, setSelectedProfId] = useState<string>(() => professionals[0]?.id || '');
   const currentProf = professionals.find((p) => p.id === selectedProfId) || professionals[0];
+  useEffect(() => {
+    setSelectedProfId(previous =>
+      professionals.some(prof => prof.id === previous) ? previous : professionals[0]?.id || ''
+    );
+  }, [professionals]);
 
   // Estado local para editar horarios diferenciados por día del profesional
   const [editingSchedule, setEditingSchedule] = useState<ProfessionalDaySchedule[]>(() => {
@@ -218,7 +197,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
 
   const handleAddProfessional = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newProfName.trim()) return;
+    if (!staff.ready || !newProfName.trim()) return;
 
     const defaultSchedule = createDefaultProfessionalSchedule([1, 2, 3, 4, 5], '09:00', '18:00', '13:00');
     const validServiceIds = services.map((s) => s.id);
@@ -248,6 +227,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
   };
 
   const handleToggleProfActive = async (id: string) => {
+    if (!staff.ready) return;
     const target = professionals.find((p) => p.id === id);
     if (!target) return;
     const newActive = !target.isActive;
@@ -260,6 +240,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
   };
 
   const handleDeleteProf = async (id: string) => {
+    if (!agendaReady) return;
     if (professionals.length <= 1) {
       alert('Debe existir al menos un profesional en el establecimiento.');
       return;
@@ -303,7 +284,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
 
   // Guardar configuración de disponibilidad, horarios por día y servicios
   const handleSaveProfAvailability = async () => {
-    if (!currentProf) return;
+    if (!staff.ready || !currentProf) return;
 
     const res = await saveAgenda(() => updateStoreProfessional(store.id, currentProf.id, {
       schedule: editingSchedule,
@@ -325,13 +306,14 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
     const result = await createStoreAppointmentBlock(store.id, slot);
     if (result.conflict) {
       // Otra sesión pudo reservar la franja mientras el panel estaba abierto.
-      setAppointments(await fetchStoreAppointments(store.id));
+      requests.retry();
     }
     return result;
   });
 
   const handleAddReservedSlot = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!agendaReady || !currentProf) return;
     const newSlot: ReservedTimeSlot = {
       id: crypto.randomUUID(),
       tenant_id: store.id,
@@ -356,7 +338,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
 
   // Bloqueo rápido de una franja directamente desde la grilla de turnos
   const handleQuickBlockSlot = async (time: string) => {
-    if (!currentProf) return;
+    if (!agendaReady || !currentProf) return;
     const newSlot: ReservedTimeSlot = {
       id: crypto.randomUUID(),
       tenant_id: store.id,
@@ -377,6 +359,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
   };
 
   const handleRemoveReservedSlot = async (id: string) => {
+    if (!blocks.ready) return;
     const res = await saveAgenda(() => deleteStoreAppointmentBlock(store.id, id));
     if (!res.success) {
       showNotification(res.error || 'No se pudo actualizar la agenda.', true);
@@ -390,6 +373,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
     id: string,
     newStatus: 'confirmed' | 'rejected'
   ) => {
+    if (!requests.ready || (newStatus === 'confirmed' && !agendaReady)) return;
     const res = await saveAgenda(() => updateAppointmentStatus(store.id, id, newStatus));
     if (!res.success) {
       showNotification(res.error || 'No se pudo actualizar la agenda.', true);
@@ -404,7 +388,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
   };
 
   // Calcular turnos en tiempo real para la agenda del profesional en la fecha seleccionada
-  const currentProfSlots: ProfessionalAgendaSlot[] = currentProf
+  const currentProfSlots: ProfessionalAgendaSlot[] = agendaReady && currentProf
     ? getProfessionalAgendaSlots(store.id, currentProf, agendaDate, 60, reservedSlots, appointments)
     : [];
 
@@ -531,10 +515,11 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] text-[#52627A] dark:text-slate-400 font-mono">
-                  {professionals.length} registrados
+                  {staff.ready && <>{professionals.length} registrados</>}
                 </span>
                 <button
                   type="button"
+                  disabled={!staff.ready}
                   onClick={() => setIsAddingProf(!isAddingProf)}
                   className="px-3 py-1.5 rounded-xl bg-[#EEF4FF] dark:bg-indigo-600/20 border border-blue-100 dark:border-indigo-500/40 text-[#1769FF] dark:text-indigo-300 hover:bg-[#DEE7F2] dark:hover:bg-indigo-600/30 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
                 >
@@ -545,7 +530,9 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
             </div>
 
             {/* Formulario para añadir nuevo profesional */}
-            {isAddingProf && (
+            <AgendaReadNotice label="profesionales" source={staff} />
+
+            {staff.ready && isAddingProf && (
               <form
                 onSubmit={handleAddProfessional}
                 className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/90 border border-[#DEE7F2] dark:border-indigo-500/30 space-y-3 animate-fadeIn"
@@ -641,6 +628,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
+                          disabled={!staff.ready}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleToggleProfActive(prof.id);
@@ -652,12 +640,13 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
                         </button>
                         <button
                           type="button"
+                          disabled={!agendaReady}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleDeleteProf(prof.id);
                           }}
                           className="text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 p-0.5 cursor-pointer"
-                          title="Eliminar profesional"
+                          title={agendaReady ? 'Eliminar profesional' : 'Verifica la agenda para eliminar un profesional'}
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -670,7 +659,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
           </div>
 
           {/* 2. CONFIGURACIÓN INDIVIDUAL DE DISPONIBILIDAD Y SERVICIOS */}
-          {currentProf && (
+          {staff.ready && currentProf && (
             <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#DEE7F2] dark:border-slate-800">
                 <div>
@@ -829,17 +818,20 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
             </div>
           )}
 
-          {/* 3. AGENDA VISUAL EN TIEMPO REAL POR PROFESIONAL */}
+          {/* 3. Agenda diaria por profesional */}
+          {!currentProf && !staff.ready && (
+            <AgendaAvailability sources={[staff, requests, blocks]}>{null}</AgendaAvailability>
+          )}
           {currentProf && (
             <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#DEE7F2] dark:border-slate-800">
                 <div>
                   <h3 className="text-xs font-bold text-[#1769FF] dark:text-indigo-300 uppercase tracking-wider flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-[#1769FF] dark:text-indigo-400" />
-                    <span>3. Agenda Diaria en Vivo: {currentProf.name}</span>
+                    <span>3. Agenda diaria de {currentProf.name}</span>
                   </h3>
                   <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
-                    Visualiza y gestiona la disponibilidad en tiempo real (Disponible, Pendiente, Confirmada, Bloqueada)
+                  Consulta los turnos de la fecha seleccionada y gestiona las solicitudes.
                   </p>
                 </div>
 
@@ -876,177 +868,179 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
                 </div>
               </div>
 
-              {/* Leyenda de Estados Obligatorios */}
-              <div className="flex items-center gap-4 flex-wrap text-[11px] p-2.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/60 border border-[#DEE7F2] dark:border-slate-800">
-                <span className="text-[#52627A] dark:text-slate-400 font-semibold">Estados de Agenda:</span>
-                <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
-                  <strong>Disponible</strong> ({currentProfSlots.filter((s) => s.status === 'disponible').length})
-                </span>
-                <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
-                  <strong>Pendiente</strong> ({currentProfSlots.filter((s) => s.status === 'pendiente').length})
-                </span>
-                <span className="flex items-center gap-1.5 text-[#1769FF] dark:text-blue-300">
-                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span>
-                  <strong>Confirmada</strong> ({currentProfSlots.filter((s) => s.status === 'confirmada').length})
-                </span>
-                <span className="flex items-center gap-1.5 text-rose-700 dark:text-rose-300">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>
-                  <strong>Bloqueada / Externa</strong> ({currentProfSlots.filter((s) => s.status === 'bloqueada').length})
-                </span>
-              </div>
-
-              {/* Grilla interactiva de turnos de la agenda */}
-              {currentProfSlots.length === 0 ? (
-                <div className="p-6 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/40 border border-dashed border-[#DEE7F2] dark:border-slate-800 text-center space-y-1">
-                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    No hay turnos configurados para {currentProf.name} en esta fecha ({agendaDate})
-                  </p>
-                  <p className="text-[11px] text-[#52627A] dark:text-slate-400">
-                    Verifica que el día de la semana esté habilitado en la sección "Disponibilidad y Horarios".
-                  </p>
+              <AgendaAvailability sources={[staff, requests, blocks]}>
+                {/* Leyenda de Estados Obligatorios */}
+                <div className="flex items-center gap-4 flex-wrap text-[11px] p-2.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/60 border border-[#DEE7F2] dark:border-slate-800">
+                  <span className="text-[#52627A] dark:text-slate-400 font-semibold">Estados de Agenda:</span>
+                  <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
+                    <strong>Disponible</strong> ({currentProfSlots.filter((s) => s.status === 'disponible').length})
+                  </span>
+                  <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+                    <strong>Pendiente</strong> ({currentProfSlots.filter((s) => s.status === 'pendiente').length})
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[#1769FF] dark:text-blue-300">
+                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span>
+                    <strong>Confirmada</strong> ({currentProfSlots.filter((s) => s.status === 'confirmada').length})
+                  </span>
+                  <span className="flex items-center gap-1.5 text-rose-700 dark:text-rose-300">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>
+                    <strong>Bloqueada / Externa</strong> ({currentProfSlots.filter((s) => s.status === 'bloqueada').length})
+                  </span>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {currentProfSlots.map((slot) => {
-                    const isAvailable = slot.status === 'disponible';
-                    const isPending = slot.status === 'pendiente';
-                    const isConfirmed = slot.status === 'confirmada';
-                    const isBlocked = slot.status === 'bloqueada';
 
-                    return (
-                      <div
-                        key={slot.time}
-                        className={`p-3 rounded-xl border flex flex-col justify-between gap-2 transition shadow-2xs ${
-                          isAvailable
-                            ? 'bg-[#F8FAFC] dark:bg-slate-900/70 border-emerald-200 dark:border-emerald-500/30'
-                            : isPending
-                            ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-300 dark:border-amber-500/50'
-                            : isConfirmed
-                            ? 'bg-blue-50/70 dark:bg-blue-950/25 border-blue-200 dark:border-blue-500/40'
-                            : 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-500/30'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-sm font-bold text-[#14213D] dark:text-white">
-                            {slot.time}
-                          </span>
-                          <span
-                            className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase tracking-wider border ${
-                              isAvailable
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
-                                : isPending
-                                ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40'
-                                : isConfirmed
-                                ? 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-500/40'
-                                : 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/40'
-                            }`}
-                          >
-                            {slot.status === 'bloqueada'
-                              ? slot.reason?.includes('Externa')
-                                ? 'Cita Externa'
-                                : 'Bloqueado'
-                              : slot.status}
-                          </span>
-                        </div>
+                {/* Grilla interactiva de turnos de la agenda */}
+                {currentProfSlots.length === 0 ? (
+                  <div className="p-6 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/40 border border-dashed border-[#DEE7F2] dark:border-slate-800 text-center space-y-1">
+                    <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                      No hay turnos configurados para {currentProf.name} en esta fecha ({agendaDate})
+                    </p>
+                    <p className="text-[11px] text-[#52627A] dark:text-slate-400">
+                      Verifica que el día de la semana esté habilitado en la sección "Disponibilidad y Horarios".
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {currentProfSlots.map((slot) => {
+                      const isAvailable = slot.status === 'disponible';
+                      const isPending = slot.status === 'pendiente';
+                      const isConfirmed = slot.status === 'confirmada';
+                      const isBlocked = slot.status === 'bloqueada';
 
-                        {/* Detalles del turno según estado */}
-                        <div className="text-[11px] min-h-[32px]">
-                          {isAvailable && (
-                            <p className="text-[#52627A] dark:text-slate-400">
-                              Turno libre para solicitudes de clientes desde la tienda.
-                            </p>
-                          )}
-
-                          {isPending && slot.appointment && (
-                            <div className="space-y-0.5 text-amber-900 dark:text-amber-200">
-                              <p className="font-semibold text-[#14213D] dark:text-white truncate">
-                                {slot.appointment.customerName}
-                              </p>
-                              <p className="text-[10px] text-amber-800 dark:text-amber-300/90 truncate">
-                                {slot.appointment.serviceName} • Tel: {slot.appointment.customerPhone}
-                              </p>
-                            </div>
-                          )}
-
-                          {isConfirmed && slot.appointment && (
-                            <div className="space-y-0.5 text-blue-900 dark:text-blue-200">
-                              <p className="font-semibold text-[#14213D] dark:text-white truncate">
-                                {slot.appointment.customerName}
-                              </p>
-                              <p className="text-[10px] text-blue-800 dark:text-blue-300/90 truncate">
-                                {slot.appointment.serviceName} • Confirmada
-                              </p>
-                            </div>
-                          )}
-
-                          {isBlocked && (
-                            <div className="space-y-0.5 text-rose-800 dark:text-rose-300">
-                              <p className="text-[10px] text-[#52627A] dark:text-slate-300 truncate">
-                                Motivo: {slot.reason || 'Bloqueo manual'}
-                              </p>
-                              <p className="text-[9px] text-rose-600 dark:text-rose-400">
-                                No visible ni solicitante en tienda pública
-                              </p>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Acciones para el turno */}
-                        <div className="pt-2 border-t border-[#DEE7F2] dark:border-slate-800/80 flex items-center justify-end gap-1.5">
-                          {isAvailable && (
-                            <button
-                              type="button"
-                              onClick={() => handleQuickBlockSlot(slot.time)}
-                              className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-600/20 dark:hover:bg-rose-600/30 dark:text-rose-300 dark:border-rose-500/30 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
-                              title="Bloquear este horario para citas externas"
+                      return (
+                        <div
+                          key={slot.time}
+                          className={`p-3 rounded-xl border flex flex-col justify-between gap-2 transition shadow-2xs ${
+                            isAvailable
+                              ? 'bg-[#F8FAFC] dark:bg-slate-900/70 border-emerald-200 dark:border-emerald-500/30'
+                              : isPending
+                              ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-300 dark:border-amber-500/50'
+                              : isConfirmed
+                              ? 'bg-blue-50/70 dark:bg-blue-950/25 border-blue-200 dark:border-blue-500/40'
+                              : 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-500/30'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-sm font-bold text-[#14213D] dark:text-white">
+                              {slot.time}
+                            </span>
+                            <span
+                              className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase tracking-wider border ${
+                                isAvailable
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
+                                  : isPending
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40'
+                                  : isConfirmed
+                                  ? 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-500/40'
+                                  : 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/40'
+                              }`}
                             >
-                              <Lock className="w-3 h-3" />
-                              <span>+ Cita Externa / Bloqueo</span>
-                            </button>
-                          )}
+                              {slot.status === 'bloqueada'
+                                ? slot.reason?.includes('Externa')
+                                  ? 'Cita Externa'
+                                  : 'Bloqueado'
+                                : slot.status}
+                            </span>
+                          </div>
 
-                          {isPending && slot.appointment && (
-                            <>
+                          {/* Detalles del turno según estado */}
+                          <div className="text-[11px] min-h-[32px]">
+                            {isAvailable && (
+                              <p className="text-[#52627A] dark:text-slate-400">
+                                Turno libre para solicitudes de clientes desde la tienda.
+                              </p>
+                            )}
+
+                            {isPending && slot.appointment && (
+                              <div className="space-y-0.5 text-amber-900 dark:text-amber-200">
+                                <p className="font-semibold text-[#14213D] dark:text-white truncate">
+                                  {slot.appointment.customerName}
+                                </p>
+                                <p className="text-[10px] text-amber-800 dark:text-amber-300/90 truncate">
+                                  {slot.appointment.serviceName} • Tel: {slot.appointment.customerPhone}
+                                </p>
+                              </div>
+                            )}
+
+                            {isConfirmed && slot.appointment && (
+                              <div className="space-y-0.5 text-blue-900 dark:text-blue-200">
+                                <p className="font-semibold text-[#14213D] dark:text-white truncate">
+                                  {slot.appointment.customerName}
+                                </p>
+                                <p className="text-[10px] text-blue-800 dark:text-blue-300/90 truncate">
+                                  {slot.appointment.serviceName} • Confirmada
+                                </p>
+                              </div>
+                            )}
+
+                            {isBlocked && (
+                              <div className="space-y-0.5 text-rose-800 dark:text-rose-300">
+                                <p className="text-[10px] text-[#52627A] dark:text-slate-300 truncate">
+                                  Motivo: {slot.reason || 'Bloqueo manual'}
+                                </p>
+                                <p className="text-[9px] text-rose-600 dark:text-rose-400">
+                                  No visible ni solicitante en tienda pública
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Acciones para el turno */}
+                          <div className="pt-2 border-t border-[#DEE7F2] dark:border-slate-800/80 flex items-center justify-end gap-1.5">
+                            {isAvailable && (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  handleUpdateAppointmentStatus(slot.appointment!.id, 'confirmed')
-                                }
-                                className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
-                              >
-                                <Check className="w-3 h-3" />
-                                <span>Confirmar</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleUpdateAppointmentStatus(slot.appointment!.id, 'rejected')
-                                }
+                                onClick={() => handleQuickBlockSlot(slot.time)}
                                 className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-600/20 dark:hover:bg-rose-600/30 dark:text-rose-300 dark:border-rose-500/30 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
+                                title="Bloquear este horario para citas externas"
                               >
-                                <Ban className="w-3 h-3" />
-                                <span>Rechazar</span>
+                                <Lock className="w-3 h-3" />
+                                <span>+ Cita Externa / Bloqueo</span>
                               </button>
-                            </>
-                          )}
+                            )}
 
-                          {isBlocked && slot.reservedSlot?.professionalId === currentProf.id && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveReservedSlot(slot.reservedSlot!.id)}
-                              className="px-2 py-1 rounded-lg bg-white hover:bg-slate-50 text-[#52627A] border border-[#DEE7F2] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
-                            >
-                              <span>Liberar bloqueo de las {slot.reservedSlot.time}</span>
-                            </button>
-                          )}
+                            {isPending && slot.appointment && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateAppointmentStatus(slot.appointment!.id, 'confirmed')
+                                  }
+                                  className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>Confirmar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateAppointmentStatus(slot.appointment!.id, 'rejected')
+                                  }
+                                  className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-600/20 dark:hover:bg-rose-600/30 dark:text-rose-300 dark:border-rose-500/30 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
+                                >
+                                  <Ban className="w-3 h-3" />
+                                  <span>Rechazar</span>
+                                </button>
+                              </>
+                            )}
+
+                            {isBlocked && slot.reservedSlot?.professionalId === currentProf.id && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveReservedSlot(slot.reservedSlot!.id)}
+                                className="px-2 py-1 rounded-lg bg-white hover:bg-slate-50 text-[#52627A] border border-[#DEE7F2] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
+                              >
+                                <span>Liberar bloqueo de las {slot.reservedSlot.time}</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                      );
+                    })}
+                  </div>
+                )}
+              </AgendaAvailability>
             </div>
           )}
 
@@ -1062,6 +1056,10 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
               </p>
             </div>
 
+            <AgendaReadNotice label="bloqueos" source={blocks} />
+            {!agendaReady && (
+              <p className="text-xs text-amber-800 dark:text-amber-300">Verifica la agenda antes de añadir un bloqueo.</p>
+            )}
             <form
               onSubmit={handleAddReservedSlot}
               className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 p-3 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800"
@@ -1102,7 +1100,8 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
 
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer shadow-2xs"
+                disabled={!agendaReady || !currentProf}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>Bloquear Horario</span>
@@ -1110,7 +1109,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
             </form>
 
             <div className="space-y-2 pt-1">
-              {reservedSlots.length === 0 ? (
+              {blocks.ready && reservedSlots.length === 0 ? (
                 <p className="text-xs text-[#52627A] dark:text-slate-500 italic">No hay bloqueos manuales activos.</p>
               ) : (
                 reservedSlots.map((slot) => {
@@ -1123,6 +1122,7 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
                       <div className="flex items-center gap-3">
                         <span className="font-mono text-amber-700 dark:text-amber-400 font-bold">
                           {slot.date} @ {slot.time}
+                          {!blocks.ready && <span className="ml-2 text-amber-700 dark:text-amber-300">Sin verificar</span>}
                         </span>
                         <span className="text-[#14213D] dark:text-white font-semibold">
                           {prof?.name || 'Profesional'}
@@ -1134,8 +1134,9 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
 
                       <button
                         type="button"
+                      disabled={!blocks.ready}
                         onClick={() => handleRemoveReservedSlot(slot.id)}
-                        className="text-[#52627A] hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 p-1 cursor-pointer"
+                        className="text-[#52627A] hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 p-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         title="Desbloquear horario"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1160,13 +1161,14 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
                 </p>
               </div>
 
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] border border-blue-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">
+              {requests.ready && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] border border-blue-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">
                 {appointments.filter((a) => a.status === 'pendiente' || a.status === 'pending').length} Pendientes
-              </span>
+              </span>}
             </div>
 
+            <AgendaReadNotice label="citas" source={requests} />
             <div className="space-y-3">
-              {appointments.length === 0 ? (
+              {requests.ready && appointments.length === 0 ? (
                 <p className="text-xs text-[#52627A] dark:text-slate-400 italic">No hay solicitudes de citas registradas aún.</p>
               ) : (
                 appointments.map((apt) => (
@@ -1229,12 +1231,16 @@ export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> =
 
                     {/* Acciones para el Profesional */}
                     <div className="flex items-center gap-2 flex-shrink-0 self-end md:self-auto">
-                      {apt.status === 'pending' || apt.status === 'pendiente' ? (
+                      {!requests.ready ? (
+                      <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Estado sin verificar</span>
+                    ) : apt.status === 'pending' || apt.status === 'pendiente' ? (
                         <>
                           <button
                             type="button"
+                          disabled={!agendaReady}
+                          title={!agendaReady ? 'Verifica la agenda antes de confirmar' : undefined}
                             onClick={() => handleUpdateAppointmentStatus(apt.id, 'confirmed')}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer shadow-2xs"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>Confirmar Cita</span>

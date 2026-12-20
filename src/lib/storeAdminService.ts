@@ -10,7 +10,7 @@ import { defaultPromotionDates, promotionDay, promotionPeriod } from './promotio
  * 4. Persiste en almacenamiento local del tenant y sincroniza con Supabase.
  */
 
-import { bookingClock } from './bookingTime';
+import { bookingClock, validBookingDate, validBookingTime } from './bookingTime';
 import {
   Category,
   CategoryStatus,
@@ -3262,50 +3262,64 @@ export function getStoreProfessionals(tenantId: string): ProfessionalItem[] {
     .filter((p): p is ProfessionalItem => p !== null && p.id !== 'prof-1' && p.id !== 'prof-2');
 }
 
-/**
- * Consulta remota de profesionales en Supabase como fuente canónica de verdad (H-02 Parte 1).
- * Si Supabase devuelve [], se respeta [] y NO se inyectan profesionales demo.
- * Actualiza la caché local en caso de éxito.
- */
+// La agenda distingue una respuesta vacía de una consulta fallida. Solo se
+// actualiza la copia local al verificar el conjunto completo del comercio.
+async function readAgendaRows(
+  tenantId: string, table: 'professionals' | 'appointments' | 'appointment_blocks', signal?: AbortSignal
+) {
+  if (!isValidTenantId(tenantId)) throw new Error('Comercio no válido.');
+  const query = supabase.from(table).select('*', { count: 'exact' }).eq('tenant_id', tenantId);
+  if (table === 'professionals') query.order('created_at', { ascending: true });
+  else query.order('date', { ascending: table === 'appointment_blocks' }).order('start_time', { ascending: true });
+  if (signal) query.abortSignal(signal);
+  const { data, error, count } = await query;
+  if (signal?.aborted || error || !Array.isArray(data) || (count != null && count !== data.length)) {
+    throw new Error('No se pudo consultar la agenda completa.');
+  }
+  const seen = new Set<string>();
+  for (const row of data) {
+    if (!row || typeof row.id !== 'string' || !row.id.trim() || row.tenant_id !== tenantId || seen.has(row.id)) {
+      throw new Error('No se pudo comprobar a qué comercio pertenecen los registros.');
+    }
+    seen.add(row.id);
+    if (table === 'professionals') continue;
+    if (!row.professional_id || !validBookingDate(row.date) || !validBookingTime(row.start_time) ||
+        !Number.isInteger(row.duration_minutes) || row.duration_minutes <= 0 ||
+        (table === 'appointments' && !['pending', 'confirmed', 'rejected'].includes(row.status))) {
+      throw new Error('No se pudo verificar el horario.');
+    }
+  }
+  return data;
+}
+
+export async function fetchAgendaProfessionals(tenantId: string, signal?: AbortSignal): Promise<ProfessionalItem[]> {
+  const data = await readAgendaRows(tenantId, 'professionals', signal);
+  const items = data.map(row => {
+    // No inventar turnos de atención si el horario está vacío o llegó incompleto.
+    const days = row.schedule;
+    if (!Array.isArray(days) || (days.length > 0 && (
+      days.length !== 7 || new Set(days.map(day => day?.dayOfWeek)).size !== 7 ||
+      days.some(day => !day || !Number.isInteger(day.dayOfWeek) || day.dayOfWeek < 0 || day.dayOfWeek > 6 ||
+        typeof day.isOpen !== 'boolean' ||
+        (day.isOpen && (!validBookingTime(day.startTime) || !validBookingTime(day.endTime))))
+    ))) throw new Error('No se pudo verificar el horario del profesional.');
+    const professional = sanitizeProfessionalItem(
+      days.length ? row : { ...row, schedule: createDefaultProfessionalSchedule([]) }, tenantId
+    );
+    if (!professional) throw new Error('No se pudo verificar al profesional.');
+    return professional;
+  });
+  if (!signal?.aborted) saveToStorage(tenantId, 'professionals', items);
+  return items;
+}
+
+// El editor de productos conserva su consulta con respaldo local.
 export async function fetchStoreProfessionals(tenantId: string): Promise<ProfessionalItem[]> {
-  if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
-    return [];
-  }
-
-  const cached = getStoreProfessionals(tenantId);
-
   try {
-    const { data, error } = await supabase
-      .from('professionals')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .order('created_at', { ascending: true });
-
-    if (!error && Array.isArray(data)) {
-      const sanitized = data
-        .map((row) => sanitizeProfessionalItem(row, tenantId))
-        .filter((p): p is ProfessionalItem => p !== null);
-
-      // Sincronizar caché local con la verdad canónica de Supabase
-      saveToStorage(tenantId, 'professionals', sanitized);
-      return sanitized;
-    }
-
-    if (error) {
-      if (error.code === 'PGRST205' || error.message?.includes('professionals')) {
-        console.info(
-          '[CentralBo StoreAdmin] Tabla "public.professionals" no detectada aún en Supabase cache. ' +
-          'Revise supabase/04_validation_tests.sql y los permisos del comercio antes de cambiar el esquema.'
-        );
-      } else {
-        console.warn('[CentralBo StoreAdmin] Error al consultar profesionales en Supabase:', error.message);
-      }
-    }
-  } catch (err: any) {
-    console.warn('[CentralBo StoreAdmin] Excepción al consultar profesionales en Supabase:', err?.message || err);
+    return await fetchAgendaProfessionals(tenantId);
+  } catch {
+    return getStoreProfessionals(tenantId);
   }
-
-  return cached;
 }
 
 function agendaFailure() {
@@ -3706,46 +3720,23 @@ export function saveStoreReservedTimeSlots(
 }
 
 export async function fetchStoreAppointmentBlocks(
-  tenantId: string
+  tenantId: string, signal?: AbortSignal
 ): Promise<ReservedTimeSlot[]> {
-  try {
-    const { data, error } = await supabase
-      .from('appointment_blocks')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .order('date', { ascending: true })
-      .order('start_time', { ascending: true });
-
-    if (error) {
-      if (error.code === 'PGRST205') {
-        console.warn(
-          '[CentralBo H-02] Tabla "public.appointment_blocks" no encontrada en Supabase. Se utilizará caché local temporal.'
-        );
-      } else {
-        console.error('[CentralBo H-02] Error al consultar bloqueos en Supabase:', error);
-      }
-      return getStoreReservedTimeSlots(tenantId);
-    }
-
-    const items: ReservedTimeSlot[] = (data || []).map((row: any) => ({
-      id: row.id,
-      tenant_id: row.tenant_id,
-      professionalId: row.professional_id,
-      date: row.date,
-      time: row.start_time,
-      durationMinutes: row.duration_minutes || 60,
-      reason: row.reason || '',
-      isExternal: Boolean(row.is_external),
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    }));
-
-    saveStoreReservedTimeSlots(tenantId, items);
-    return items;
-  } catch (err) {
-    console.error('[CentralBo H-02] Excepción al consultar bloqueos:', err);
-    return getStoreReservedTimeSlots(tenantId);
-  }
+  const data = await readAgendaRows(tenantId, 'appointment_blocks', signal);
+  const items: ReservedTimeSlot[] = data.map((row) => ({
+    id: row.id,
+    tenant_id: row.tenant_id,
+    professionalId: row.professional_id,
+    date: row.date,
+    time: row.start_time,
+    durationMinutes: row.duration_minutes,
+    reason: row.reason || '',
+    isExternal: Boolean(row.is_external),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+  if (!signal?.aborted) saveStoreReservedTimeSlots(tenantId, items);
+  return items;
 }
 
 export async function createStoreAppointmentBlock(
@@ -3845,52 +3836,29 @@ export function saveStoreAppointments(
 }
 
 export async function fetchStoreAppointments(
-  tenantId: string
+  tenantId: string, signal?: AbortSignal
 ): Promise<AppointmentRequest[]> {
-  try {
-    const { data, error } = await supabase
-      .from('appointments')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .order('date', { ascending: false })
-      .order('start_time', { ascending: true });
-
-    if (error) {
-      if (error.code === 'PGRST205') {
-        console.warn(
-          '[CentralBo H-02] Tabla "public.appointments" no encontrada en Supabase. Se utilizará caché local temporal.'
-        );
-      } else {
-        console.error('[CentralBo H-02] Error al consultar citas en Supabase:', error);
-      }
-      return getStoreAppointments(tenantId);
-    }
-
-    const items: AppointmentRequest[] = (data || []).map((row: any) => ({
-      id: row.id,
-      tenant_id: row.tenant_id,
-      serviceId: row.service_id,
-      serviceName: row.service_name,
-      professionalId: row.professional_id,
-      professionalName: row.professional_name,
-      customerName: row.customer_name,
-      customerPhone: row.customer_phone,
-      customerEmail: row.customer_email || '',
-      date: row.date,
-      time: row.start_time,
-      durationMinutes: row.duration_minutes || 60,
-      status: row.status,
-      notes: row.notes || '',
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    }));
-
-    saveStoreAppointments(tenantId, items);
-    return items;
-  } catch (err) {
-    console.error('[CentralBo H-02] Excepción al consultar citas:', err);
-    return getStoreAppointments(tenantId);
-  }
+  const data = await readAgendaRows(tenantId, 'appointments', signal);
+  const items: AppointmentRequest[] = data.map((row) => ({
+    id: row.id,
+    tenant_id: row.tenant_id,
+    serviceId: row.service_id,
+    serviceName: row.service_name,
+    professionalId: row.professional_id,
+    professionalName: row.professional_name,
+    customerName: row.customer_name,
+    customerPhone: row.customer_phone,
+    customerEmail: row.customer_email || '',
+    date: row.date,
+    time: row.start_time,
+    durationMinutes: row.duration_minutes,
+    status: row.status,
+    notes: row.notes || '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+  if (!signal?.aborted) saveStoreAppointments(tenantId, items);
+  return items;
 }
 
 export async function createStoreAppointment(
