@@ -562,12 +562,13 @@ export function getStoreProfile(tenantId: string): StoreProfileSettings {
     name: adminRecord?.name || 'Mi Comercio',
     description: 'Comercio registrado en la plataforma MAXINEGO.',
     address: 'Bolivia',
-    phone: adminRecord?.owner.phone || '+591 70000000',
-    whatsapp: adminRecord?.owner.socials?.whatsapp || '+591 70000000',
+    // El número de administración es privado. La tienda publica sus propios contactos.
+    phone: '',
+    whatsapp: '',
     email: adminRecord?.owner.email || 'contacto@comercio.bo',
     attentionInfo: 'Atención presencial y pedidos online.',
     socials: {
-      whatsapp: adminRecord?.owner.socials?.whatsapp || '+591 70000000',
+      whatsapp: '',
       instagram: adminRecord?.owner.socials?.instagram || '@comercio_bo',
       facebook: adminRecord?.owner.socials?.facebook || 'ComercioBolivia',
       tiktok: '@comercio.bolivia',
@@ -576,6 +577,13 @@ export function getStoreProfile(tenantId: string): StoreProfileSettings {
   };
 
   return loadFromStorage<StoreProfileSettings>(tenantId, 'profile', defaultProfile);
+}
+
+// Hasta que responda la tienda, el catálogo puede usar la caché, pero no
+// sus destinos de contacto. Una copia antigua puede incluir datos de ejemplo.
+export function getStorefrontPreview(tenantId: string): StoreProfileSettings {
+  const profile = getStoreProfile(tenantId);
+  return { ...profile, phone: '', whatsapp: '', socials: { ...profile.socials, whatsapp: '' } };
 }
 
 // Una consulta por apertura de vitrina. No se reutiliza entre sesiones ni entre tiendas.
@@ -610,7 +618,7 @@ export async function fetchStoreProfile(tenantId: string, settingsRead?: Storefr
     return getStoreProfile(tenantId);
   }
 
-  const cachedProfile = getStoreProfile(tenantId);
+  const cachedProfile = settingsRead ? getStorefrontPreview(tenantId) : getStoreProfile(tenantId);
 
   try {
     // 1. Intentar consultar stores con columna profile
@@ -622,15 +630,15 @@ export async function fetchStoreProfile(tenantId: string, settingsRead?: Storefr
       .eq('id', tenantId)
       .maybeSingle();
 
-    if (!error && data) {
+    if (!error && data && data.id === tenantId) {
       const rawProfile = (data.profile && typeof data.profile === 'object') ? data.profile : {};
       const remoteProfile: StoreProfileSettings = {
         name: data.name !== undefined && data.name !== null ? String(data.name) : cachedProfile.name,
         logoUrl: data.logo_url !== undefined && data.logo_url !== null ? String(data.logo_url) : cachedProfile.logoUrl,
         description: rawProfile.description !== undefined ? String(rawProfile.description) : cachedProfile.description,
         address: rawProfile.address !== undefined ? String(rawProfile.address) : cachedProfile.address,
-        phone: rawProfile.phone !== undefined ? String(rawProfile.phone) : cachedProfile.phone,
-        whatsapp: rawProfile.whatsapp !== undefined ? String(rawProfile.whatsapp) : cachedProfile.whatsapp,
+        phone: typeof rawProfile.phone === 'string' && rawProfile.phone.trim() ? rawProfile.phone : '',
+        whatsapp: typeof rawProfile.whatsapp === 'string' && rawProfile.whatsapp.trim() ? rawProfile.whatsapp : '',
         email: rawProfile.email !== undefined ? String(rawProfile.email) : cachedProfile.email,
         attentionInfo: rawProfile.attentionInfo !== undefined ? String(rawProfile.attentionInfo) : cachedProfile.attentionInfo,
         socials: {
@@ -638,7 +646,8 @@ export async function fetchStoreProfile(tenantId: string, settingsRead?: Storefr
           facebook: rawProfile.socials?.facebook !== undefined ? String(rawProfile.socials.facebook) : (cachedProfile.socials?.facebook || ''),
           tiktok: rawProfile.socials?.tiktok !== undefined ? String(rawProfile.socials.tiktok) : (cachedProfile.socials?.tiktok || ''),
           youtube: rawProfile.socials?.youtube !== undefined ? String(rawProfile.socials.youtube) : (cachedProfile.socials?.youtube || ''),
-          whatsapp: rawProfile.socials?.whatsapp !== undefined ? String(rawProfile.socials.whatsapp) : (cachedProfile.socials?.whatsapp || cachedProfile.whatsapp || ''),
+          whatsapp: typeof rawProfile.socials?.whatsapp === 'string' && rawProfile.socials.whatsapp.trim()
+            ? rawProfile.socials.whatsapp : '',
         },
         location: (rawProfile.location && typeof rawProfile.location === 'object' && rawProfile.location.isConfigured)
           ? rawProfile.location
@@ -648,6 +657,10 @@ export async function fetchStoreProfile(tenantId: string, settingsRead?: Storefr
       saveToStorage(tenantId, 'profile', remoteProfile);
       return remoteProfile;
     }
+
+    // Si falla la lectura pública, no copiar teléfonos antiguos al catálogo ni
+    // sobrescribir los datos del editor con una vista previa incompleta.
+    if (settingsRead) return cachedProfile;
 
     // 2. Si la columna 'profile' no existe aún en el esquema (PGRST204 o 42703), consultar columnas nativas
     if (error && (error.code === '42703' || error.code === 'PGRST204' || error.message?.includes('profile'))) {

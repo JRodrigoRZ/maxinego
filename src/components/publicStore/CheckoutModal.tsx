@@ -1,3 +1,5 @@
+import { OrderContactActions } from './OrderContactActions';
+import { receiptContact, whatsappNumber } from '../../lib/orderContact';
 import { promotionPeriod } from '../../lib/promotionDates';
 import { recordTraffic } from '../../lib/storeTraffic';
 import React, { useState, useEffect } from 'react';
@@ -16,8 +18,6 @@ import {
   QrCode,
   ArrowRight,
   ArrowLeft,
-  Copy,
-  Check,
   CreditCard,
   Banknote,
   ShieldCheck,
@@ -279,7 +279,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<PlacedOrderRecord | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [copiedSummary, setCopiedSummary] = useState(false);
+  const hasPublicContact = !!whatsappNumber(profile.whatsapp?.trim() || profile.phone);
 
   // SEC-14A-02: Cooldown entre pedidos
   const [cooldownRemaining, setCooldownRemaining] = useState<number>(() => {
@@ -676,8 +676,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       tenantId: store.id,
       storeName: store.name,
       storeSlug: store.slug || '',
-      storePhone: profile.phone || '',
-      storeWhatsapp: profile.whatsapp || profile.phone || '',
+      ...receiptContact(serverResult),
       items: confirmedCartItems,
       subtotal: confirmedSubtotal,
       discount: confirmedDiscount,
@@ -724,9 +723,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     void recordTraffic(store.id, undefined, orderId);
     onOrderCompleted();
   };
-
-  // WhatsApp del comercio real
-  const cleanWhatsapp = (profile.whatsapp || profile.phone || '').replace(/\D/g, '');
 
   const generateWhatsAppMessage = (order: PlacedOrderRecord) => {
     let text = `¡Hola *${order.storeName}*! 👋 Acabo de realizar el pedido *#${order.orderNumber}* a través de su tienda online:\n\n`;
@@ -780,7 +776,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     switch (order.paymentMethod) {
       case 'qr':
         text += `Método de pago: QR\n`;
-        text += `Realizaré el pago mediante QR y adjuntaré mi comprobante de pago en esta conversación.\n`;
+        if (whatsappNumber(order.storeWhatsapp)) text += 'Adjuntaré el comprobante de pago en esta conversación.\n';
         break;
       case 'transferencia':
         text += `Transferencia Bancaria Directa\n`;
@@ -789,7 +785,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         text += `Pago Contra Entrega (Efectivo)\n`;
         break;
       case 'acordado':
-        text += `Pago a Coordinar por WhatsApp\n`;
+        text += whatsappNumber(order.storeWhatsapp) ? 'Pago a coordinar por WhatsApp\n' : 'Pago a coordinar con el comercio\n';
         break;
     }
 
@@ -803,16 +799,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   // PANTALLA DE ÉXITO Y ENVÍO A WHATSAPP
   if (placedOrder) {
-    const waText = generateWhatsAppMessage(placedOrder);
-    const waUrl = cleanWhatsapp
-      ? `https://wa.me/${cleanWhatsapp.startsWith('591') ? cleanWhatsapp : '591' + cleanWhatsapp}?text=${encodeURIComponent(waText)}`
-      : null;
-
-    const copySummary = () => {
-      navigator.clipboard.writeText(waText);
-      setCopiedSummary(true);
-      setTimeout(() => setCopiedSummary(false), 2500);
-    };
+    const canSend = !!whatsappNumber(placedOrder.storeWhatsapp);
 
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 dark:bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
@@ -836,7 +823,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               ¡Pedido Registrado con Éxito!
             </h2>
             <p className="text-xs text-stone-600 dark:text-stone-400 max-w-md mx-auto leading-relaxed">
-              Tu pedido ha sido guardado en el sistema de <strong className="text-stone-900 dark:text-white">{store.name}</strong>. Para finalizar la coordinación y el despacho, comunícate directamente mediante WhatsApp.
+              <strong className="text-stone-900 dark:text-white">{store.name}</strong> recibió tu pedido.{' '}
+              {canSend ? 'Puedes coordinar los detalles por WhatsApp.' : 'El comercio tiene tus datos para coordinar contigo.'}
             </p>
           </div>
 
@@ -872,7 +860,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <span className="font-semibold text-stone-800 dark:text-stone-200">
                   {placedOrder.paymentMethod === 'qr' ? 'Pago mediante QR' :
                    placedOrder.paymentMethod === 'transferencia' ? 'Transferencia Bancaria Directa' :
-                   placedOrder.paymentMethod === 'contra_entrega' ? 'Efectivo Contraentrega' : 'Coordinación por WhatsApp'}
+                   placedOrder.paymentMethod === 'contra_entrega' ? 'Efectivo Contraentrega' :
+                   canSend ? 'Coordinación por WhatsApp' : 'A coordinar con el comercio'}
                 </span>
               </p>
             </div>
@@ -894,7 +883,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
 
             {/* Recordatorio del comprobante para Pago mediante QR */}
-            {placedOrder.paymentMethod === 'qr' && (
+            {placedOrder.paymentMethod === 'qr' && canSend && (
               <div className="border-t border-stone-200/80 dark:border-stone-800 pt-3 text-left">
                 <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/60 text-stone-800 dark:text-stone-200 space-y-1.5">
                   <div className="flex items-center gap-2 font-bold text-xs text-amber-900 dark:text-amber-200">
@@ -912,52 +901,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             )}
           </div>
 
-          {/* BOTÓN PRINCIPAL DE WHATSAPP */}
-          <div className="space-y-3 pt-1">
-            {waUrl ? (
-              <a
-                href={waUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full py-3.5 px-5 rounded-2xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs shadow-md shadow-[#25D366]/20 flex items-center justify-center gap-2.5 transition-all duration-200 hover:brightness-105 active:scale-[0.98] cursor-pointer"
-              >
-                <MessageCircle className="w-4 h-4 fill-white shrink-0" />
-                <span>Enviar Pedido a {store.name} por WhatsApp</span>
-              </a>
-            ) : (
-              <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs">
-                El comercio no tiene configurado un número de WhatsApp directo. Por favor comunícate con la tienda al teléfono {profile.phone || 'indicado en su perfil'}.
-              </div>
-            )}
-
-            <div className="flex gap-2.5">
-              <button
-                type="button"
-                onClick={copySummary}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200/80 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all duration-150 hover:scale-[1.02] active:scale-95 cursor-pointer"
-              >
-                {copiedSummary ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span className="text-emerald-700 dark:text-emerald-300">¡Resumen Copiado!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copiar Resumen</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200/80 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 text-xs font-semibold transition-all duration-150 hover:scale-[1.02] active:scale-95 cursor-pointer"
-              >
-                Volver a la Tienda
-              </button>
-            </div>
-          </div>
+          <OrderContactActions storeName={store.name} storeWhatsapp={placedOrder.storeWhatsapp}
+            summary={generateWhatsAppMessage(placedOrder)} onClose={onClose} />
         </motion.div>
       </div>
     );
@@ -1216,7 +1161,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-950 border border-stone-200/80 dark:border-stone-800 text-xs text-stone-700 dark:text-stone-300 space-y-2">
                   <div>
                     <p className="font-bold text-stone-900 dark:text-white">Dirección de Retiro en Tienda:</p>
-                    <p className="text-stone-500 dark:text-stone-400">{profile.address || 'Consultar dirección exacta por WhatsApp'}</p>
+                    <p className="text-stone-500 dark:text-stone-400">{profile.address || 'Consultar la dirección con el comercio'}</p>
                   </div>
                   <div>
                     <div className="flex justify-between items-center mb-1">
@@ -1390,10 +1335,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-950 border border-stone-200/80 dark:border-stone-800 text-xs text-stone-700 dark:text-stone-300 space-y-1">
                   <p className="font-semibold text-stone-900 dark:text-white flex items-center gap-1.5">
                     <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>Pago a Coordinar por WhatsApp</span>
+                    <span>{hasPublicContact ? 'Pago a coordinar por WhatsApp' : 'Pago a coordinar con el comercio'}</span>
                   </p>
                   <p className="text-stone-500 dark:text-stone-400 text-[11px] leading-relaxed">
-                    Este comercio coordina el método y los detalles de pago directamente a través de WhatsApp al confirmar tu pedido.
+                    {hasPublicContact ? 'Podrás abrir WhatsApp al confirmar tu pedido.' :
+                      'El comercio recibirá tu pedido y tu teléfono para coordinar el pago.'}
                   </p>
                 </div>
               )}
@@ -1480,31 +1426,34 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Instrucción obligatoria sobre el comprobante de pago */}
-                  <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/60 text-stone-800 dark:text-stone-200 space-y-2">
-                    <div className="flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                      <div className="space-y-1 text-xs">
-                        <p className="font-bold text-stone-900 dark:text-amber-200">
-                          «Después de realizar tu pago, envía el comprobante por WhatsApp junto con tu pedido».
-                        </p>
-                        <div className="text-[11px] text-stone-600 dark:text-stone-400 space-y-0.5 leading-relaxed pt-1">
-                          <p className="flex items-center gap-1.5">
-                            <span className="w-4 h-4 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold text-[10px] flex items-center justify-center shrink-0">1</span>
-                            <span>Primero realiza el pago escaneando este código QR desde tu app bancaria.</span>
+                  {hasPublicContact ? (
+                    <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/60 text-stone-800 dark:text-stone-200 space-y-2">
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <div className="space-y-1 text-xs">
+                          <p className="font-bold text-stone-900 dark:text-amber-200">
+                            «Después de realizar tu pago, envía el comprobante por WhatsApp junto con tu pedido».
                           </p>
-                          <p className="flex items-center gap-1.5">
-                            <span className="w-4 h-4 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold text-[10px] flex items-center justify-center shrink-0">2</span>
-                            <span>Confirma tu pedido para continuar hacia la conversación de WhatsApp con el comercio.</span>
-                          </p>
-                          <p className="flex items-center gap-1.5">
-                            <span className="w-4 h-4 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold text-[10px] flex items-center justify-center shrink-0">3</span>
-                            <span>Adjunta manualmente la captura o fotografía de tu comprobante en el chat.</span>
-                          </p>
+                          <div className="text-[11px] text-stone-600 dark:text-stone-400 space-y-0.5 leading-relaxed pt-1">
+                            <p className="flex items-center gap-1.5">
+                              <span className="w-4 h-4 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold text-[10px] flex items-center justify-center shrink-0">1</span>
+                              <span>Primero realiza el pago escaneando este código QR desde tu app bancaria.</span>
+                            </p>
+                            <p className="flex items-center gap-1.5">
+                              <span className="w-4 h-4 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold text-[10px] flex items-center justify-center shrink-0">2</span>
+                              <span>Confirma tu pedido para continuar hacia la conversación de WhatsApp con el comercio.</span>
+                            </p>
+                            <p className="flex items-center gap-1.5">
+                              <span className="w-4 h-4 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold text-[10px] flex items-center justify-center shrink-0">3</span>
+                              <span>Adjunta manualmente la captura o fotografía de tu comprobante en el chat.</span>
+                            </p>
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
+                  ) : (
+                    <p className="text-xs text-stone-700 dark:text-stone-300">Conserva el comprobante de pago para cuando el comercio se comunique contigo.</p>
+                  )}
                 </div>
               )}
 
@@ -1516,13 +1465,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
               )}
 
-              {/* Aviso de coordinación por WhatsApp */}
-              <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 text-xs flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
-                <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span className="text-[11px] leading-tight">
-                  <strong>Coordinación por WhatsApp:</strong> Al confirmar, enviarás el detalle completo del pedido directamente a WhatsApp ({profile.whatsapp || profile.phone || 'del comercio'}) para coordinar el pago y el envío.
-                </span>
-              </div>
+              <p className="rounded-xl bg-stone-50 p-3 text-xs text-stone-700 dark:bg-stone-800 dark:text-stone-200">
+                {hasPublicContact
+                  ? 'Al confirmar podrás compartir el pedido por WhatsApp o copiar el resumen.'
+                  : 'WhatsApp no está disponible. Puedes confirmar el pedido y copiar el resumen sin enviar mensajes.'}
+              </p>
             </div>
 
             {/* 5. CÓDIGO PROMOCIONAL */}

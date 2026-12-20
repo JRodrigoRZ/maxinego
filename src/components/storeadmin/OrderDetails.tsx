@@ -1,4 +1,5 @@
 import React from 'react';
+import { receiptContact, whatsappNumber } from '../../lib/orderContact';
 import type { Order, OrderCheckoutDetails, OrderItemDetail } from '../../types';
 
 const money = (amount: number) => 'Bs ' + Number(amount).toFixed(2);
@@ -13,6 +14,7 @@ export function OrderDetails({ order, checkout, items }: {
   order: Order; checkout: OrderCheckoutDetails | null; items: OrderItemDetail[];
 }) {
   const promotion = checkout?.appliedPromotion;
+  const hasContact = checkout && whatsappNumber(receiptContact(checkout).storeWhatsapp);
   return (
     <div className="space-y-3 text-xs text-slate-700 dark:text-slate-200 [overflow-wrap:anywhere]">
       {checkout ? (
@@ -32,7 +34,15 @@ export function OrderDetails({ order, checkout, items }: {
             </p>
           </section>
           <section className="space-y-1.5 rounded-xl bg-slate-50 p-3 dark:bg-slate-900">
-            <h4 className="font-bold text-slate-950 dark:text-white">Pago elegido · {payments[checkout.paymentMethod]}</h4>
+            <h4 className="font-bold text-slate-950 dark:text-white">
+              Pago elegido · {checkout.paymentMethod === 'acordado' && !hasContact
+                ? 'A coordinar con el comercio' : payments[checkout.paymentMethod]}
+            </h4>
+            {!hasContact && (
+              <p className="rounded-lg bg-amber-50 p-2 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                Al registrar este pedido no había un WhatsApp público disponible. Contacta al cliente y revisa Mi Tienda → Contacto.
+              </p>
+            )}
             <dl className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 tabular-nums">
               <dt>Subtotal</dt><dd className="text-right">{money(checkout.subtotal)}</dd>
               {promotion && <>

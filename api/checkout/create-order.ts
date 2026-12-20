@@ -304,7 +304,7 @@ export default async function handler(req: any, res: any) {
       .eq('id', tenantId)
       .single();
 
-    if (storeError || !store) {
+    if (storeError || !store || store.id !== String(tenantId).trim().toLowerCase()) {
       return res.status(404).json({
         success: false,
         error: 'El comercio indicado no existe.',
@@ -692,6 +692,8 @@ export default async function handler(req: any, res: any) {
 
     return res.status(200).json({
       success: true, message: 'Pedido registrado con éxito', orderId: cleanOrderId,
+      // Son los mismos contactos públicos que se registraron en el pedido.
+      storePhone, storeWhatsapp,
       orderNumber, order, confirmedSubtotal: serverItemsSubtotal, discountAmount,
       confirmedShippingCost: cleanShippingCost, confirmedTotal, confirmedItems, appliedPromotion,
     });

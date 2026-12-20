@@ -28,7 +28,7 @@ import {
 import { resolveStoreBySlug } from '../lib/multiTenantService';
 import {
   loadStorefrontSettings,
-  getStoreProfile,
+  getStorefrontPreview,
   fetchStoreProfile,
   getStoreAppearance,
   getCachedStoreAppearance,
@@ -222,7 +222,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           // Cargar configuración y catálogo aislado por tenant_id
           const tenantId = resolved.id;
           const settings = loadStorefrontSettings(tenantId);
-          const prof = getStoreProfile(tenantId);
+          const prof = getStorefrontPreview(tenantId);
           const app = getCachedStoreAppearance(resolved);
           const sch = getCachedStoreSchedule(tenantId);
           const shp = getCachedStoreShipping(tenantId);
@@ -935,7 +935,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
               <p className="text-xs text-stone-500 dark:text-stone-400 max-w-xl">
                 {store.store_type === 'servicios'
                   ? `Agenda tus sesiones en ${profile.name || store.name} con atención directa y personalizada.`
-                  : `Explora y realiza tus pedidos en ${profile.name || store.name} con confirmación directa por WhatsApp.`}
+                  : `Explora y realiza tus pedidos en ${profile.name || store.name} con confirmación del comercio.`}
               </p>
             </div>
             <div className="text-xs font-semibold text-stone-600 dark:text-stone-300 shrink-0 self-start sm:self-auto flex items-center gap-2 px-3 py-1.5 rounded-full bg-stone-100/80 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/60 shadow-2xs">

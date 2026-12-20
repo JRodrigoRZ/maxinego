@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { OrderContactActions, copyOrderSummary } from '../src/components/publicStore/OrderContactActions';
+import { receiptContact, whatsappNumber } from '../src/lib/orderContact';
 import { OrderDetails } from '../src/components/storeadmin/OrderDetails';
 
 const store = '11111111-1111-4111-8111-111111111111';
@@ -18,6 +20,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
   const dates = { start_date: '2030-01-05', end_date: '2030-01-05' };
   const schedule = { enabled: true, minAdvanceHours: 3, maxAdvanceDays: 5, availableSlots: ['12:00 - 13:00'] };
   const payments = { qrSimple: true, qrImageUrl: 'https://orders.invalid/qr', cashOnDelivery: true, bankTransfer: false };
+  let publicProfile: Record<string, unknown> = { phone: '00000001', whatsapp: '00000002' };
   let saved: any;
   let reply: 'ok' | 'fail' | 'partial' = 'ok';
   let old = false;
@@ -43,7 +46,7 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     assert.equal(url.host, 'orders.invalid');
     if (url.pathname.endsWith('/stores')) return Response.json({ id: store, status: 'activo', name: 'Ejemplo', slug: 'ejemplo',
       scheduled_orders: schedule, payment_settings: payments,
-      profile: { phone: '00000001', whatsapp: '00000002' } });
+      profile: publicProfile });
     if (url.pathname.endsWith('/products')) return Response.json([{
       id: product, tenant_id: store, status: 'activo', is_available: true, price: 20, name: 'Menú original',
       attributes: { sizes: ['M'], colors: [{ name: 'Rojo', hex: '#ff0000' }], modifiers: [{ name: 'Extra', price: 2 }],
@@ -168,6 +171,52 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
   });
 
 
+  await t.test('El destino viene de la tienda al guardar y nunca del comprador ni de una copia anterior', async () => {
+    const previous = publicProfile;
+    const button = (receipt: any) => renderToStaticMarkup(createElement(OrderContactActions, {
+      storeName: 'Ejemplo', storeWhatsapp: receiptContact(receipt).storeWhatsapp, summary: 'Pedido #A', onClose() {},
+    }));
+    assert.doesNotMatch(button({}), /wa\.me/);
+    try {
+      payments.qrSimple = false;
+      payments.cashOnDelivery = false;
+      for (const [profile, target] of [
+        [{}, ''],
+        [{ phone: null, whatsapp: '   ' }, ''],
+        [{ phone: '71234567' }, '59171234567'],
+        [{ phone: '71234567', whatsapp: '+591 7654-3210' }, '59176543210'],
+        [{ whatsapp: '+591 70000000' }, '59170000000'],
+      ] as const) {
+        publicProfile = profile;
+        const snapshot = JSON.stringify(profile);
+        const { code, result } = await send({ ...request, paymentMethod: 'acordado',
+          storePhone: '70000001', storeWhatsapp: '70000002' });
+        assert.equal(code, 200);
+        assert.equal(result.storePhone, saved.p_checkout.storePhone);
+        assert.equal(result.storeWhatsapp, saved.p_checkout.storeWhatsapp);
+        assert.equal(JSON.stringify(profile), snapshot);
+        const html = button(result);
+        assert.match(html, /Copiar resumen/);
+        assert.doesNotMatch(html, /70000001|70000002/);
+        const merchant = renderToStaticMarkup(createElement(OrderDetails, {
+          order: result.order, checkout: saved.p_checkout, items: [],
+        }));
+        if (target) {
+          assert.ok(html.includes('https://wa.me/' + target + '?text=Pedido%20%23A'));
+          assert.doesNotMatch(merchant, /no había un WhatsApp/);
+        } else {
+          assert.equal(result.storeWhatsapp, null);
+          assert.doesNotMatch(html, /wa\.me|href=|70000000/);
+          assert.match(merchant, /no había un WhatsApp/);
+        }
+      }
+    } finally {
+      publicProfile = previous;
+      payments.qrSimple = true;
+      payments.cashOnDelivery = true;
+    }
+  });
+
   await t.test('No se acepta una entrega incompleta ni un guardado sin verificar', async () => {
     const before = mutations;
     for (const override of [{deliveryAddress:''}, {scheduledSlot:''}, {paymentMethod:undefined}]) {
@@ -180,4 +229,62 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     assert.equal((await send(request)).result.success, false);
     assert.equal((await updateOrderStatus(store, orderId, 'pagado')).success, false);
   });
+});
+
+test('Vitrina sin teléfono, con caché antigua o con un propietario privado', async t => {
+  const service = await import('../src/lib/storeAdminService');
+  const { SUPERADMIN_STORES } = await import('../src/lib/superadminService');
+  const key = 'maxinego_store_data_v4_' + store + '_profile';
+  const memory = new Map<string, string>();
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {} });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (k: string) => memory.get(k) ?? null,
+    setItem: (k: string, value: string) => memory.set(k, value),
+  } });
+  const entry = { id: store, owner: { phone: '70123456', socials: { whatsapp: '70123457' } } };
+  SUPERADMIN_STORES.push(entry as any);
+  t.after(() => {
+    SUPERADMIN_STORES.splice(SUPERADMIN_STORES.indexOf(entry as any), 1);
+    Reflect.deleteProperty(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+  const blank = (p: { phone: string; whatsapp: string; socials: { whatsapp?: string } }) => {
+    assert.equal(p.phone, '');
+    assert.equal(p.whatsapp, '');
+    assert.equal(p.socials.whatsapp, '');
+  };
+  const load = (data: any, error: any = null) => service.fetchStoreProfile(store, {
+    tenantId: store, pending: Promise.resolve({ data, error }) as any,
+  });
+  blank(service.getStoreProfile(store));
+  const cached = JSON.stringify({ phone: '+591 70000000', whatsapp: '76543210', socials: { whatsapp: '70000000' } });
+  memory.set(key, cached);
+  blank(service.getStorefrontPreview(store));
+  blank(await load(null, { code: 'NETWORK' }));
+  blank(await load({ id: 'another-store', profile: { whatsapp: '76767676' } }));
+  assert.equal(memory.get(key), cached);
+  blank(await load({ id: store, profile: {} }));
+  blank(await load({ id: store, profile: { phone: null, whatsapp: null } }));
+  blank(await load({ id: store, profile: { phone: '  ', whatsapp: ' ', socials: { whatsapp: ' ' } } }));
+  const explicit = await load({ id: store, profile: { whatsapp: '+591 70000000' } });
+  assert.equal(explicit.whatsapp, '+591 70000000');
+  blank(service.getStorefrontPreview(store));
+  blank(await load({ id: store, profile: {} }));
+  const real = { phone: '76543210', whatsapp: '+591 71112222', socials: { whatsapp: '71234567' } };
+  const profile = await load({ id: store, profile: real });
+  assert.equal(profile.phone, real.phone);
+  assert.equal(profile.whatsapp, real.whatsapp);
+  assert.equal(profile.socials.whatsapp, real.socials.whatsapp);
+  blank(service.getStorefrontPreview(store));
+  blank(await load({ id: store, profile: {} }));
+});
+
+test('El resumen permite copia manual si el navegador deniega el portapapeles', async () => {
+  let copied = '';
+  assert.equal(await copyOrderSummary('Pedido', { writeText: async text => { copied = text; } }), 'done');
+  assert.equal(copied, 'Pedido');
+  assert.equal(await copyOrderSummary('Pedido', { writeText: async () => { throw new Error('denied'); } }), 'manual');
+  assert.equal(await copyOrderSummary('Pedido', undefined), 'manual');
+  assert.equal(whatsappNumber('sin teléfono'), '');
+  assert.equal(whatsappNumber('   '), '');
 });
