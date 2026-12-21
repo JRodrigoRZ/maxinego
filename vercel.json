@@ -202,6 +202,14 @@
       "destination": "/api/$1"
     },
     {
+      "source": "/terminos-y-condiciones",
+      "destination": "/assets/legal/terminos-y-condiciones.html"
+    },
+    {
+      "source": "/privacidad",
+      "destination": "/assets/legal/privacidad.html"
+    },
+    {
       "source": "/(.+)",
       "destination": "/assets/share/app.html"
     }

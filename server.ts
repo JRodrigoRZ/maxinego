@@ -168,6 +168,9 @@ async function startServer() {
       }
     });
 
+    for (const slug of ['terminos-y-condiciones', 'privacidad'] as const) {
+      app.get('/' + slug, (_req, res) => res.sendFile(path.join(distPath, 'assets', 'legal', slug + '.html')));
+    }
     app.use(express.static(distPath));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distPath, 'assets', 'share', 'app.html'));
