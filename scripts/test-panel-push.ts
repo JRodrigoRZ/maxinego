@@ -51,3 +51,36 @@ test('worker shows only generic notification data and opens the authenticated pa
   await pending;
   assert.equal(shown.title, 'Nueva solicitud de cita');
 });
+
+test('the API rejects another tenant before any database or push call', async () => {
+  const config = {
+    PANEL_PUSH_ENABLED: '1',
+    PANEL_PUSH_PILOT_TENANT_ID: '1d4b2121-1111-4111-8111-111111111113',
+    PANEL_PUSH_SUPABASE_URL: 'http://127.0.0.1:4597',
+    PANEL_PUSH_SERVICE_ROLE_KEY: 'synthetic',
+    PANEL_PUSH_PUBLIC_KEY: Buffer.alloc(65, 1).toString('base64url'),
+    PANEL_PUSH_PRIVATE_KEY: Buffer.alloc(32, 1).toString('base64url'),
+    PANEL_PUSH_CONTACT: 'mailto:lab@example.com',
+    PANEL_PUSH_DISPATCH_TOKEN: 'synthetic-value-for-local-test-only',
+  };
+  const prior = Object.fromEntries(Object.keys(config).map(key => [key, process.env[key]]));
+  Object.assign(process.env, config);
+  let status = 0;
+  const response = { setHeader() {}, status(code: number) { status = code; return this; }, end() {} };
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error('must not call network'); };
+  try {
+    for (const action of ['status', 'enable', 'disable']) {
+      await handler({ method: 'POST', headers: { authorization: 'Bearer fixture' }, body: { action, tenant } }, response);
+      assert.equal(status, 403);
+    }
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = original;
+    for (const [key,value] of Object.entries(prior)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});

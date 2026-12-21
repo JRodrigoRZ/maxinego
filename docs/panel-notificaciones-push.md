@@ -56,3 +56,20 @@ pedidos y citas nuevos, y que al abrir no se reproduzcan pendientes previos.
   segundo plano y el retorno al panel en dispositivos compatibles, con cuentas
   sintéticas. El sonido que emite el sistema por una notificación Web Push
   depende de sus ajustes, no de la campana del panel.
+
+## Límite del piloto en producción
+Laboratorio MaxiNego (slug `laboratorio-push-dic26`) debe seguir **inactivo**.
+La interfaz solo muestra Web Push para el Laboratorio; en el servidor,
+configurá `PANEL_PUSH_PILOT_TENANT_ID` con su identificador. Otro
+comercio no puede registrar un dispositivo, y sus filas nuevas no cumplen
+los predicados de los disparadores. El almacén de suscripciones también
+rechaza otros comercios. No reactivar la tienda ni usar flujos públicos de
+checkout; las órdenes y citas del piloto deberán ser sintéticas, dirigidas
+solo a esa tienda y verificadas antes de intentar un envío.
+
+Orden de salida: aplicar solo tras revisión explícita, con límite corto de
+bloqueo y sin cambiar filas existentes; verificar estructuras y permisos.
+Después desplegar y dejar el envío apagado hasta aprobar una prueba con una
+cuenta y un dispositivo de ese Laboratorio. Para parar envíos, desactivar
+el despachador; para retirar los disparadores, usar una reversión revisada.
+No se necesita cambiar la campana que ya está en producción.

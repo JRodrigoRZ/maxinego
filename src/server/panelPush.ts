@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { sendNotification } from 'web-push';
+import { timingSafeEqual } from 'node:crypto';
+import { PANEL_PUSH_PILOT_SLUG } from '../lib/panelPushPilot.js';
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validKey = (value: unknown, bytes: number): value is string =>
   typeof value === 'string' && /^[\w-]+$/.test(value) && Buffer.from(value, 'base64url').length === bytes;
 
@@ -28,14 +29,19 @@ export default async function handler(req: any, res: any) {
   const privateKey = process.env.PANEL_PUSH_PRIVATE_KEY;
   const subject = process.env.PANEL_PUSH_CONTACT;
   const dispatchToken = process.env.PANEL_PUSH_DISPATCH_TOKEN;
+  const pilotTenant = process.env.PANEL_PUSH_PILOT_TENANT_ID;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   // No production-project fallback. Environments without all configuration are inert.
-  if (process.env.PANEL_PUSH_ENABLED !== '1' || !url || !role || !validKey(publicKey, 65) ||
+  if (process.env.PANEL_PUSH_ENABLED !== '1' || !url || !role || !pilotTenant || !uuid.test(pilotTenant) || !validKey(publicKey, 65) ||
       !validKey(privateKey, 32) || !subject?.startsWith('mailto:') || !dispatchToken || dispatchToken.length < 32) {
     return res.status(503).json({ error: 'Web Push todavía no está habilitado.' });
   }
   if (req.method !== 'POST') return res.status(405).end();
   const token = typeof req.headers?.authorization === 'string' ? /^Bearer ([^\s]+)$/.exec(req.headers.authorization)?.[1] : null;
   if (!token) return res.status(401).end();
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).end();
+  if (body.action !== 'dispatch' && body.tenant !== pilotTenant) return res.status(403).end();
   const db = createClient(url, role, { auth: { persistSession: false, autoRefreshToken: false } });
   const membership = (tenant: string, user: string) => db.from('store_users').select('id')
     .eq('tenant_id', tenant).eq('user_id', user).eq('is_active', true).in('role', ['admin','staff']).maybeSingle();
@@ -43,21 +49,27 @@ export default async function handler(req: any, res: any) {
     const result = await db.from('panel_push_jobs').delete().eq('id', id);
     if (result.error) throw result.error;
   };
+  if (body.action === 'dispatch') {
+    const supplied = Buffer.from(token), expected = Buffer.from(dispatchToken);
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return res.status(403).end();
+  }
   try {
-    const body = req.body;
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).end();
+    const auth = body.action === 'dispatch' ? null : await db.auth.getUser(token);
+    if (auth && (auth.error || !auth.data.user)) return res.status(401).end();
+    const pilot = await db.from('stores').select('id').eq('id', pilotTenant)
+      .eq('slug', PANEL_PUSH_PILOT_SLUG).eq('status', 'inactivo').maybeSingle();
+    if (pilot.error || pilot.data?.id !== pilotTenant) return res.status(503).json({ error: 'Piloto Web Push no disponible.' });
     if (body.action === 'dispatch') {
-      if (token !== dispatchToken) return res.status(403).end();
       const jobs = await db.rpc('claim_panel_push');
       if (jobs.error) throw jobs.error;
       // Bounded concurrency; the lease prevents overlapping workers claiming the same jobs.
       for (let i = 0; i < jobs.data.length; i += 10) {
         await Promise.all(jobs.data.slice(i, i + 10).map(async (job: any) => {
           const row = await db.from('panel_push_subscriptions').select('id,tenant_id,user_id,endpoint,p256dh,auth_secret')
-            .eq('id', job.subscription_id).maybeSingle();
+            .eq('id', job.subscription_id).eq('tenant_id', pilotTenant).maybeSingle();
           if (row.error) throw row.error;
           const s = row.data;
-          if (!s) return finish(job.id);
+          if (!s || s.tenant_id !== pilotTenant) return finish(job.id);
           const access = await membership(s.tenant_id, s.user_id);
           if (access.error) throw access.error;
           if (!access.data || !allowedEndpoint(s.endpoint)) return finish(job.id);
@@ -70,7 +82,7 @@ export default async function handler(req: any, res: any) {
           } catch (error) {
             const status = (error as { statusCode?: number })?.statusCode;
             if (status === 404 || status === 410) {
-              const deletion = await db.from('panel_push_subscriptions').delete().eq('endpoint', s.endpoint);
+              const deletion = await db.from('panel_push_subscriptions').delete().eq('tenant_id', pilotTenant).eq('endpoint', s.endpoint);
               if (deletion.error) throw deletion.error;
               return;
             }
@@ -83,10 +95,9 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json({ processed: jobs.data.length });
     }
 
-    if (!['status', 'enable', 'disable'].includes(body.action) || typeof body.tenant !== 'string' || !uuid.test(body.tenant)) return res.status(400).end();
-    const auth = await db.auth.getUser(token);
-    if (auth.error || !auth.data.user) return res.status(401).end();
-    const user = auth.data.user.id;
+    if (!['status', 'enable', 'disable'].includes(body.action)) return res.status(400).end();
+    const user = auth?.data.user?.id;
+    if (!user) return res.status(401).end();
     if (body.action !== 'disable') {
       const access = await membership(body.tenant, user);
       if (access.error) throw access.error;

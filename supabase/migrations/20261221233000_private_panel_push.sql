@@ -1,4 +1,7 @@
--- Optional Web Push, isolated pilot only until reviewed against CentralBo.
+-- Only the approved inactive synthetic tenant can write to the Web Push queue.
+-- Use a short lock timeout so an active checkout is not kept waiting by the DDL.
+set local lock_timeout = '2s';
+
 create table public.panel_push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
@@ -33,17 +36,12 @@ begin
     select s.id, TG_ARGV[0], new.id
     from public.panel_push_subscriptions s
     join public.store_users m using (tenant_id, user_id)
-    where s.tenant_id = new.tenant_id and m.is_active
+    where s.tenant_id = new.tenant_id and m.is_active and m.role in ('admin', 'staff')
     on conflict do nothing;
   return new;
 end;
 $$;
 revoke all on function public.queue_panel_push() from public, anon, authenticated;
-create trigger queue_order_panel_push after insert on public.orders
-for each row execute function public.queue_panel_push('order');
-create trigger queue_appointment_panel_push after insert on public.appointments
-for each row when (new.status = 'pending') execute function public.queue_panel_push('appointment');
-
 -- Lease each row before sending. Expired events and exhausted retries are dropped.
 create function public.claim_panel_push() returns table(id uuid, subscription_id uuid, kind text, attempts integer)
 language plpgsql set search_path = '' as $$
@@ -72,6 +70,20 @@ begin
 end;
 $$;
 revoke all on function public.clear_revoked_panel_push() from public, anon, authenticated;
-create trigger clear_revoked_panel_push after update of is_active on public.store_users
-for each row when (old.is_active is true and new.is_active is not true)
-execute function public.clear_revoked_panel_push();
+-- Resolve once at installation; the actual predicates use a literal tenant ID
+-- and never call the queue function for other tenants.
+do $$
+declare pilot_id uuid;
+begin
+  select id into pilot_id from public.stores where slug = 'laboratorio-push-dic26' and status = 'inactivo';
+  if pilot_id is null then raise exception 'Expected inactive Web Push pilot store not found'; end if;
+  execute format('alter table public.panel_push_subscriptions add constraint panel_push_pilot_only check (tenant_id = %L::uuid)', pilot_id);
+  execute format('create trigger queue_order_panel_push after insert on public.orders for each row
+    when (new.tenant_id = %L::uuid) execute function public.queue_panel_push(''order'')', pilot_id);
+  execute format('create trigger queue_appointment_panel_push after insert on public.appointments for each row
+    when (new.tenant_id = %L::uuid and new.status = ''pending'') execute function public.queue_panel_push(''appointment'')', pilot_id);
+  execute format('create trigger clear_revoked_panel_push after update of is_active on public.store_users for each row
+    when (old.tenant_id = %L::uuid and old.is_active is true and new.is_active is not true)
+    execute function public.clear_revoked_panel_push()', pilot_id);
+end;
+$$;
