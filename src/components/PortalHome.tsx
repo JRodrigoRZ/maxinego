@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Store as StoreIcon,
   ShoppingBag,
@@ -9,25 +9,21 @@ import {
   CheckCircle2,
   MessageCircle,
   Compass,
-  MapPin,
-  Clock,
-  Package,
   ChevronDown,
   Shirt,
   Briefcase,
-  ExternalLink,
   HelpCircle,
-  Lock,
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { getPublicStores } from '../lib/multiTenantService';
-import { Store, StoreType } from '../types';
+import type { Store } from '../types';
 import { loadInquiryChoice, saveInquiryChoice, type InquiryChoice } from '../lib/commercialInquiry';
 import { ContactSection } from './ContactSection';
 import { DashboardShowcaseSection } from './landing/DashboardShowcaseSection';
 import { ThreeStepsDemoSection } from './landing/ThreeStepsDemoSection';
+import { HeroDemoScreen } from './landing/HeroDemoScreen';
 import { DemoSpotlight } from './landing/DemoSpotlight';
 import { MotionToggle, useMotionPreference } from './landing/MotionToggle';
 import { AgenteMaxShowcaseSection } from './landing/AgenteMaxShowcaseSection';
@@ -164,243 +160,6 @@ function StoreCardLogo({ store }: { store: Store }) {
     </div>
   );
 }
-
-const NEUTRAL_DEMO_STORE: Store = {
-  id: 'demo-neutral',
-  name: 'Comercio Local MAXINEGO',
-  slug: 'comercio-ejemplo',
-  store_type: 'general',
-  status: 'prueba',
-  logo_url: null,
-  created_at: '',
-  updated_at: '',
-};
-
-interface HeroMockupShowcase {
-  id: string;
-  name: string;
-  slug: string;
-  initials: string;
-  category: string;
-  badge: string;
-  schedule: string;
-  location: string;
-  headerGradient: string;
-  avatarBg: string;
-  badgeBg: string;
-  badgeText: string;
-  categories: string[];
-  products: Array<{
-    id: string;
-    name: string;
-    desc: string;
-    price: string;
-    icon: React.ElementType;
-    iconBg: string;
-    iconColor: string;
-  }>;
-  cartDefaultCount: number;
-  cartDefaultTotal: string;
-  isDemo?: boolean;
-}
-
-const getHeroStoreShowcase = (store: Store): HeroMockupShowcase => {
-  const meta = getCardMetadata(store);
-  const type = (store.store_type || '').toLowerCase();
-  const slug = (store.slug || '').toLowerCase();
-  const name = (store.name || '').toLowerCase();
-  const initials = (store.name || 'CB').slice(0, 2).toUpperCase();
-
-  // Caso: Gastronomía / Restaurante / Sushi
-  if (type === 'restaurante' || type.includes('gastro') || slug.includes('sushi') || name.includes('sushi') || name.includes('roma')) {
-    const isSushi = slug.includes('sushi') || name.includes('sushi');
-    return {
-      id: store.id,
-      name: store.name,
-      slug: store.slug,
-      initials,
-      category: isSushi ? 'Sushi & Gastronomía' : 'Gastronomía & Restaurante',
-      badge: 'Menú & Delivery',
-      schedule: '12:00 - 22:30',
-      location: 'Zona Central • Delivery activo',
-      headerGradient: 'from-amber-500/15 via-rose-500/10 to-blue-500/10',
-      avatarBg: 'bg-amber-600 text-white',
-      badgeBg: 'bg-amber-100 dark:bg-amber-900/50',
-      badgeText: 'text-amber-700 dark:text-amber-300',
-      categories: isSushi
-        ? ['Rolls Especiales', 'Combos & Tablas', 'Bebidas']
-        : ['Platos Fuertes', 'Pastas Frescas', 'Bebidas'],
-      products: isSushi
-        ? [
-            {
-              id: 'p1',
-              name: 'Combo Especial Premium (24 piezas)',
-              desc: 'Rolls con salmón fresco, palta hass y queso crema.',
-              price: 'Bs 68.00',
-              icon: Utensils,
-              iconBg: 'bg-amber-100 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800/50',
-              iconColor: 'text-amber-700 dark:text-amber-300',
-            },
-            {
-              id: 'p2',
-              name: 'Roll Tempura Crocante',
-              desc: 'Langostino apanado, palta y salsa teriyaki artesanal.',
-              price: 'Bs 34.00',
-              icon: Utensils,
-              iconBg: 'bg-orange-100 dark:bg-orange-950/60 border-orange-200 dark:border-orange-800/50',
-              iconColor: 'text-orange-700 dark:text-orange-300',
-            },
-          ]
-        : [
-            {
-              id: 'p1',
-              name: 'Plato Especial Gourmet de la Casa',
-              desc: 'Preparación artesanal con ingredientes frescos seleccionados.',
-              price: 'Bs 48.00',
-              icon: Utensils,
-              iconBg: 'bg-amber-100 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800/50',
-              iconColor: 'text-amber-700 dark:text-amber-300',
-            },
-            {
-              id: 'p2',
-              name: 'Postre Artesanal Tradicional',
-              desc: 'Receta clásica servida con crema suave y reducción especial.',
-              price: 'Bs 25.00',
-              icon: ShoppingBag,
-              iconBg: 'bg-rose-100 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/50',
-              iconColor: 'text-rose-700 dark:text-rose-300',
-            },
-          ],
-      cartDefaultCount: 2,
-      cartDefaultTotal: isSushi ? 'Bs 102.00' : 'Bs 73.00',
-      isDemo: store.id === 'demo-neutral',
-    };
-  }
-
-  // Caso: Moda / Boutique / Ropa
-  if (type === 'moda' || type.includes('boutique') || slug.includes('moda') || name.includes('boutique') || name.includes('milano')) {
-    return {
-      id: store.id,
-      name: store.name,
-      slug: store.slug,
-      initials,
-      category: 'Moda & Colecciones',
-      badge: 'Colección & Calzado',
-      schedule: '10:00 - 20:00',
-      location: 'Galería Comercial • Envíos locales',
-      headerGradient: 'from-rose-500/15 via-purple-500/10 to-blue-500/10',
-      avatarBg: 'bg-rose-600 text-white',
-      badgeBg: 'bg-rose-100 dark:bg-rose-900/50',
-      badgeText: 'text-rose-700 dark:text-rose-300',
-      categories: ['Nueva Temporada', 'Prendas Superiores', 'Calzado'],
-      products: [
-        {
-          id: 'p1',
-          name: 'Prenda de Temporada Confort',
-          desc: 'Confección prémium en tejido suave con corte moderno y versátil.',
-          price: 'Bs 160.00',
-          icon: Shirt,
-          iconBg: 'bg-rose-100 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/50',
-          iconColor: 'text-rose-700 dark:text-rose-300',
-        },
-        {
-          id: 'p2',
-          name: 'Calzado Casual Anatómico',
-          desc: 'Plantilla de confort con acabados resistentes y diseño contemporáneo.',
-          price: 'Bs 195.00',
-          icon: ShoppingBag,
-          iconBg: 'bg-purple-100 dark:bg-purple-950/60 border-purple-200 dark:border-purple-800/50',
-          iconColor: 'text-purple-700 dark:text-purple-300',
-        },
-      ],
-      cartDefaultCount: 2,
-      cartDefaultTotal: 'Bs 355.00',
-      isDemo: store.id === 'demo-neutral',
-    };
-  }
-
-  // Caso: Servicios / Salud / Bienestar
-  if (type === 'servicios' || type.includes('spa') || slug.includes('servicio') || name.includes('spa') || name.includes('zenit')) {
-    return {
-      id: store.id,
-      name: store.name,
-      slug: store.slug,
-      initials,
-      category: 'Servicios Profesionales',
-      badge: 'Citas & Atención',
-      schedule: '08:30 - 18:30',
-      location: 'Atención Profesional • Agenda Online',
-      headerGradient: 'from-teal-500/15 via-emerald-500/10 to-blue-500/10',
-      avatarBg: 'bg-teal-600 text-white',
-      badgeBg: 'bg-teal-100 dark:bg-teal-900/50',
-      badgeText: 'text-teal-700 dark:text-teal-300',
-      categories: ['Sesiones Individuales', 'Paquetes', 'Consultoría'],
-      products: [
-        {
-          id: 'p1',
-          name: 'Sesión Integral de Bienestar (60 min)',
-          desc: 'Atención personalizada y protocolo terapéutico individual.',
-          price: 'Bs 150.00',
-          icon: Sparkles,
-          iconBg: 'bg-teal-100 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800/50',
-          iconColor: 'text-teal-700 dark:text-teal-300',
-        },
-        {
-          id: 'p2',
-          name: 'Evaluación y Diagnóstico Inicial',
-          desc: 'Consulta preliminar con plan de seguimiento y pautas.',
-          price: 'Bs 90.00',
-          icon: Briefcase,
-          iconBg: 'bg-emerald-100 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/50',
-          iconColor: 'text-emerald-700 dark:text-emerald-300',
-        },
-      ],
-      cartDefaultCount: 1,
-      cartDefaultTotal: 'Bs 150.00',
-      isDemo: store.id === 'demo-neutral',
-    };
-  }
-
-  // Comercio General / Retail / MAXINEGO Demo
-  return {
-    id: store.id,
-    name: store.name,
-    slug: store.slug,
-    initials,
-    category: meta.cat || 'Comercio Local',
-    badge: meta.badge || 'Catálogo Activo',
-    schedule: '09:00 - 21:00',
-    location: 'Atención en Línea • Envíos locales',
-    headerGradient: 'from-blue-500/15 via-indigo-500/10 to-emerald-500/10',
-    avatarBg: 'bg-blue-600 text-white',
-    badgeBg: 'bg-blue-100 dark:bg-blue-900/50',
-    badgeText: 'text-blue-700 dark:text-blue-300',
-    categories: ['Productos Destacados', 'Ofertas', 'Novedades'],
-    products: [
-      {
-        id: 'p1',
-        name: 'Pack Selección Especial',
-        desc: 'Surtido de productos seleccionados con entrega local rápida.',
-        price: 'Bs 65.00',
-        icon: Package,
-        iconBg: 'bg-blue-100 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800/50',
-        iconColor: 'text-blue-700 dark:text-blue-300',
-      },
-      {
-        id: 'p2',
-        name: 'Artículo Destacado de Temporada',
-        desc: 'Disponibilidad inmediata en inventario y garantía local.',
-        price: 'Bs 38.00',
-        icon: ShoppingBag,
-        iconBg: 'bg-indigo-100 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800/50',
-        iconColor: 'text-indigo-700 dark:text-indigo-300',
-      },
-    ],
-    cartDefaultCount: 2,
-    cartDefaultTotal: 'Bs 103.00',
-    isDemo: store.id === 'demo-neutral',
-  };
-};
 
 /**
  * Avatar SVG exclusivo de Agente Max
@@ -551,54 +310,7 @@ export const PortalHome: React.FC = () => {
     return () => window.cancelAnimationFrame(frame);
   }, [isLoading]);
 
-  // Estado y rotación del Mockup del Hero
-  const heroStoreList = useMemo(() => {
-    if (stores.length > 0) return stores;
-    return [NEUTRAL_DEMO_STORE];
-  }, [stores]);
-
-  const [heroIndex, setHeroIndex] = useState<number>(0);
-  const [isHeroTransitioning, setIsHeroTransitioning] = useState<boolean>(false);
-  const [isHeroPaused, setIsHeroPaused] = useState<boolean>(false);
   const [mockupHighlightZone, setMockupHighlightZone] = useState<'brand' | 'whatsapp' | 'commission' | null>(null);
-
-  // Transición suave entre comercios cada 4.5 segundos (con pausa al ocultar pestaña para optimizar CPU y batería)
-  useEffect(() => {
-    if (heroStoreList.length <= 1 || isHeroPaused) return;
-
-    let timer: NodeJS.Timeout | null = null;
-
-    const startTimer = () => {
-      if (timer) clearInterval(timer);
-      timer = setInterval(() => {
-        if (typeof document !== 'undefined' && document.hidden) return;
-        setIsHeroTransitioning(true);
-        setTimeout(() => {
-          setHeroIndex((prev) => (prev + 1) % heroStoreList.length);
-          setIsHeroTransitioning(false);
-        }, 300);
-      }, 4500);
-    };
-
-    const handleVisibility = () => {
-      if (document.hidden) {
-        if (timer) clearInterval(timer);
-      } else {
-        startTimer();
-      }
-    };
-
-    startTimer();
-    document.addEventListener('visibilitychange', handleVisibility);
-
-    return () => {
-      if (timer) clearInterval(timer);
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
-  }, [heroStoreList.length, isHeroPaused]);
-
-  const currentHeroStore = heroStoreList[heroIndex % heroStoreList.length];
-  const heroShowcase = useMemo(() => getHeroStoreShowcase(currentHeroStore), [currentHeroStore]);
 
   const handleCreateStore = (origin: string = 'hero_cta') => {
     trackCommercialEvent('click_crear_mi_tienda', { origin });
@@ -891,9 +603,7 @@ export const PortalHome: React.FC = () => {
 
           {/* Columna Derecha: Mockup de Computadora Portátil / Laptop con Badges Flotantes */}
           <div
-            className="hidden md:block lg:col-span-6 relative hero-anim-mockup w-full max-w-xl mx-auto lg:max-w-none pt-4 lg:pt-0"
-            onMouseEnter={() => setIsHeroPaused(true)}
-            onMouseLeave={() => setIsHeroPaused(false)}
+            className="hidden md:block lg:col-span-6 relative hero-anim-mockup w-full max-w-xl mx-auto lg:max-w-none pt-4 pb-20 lg:pt-0"
           >
             {/* Halo ambiental suave y difuso detrás de la laptop */}
             <div className="absolute -inset-4 bg-gradient-to-tr from-blue-400/15 via-indigo-400/10 to-violet-400/15 dark:from-cyan-500/20 dark:via-blue-600/25 dark:to-purple-600/20 rounded-3xl blur-2xl pointer-events-none opacity-70 dark:opacity-80" />
@@ -901,7 +611,7 @@ export const PortalHome: React.FC = () => {
             {/* ================================================================= */}
             {/* BADGE FLOTANTE 1 (Superior Derecho): Notificación WhatsApp        */}
             {/* ================================================================= */}
-            <div className="absolute -top-4 -right-2 sm:-top-5 sm:-right-4 z-20 bg-white/95 dark:bg-[#0D1527]/95 backdrop-blur-xl border border-emerald-200/90 dark:border-emerald-500/30 rounded-2xl p-2.5 sm:p-3 shadow-[0_10px_25px_rgba(16,185,129,0.12)] dark:shadow-[0_16px_35px_rgba(0,0,0,0.7),0_0_15px_rgba(16,185,129,0.15)] flex items-center gap-3 animate-[floatSlow_6s_ease-in-out_infinite]">
+            <div className="absolute -top-4 -right-2 sm:-top-5 sm:-right-4 z-20 pointer-events-none bg-white/95 dark:bg-[#0D1527]/95 backdrop-blur-xl border border-emerald-200/90 dark:border-emerald-500/30 rounded-2xl p-2.5 sm:p-3 shadow-[0_10px_25px_rgba(16,185,129,0.12)] dark:shadow-[0_16px_35px_rgba(0,0,0,0.7),0_0_15px_rgba(16,185,129,0.15)] flex items-center gap-3 animate-[floatSlow_6s_ease-in-out_infinite]">
               <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400 flex items-center justify-center border border-emerald-200 dark:border-emerald-500/40 shrink-0 shadow-xs">
                 <MessageCircle className="w-5 h-5" />
               </div>
@@ -922,7 +632,7 @@ export const PortalHome: React.FC = () => {
             {/* ================================================================= */}
             {/* BADGE FLOTANTE 2 (Lateral Izquierdo): 0% Comisiones              */}
             {/* ================================================================= */}
-            <div className="absolute top-1/3 -left-3 sm:-left-5 z-20 hidden sm:flex bg-white/95 dark:bg-[#0D1527]/95 backdrop-blur-xl border border-blue-200/90 dark:border-cyan-500/30 rounded-2xl p-2.5 sm:p-3 shadow-[0_10px_25px_rgba(20,33,61,0.08)] dark:shadow-[0_16px_35px_rgba(0,0,0,0.7),0_0_15px_rgba(6,182,212,0.15)] items-center gap-2.5 animate-[floatSlow_7s_ease-in-out_infinite_1s]">
+            <div className="absolute top-[48%] -left-4 lg:-left-7 z-20 pointer-events-none hidden sm:flex bg-white/95 dark:bg-[#0D1527]/95 backdrop-blur-xl border border-blue-200/90 dark:border-cyan-500/30 rounded-2xl p-2.5 sm:p-3 shadow-[0_10px_25px_rgba(20,33,61,0.08)] dark:shadow-[0_16px_35px_rgba(0,0,0,0.7),0_0_15px_rgba(6,182,212,0.15)] items-center gap-2.5 animate-[floatSlow_7s_ease-in-out_infinite_1s]">
               <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#1769FF] border border-blue-200 dark:bg-cyan-500/20 dark:text-cyan-400 dark:border-cyan-500/40 flex items-center justify-center shrink-0">
                 <Zap className="w-4 h-4" />
               </div>
@@ -945,250 +655,7 @@ export const PortalHome: React.FC = () => {
                 {/* Cámara Web en el centro del marco superior */}
                 <div className="w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-800 ring-1 ring-slate-300 dark:ring-slate-700 mx-auto mt-1.5 mb-1" />
 
-                {/* Barra de Navegador dentro de la Pantalla */}
-                <div className="px-3 sm:px-4 py-2 sm:py-2.5 bg-slate-100/95 dark:bg-[#080D1A] border-b border-slate-200/90 dark:border-slate-800/90 flex items-center justify-between gap-2 transition-colors">
-                  {/* Botones de control de ventana de Mac */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#ff5f56] shadow-sm" />
-                    <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#ffbd2e] shadow-sm" />
-                    <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#27c93f] shadow-sm" />
-                  </div>
-
-                  {/* Barra de dirección URL */}
-                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-white dark:bg-[#0F172A] border border-slate-200/90 dark:border-slate-700/70 text-[11px] font-mono text-slate-700 dark:text-slate-300 min-w-0 max-w-[200px] sm:max-w-[280px] truncate shadow-2xs">
-                    <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span className="truncate">maxinego.app/tienda/{heroShowcase.slug}</span>
-                  </div>
-
-                  {/* Indicador "● Abierto ahora" */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700/50">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
-                      <span>Vista de ejemplo</span>
-                    </span>
-                  </div>
-                </div>
-
-                {/* Contenido Visual de la Tienda (con Transición Suave Fade/Slide) */}
-                <div
-                  className={`bg-white dark:bg-[#0B1222] text-slate-900 dark:text-slate-100 transition-all duration-350 ease-out ${
-                    isHeroTransitioning
-                      ? 'opacity-0 translate-y-2 scale-[0.995]'
-                      : 'opacity-100 translate-y-0 scale-100'
-                  }`}
-                >
-                  {/* Portada y Cabecera del Comercio */}
-                  <div
-                    className={`p-3.5 sm:p-4 bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-slate-50/70 dark:bg-gradient-to-r dark:from-slate-900/90 dark:via-[#101930] dark:to-slate-900/90 border-b border-slate-200/90 dark:border-slate-800/80 transition-all duration-300 ${
-                      mockupHighlightZone === 'brand'
-                        ? 'ring-2 ring-[#1769FF] bg-blue-50/90 dark:ring-cyan-400/80 dark:bg-blue-950/70 shadow-sm'
-                        : ''
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        {/* Logo / Avatar con micro-realce sutil */}
-                        <div
-                          className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl ${heroShowcase.avatarBg} font-extrabold text-base flex items-center justify-center shadow-md ring-2 ring-white/20 dark:ring-white/10 shrink-0 transition-all duration-300 ${
-                            mockupHighlightZone === 'brand'
-                              ? 'scale-105 ring-2 ring-[#1769FF] shadow-blue-500/30 dark:ring-cyan-400 dark:shadow-cyan-500/50'
-                              : ''
-                          }`}
-                        >
-                          {heroShowcase.initials}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3
-                              className={`text-sm sm:text-base font-bold truncate transition-colors duration-300 ${
-                                mockupHighlightZone === 'brand'
-                                  ? 'text-[#1769FF] dark:text-cyan-300'
-                                  : 'text-slate-900 dark:text-white'
-                              }`}
-                            >
-                              {heroShowcase.name}
-                            </h3>
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide shrink-0 ${heroShowcase.badgeBg} ${heroShowcase.badgeText}`}>
-                              {heroShowcase.badge}
-                            </span>
-                          </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
-                            <span className="flex items-center gap-1 truncate">
-                              <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                              <span className="truncate">{heroShowcase.location}</span>
-                            </span>
-                            <span>•</span>
-                            <span className="flex items-center gap-1 shrink-0">
-                              <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                              <span>{heroShowcase.schedule}</span>
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Botón directo a la tienda pública */}
-                      {!heroShowcase.isDemo && (
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/tienda/${heroShowcase.slug}`)}
-                          title="Abrir tienda completa"
-                          className="p-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-200/90 shadow-2xs transition-all cursor-pointer shrink-0 hidden sm:flex items-center gap-1 text-[11px] font-semibold dark:bg-[#121B30] dark:hover:bg-[#182440] dark:text-slate-200 dark:hover:text-white dark:border-slate-700/70"
-                        >
-                          <span>{heroShowcase.isDemo ? 'Ver demos' : 'Ver tienda'}</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Categorías de la Tienda */}
-                  <div className="px-3.5 sm:px-4 py-2 bg-slate-50/90 dark:bg-[#080E1B] border-b border-slate-200/80 dark:border-slate-800/80 flex items-center gap-2 overflow-x-auto text-xs no-scrollbar transition-colors">
-                    {heroShowcase.categories.map((catName, idx) => (
-                      <span
-                        key={idx}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold shrink-0 cursor-default transition ${
-                          idx === 0
-                            ? 'bg-[#1769FF] text-white shadow-xs dark:bg-blue-600 dark:shadow-[0_2px_8px_rgba(37,99,235,0.4)]'
-                            : 'bg-white text-slate-600 border border-slate-200/90 dark:bg-[#0F172A] dark:text-slate-300 dark:border-slate-800 hover:dark:bg-[#16223B]'
-                        }`}
-                      >
-                        {catName}
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* Lista de Productos de la Vitrina */}
-                  <div
-                    className={`p-3 sm:p-3.5 space-y-2.5 transition-colors duration-300 ${
-                      mockupHighlightZone === 'commission' ? 'bg-blue-50/40 dark:bg-blue-950/30' : ''
-                    }`}
-                  >
-                    {heroShowcase.products.map((product) => {
-                      const Icon = product.icon;
-
-                      return (
-                        <div
-                          key={product.id}
-                          className={`p-3 rounded-xl bg-slate-50/80 dark:bg-[#0F182B] border border-slate-200/90 dark:border-slate-800/80 flex items-center justify-between gap-3 transition-all duration-300 hover:border-slate-300 dark:hover:border-slate-700/80 dark:shadow-[0_4px_12px_rgba(0,0,0,0.3)] shadow-2xs ${
-                            mockupHighlightZone === 'commission'
-                              ? 'border-[#1769FF] ring-1 ring-[#1769FF]/40 shadow-sm dark:border-cyan-400/80 dark:ring-1 dark:ring-cyan-400/50 dark:shadow-[0_0_15px_rgba(34,211,238,0.2)]'
-                              : ''
-                          }`}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center shrink-0 ${product.iconBg}`}>
-                              <Icon className={`w-5 h-5 ${product.iconColor}`} />
-                            </div>
-                            <div className="min-w-0">
-                              <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                                {product.name}
-                              </h4>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
-                                {product.desc}
-                              </p>
-                              <span
-                                className={`inline-block mt-1 text-xs font-extrabold text-[#1769FF] dark:text-emerald-400 transition-all duration-300 ${
-                                  mockupHighlightZone === 'commission'
-                                    ? 'text-emerald-600 dark:text-emerald-300 font-black'
-                                    : ''
-                                }`}
-                              >
-                                {product.price}
-                              </span>
-                            </div>
-                          </div>
-
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Barra Inferior de Pedido por WhatsApp */}
-                  <div
-                    className={`p-3 sm:p-3.5 bg-gradient-to-r from-emerald-50 via-teal-50/60 to-emerald-50/90 dark:bg-gradient-to-r dark:from-[#062318] dark:via-[#092d20] dark:to-[#062318] border-t border-emerald-200/90 dark:border-emerald-600/30 flex items-center justify-between gap-2 transition-all duration-300 backdrop-blur-md ${
-                      mockupHighlightZone === 'whatsapp'
-                        ? 'ring-2 ring-emerald-500/80 bg-emerald-100/90 shadow-md scale-[1.005] dark:ring-emerald-400/90 dark:shadow-[0_0_20px_rgba(52,211,153,0.25)]'
-                        : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className={`w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-600/25 transition-transform duration-300 dark:bg-emerald-500 dark:text-slate-950 dark:shadow-emerald-500/30 ${
-                          mockupHighlightZone === 'whatsapp'
-                            ? 'scale-110 shadow-emerald-400/40 ring-2 ring-emerald-300'
-                            : ''
-                        }`}
-                      >
-                        <MessageCircle className="w-4 h-4" />
-                      </div>
-                      <div className="text-left min-w-0">
-                        <p className="text-[11px] sm:text-xs font-bold text-emerald-950 dark:text-emerald-200 truncate">
-                          Ejemplo de pedido por WhatsApp
-                        </p>
-                        <p className="text-[10px] sm:text-[11px] text-emerald-700 dark:text-emerald-300 font-medium truncate">
-                          {heroShowcase.cartDefaultCount} productos • Total {heroShowcase.cartDefaultTotal}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!heroShowcase.isDemo) {
-                          trackCommercialEvent('click_ver_tienda_catalogo', {
-                            storeSlug: heroShowcase.slug,
-                            storeName: heroShowcase.name,
-                            origin: 'hero_mockup',
-                          });
-                          navigate(`/tienda/${heroShowcase.slug}`);
-                        } else {
-                          window.location.hash = 'asi-se-ve-tu-tienda';
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm shadow-emerald-600/25 flex items-center gap-1.5 shrink-0 transition cursor-pointer active:scale-95 min-h-[32px] dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 dark:shadow-emerald-500/30"
-                    >
-                      <span>{heroShowcase.isDemo ? 'Ver demos' : 'Ver tienda'}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Barra de Control / Indicadores del Carrusel del Mockup */}
-                {heroStoreList.length > 1 && (
-                  <div className="px-3.5 sm:px-4 py-2 bg-slate-100/90 dark:bg-[#080D1A] border-t border-slate-200/90 dark:border-slate-800/90 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 transition-colors">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#1769FF] dark:bg-cyan-400 animate-ping shrink-0" />
-                      <span className="font-medium text-slate-800 dark:text-slate-300 truncate">
-                        {heroShowcase.name}
-                      </span>
-                      <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">
-                        ({heroIndex + 1}/{heroStoreList.length})
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {heroStoreList.map((_, dotIdx) => (
-                        <button
-                          key={dotIdx}
-                          type="button"
-                          onClick={() => {
-                            if (dotIdx === heroIndex) return;
-                            setIsHeroTransitioning(true);
-                            setTimeout(() => {
-                              setHeroIndex(dotIdx);
-                              setIsHeroTransitioning(false);
-                            }, 150);
-                          }}
-                          aria-label={`Mostrar tienda ${dotIdx + 1}`}
-                          className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                            dotIdx === heroIndex
-                              ? 'w-5 bg-[#1769FF] shadow-[0_0_8px_rgba(23,105,255,0.4)] dark:bg-cyan-400 dark:shadow-[0_0_8px_rgba(34,211,238,0.5)]'
-                              : 'w-1.5 bg-slate-300 hover:bg-slate-400 dark:bg-slate-700 dark:hover:bg-slate-500'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <HeroDemoScreen paused={landingMotionPaused} reduced={reduceLandingMotion} />
               </div>
 
               {/* Chasis Base de la Computadora Portátil (Keyboard deck & lip) */}
@@ -1200,7 +667,7 @@ export const PortalHome: React.FC = () => {
               {/* ================================================================= */}
               {/* BADGE FLOTANTE 3 (Inferior Derecho): Agente Max Asistente IA     */}
               {/* ================================================================= */}
-              <div className="absolute -bottom-6 -right-2 sm:-bottom-7 sm:-right-4 z-20 bg-white/95 dark:bg-[#0D1527]/95 backdrop-blur-xl border border-blue-100 dark:border-blue-500/30 rounded-2xl p-3 sm:p-3.5 shadow-[0_16px_35px_rgba(20,33,61,0.12)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.7),0_0_20px_rgba(59,130,246,0.2)] flex items-center gap-3 sm:gap-3.5 max-w-[280px] sm:max-w-xs animate-[floatSlow_8s_ease-in-out_infinite_2s]">
+              <div className="absolute -bottom-20 -right-2 sm:-right-4 z-20 pointer-events-none bg-white/95 dark:bg-[#0D1527]/95 backdrop-blur-xl border border-blue-100 dark:border-blue-500/30 rounded-2xl p-3 sm:p-3.5 shadow-[0_16px_35px_rgba(20,33,61,0.12)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.7),0_0_20px_rgba(59,130,246,0.2)] flex items-center gap-3 sm:gap-3.5 max-w-[280px] sm:max-w-xs animate-[floatSlow_8s_ease-in-out_infinite_2s]">
                 <AgenteMaxAvatar className="w-11 h-11 sm:w-12 sm:h-12" />
                 <div className="text-left min-w-0">
                   <div className="flex items-center gap-1.5">
