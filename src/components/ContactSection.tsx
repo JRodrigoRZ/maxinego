@@ -41,6 +41,7 @@ interface FormErrors {
 
 // Número oficial de WhatsApp de Maxinego para recibir solicitudes
 const MAXINEGO_OFFICIAL_WHATSAPP = '59163527099';
+const MAXINEGO_OFFICIAL_WHATSAPP_LABEL = `+${MAXINEGO_OFFICIAL_WHATSAPP.slice(0, 3)} ${MAXINEGO_OFFICIAL_WHATSAPP.slice(3)}`;
 
 type Props = { choice: InquiryChoice; onChoiceChange: (choice: InquiryChoice) => void };
 export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
@@ -413,7 +414,7 @@ export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
                   <div className="flex items-center gap-2.5 text-emerald-800 dark:text-emerald-200 text-xs sm:text-sm font-medium">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                     <span>
-                      Tu consulta está lista, pero todavía no se envió. Enviá el mensaje desde WhatsApp al número oficial <strong>63527099</strong>.
+                      Tu consulta está lista, pero todavía no se envió. Enviá el mensaje desde WhatsApp al número oficial <strong>{MAXINEGO_OFFICIAL_WHATSAPP_LABEL}</strong>.
                     </span>
                   </div>
                   {lastGeneratedUrl && (
@@ -565,7 +566,7 @@ export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
                       onChange={handleChange}
                       onFocus={() => setActiveField('phone')}
                       onBlur={() => setActiveField(null)}
-                      placeholder="Ej. 71234567 o 63527099"
+                      placeholder="Ej. +591 71234567"
                       required
                       aria-required="true"
                       aria-invalid={!!errors.phone}
@@ -663,10 +664,10 @@ export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
                     <ArrowRight className="w-4 h-4 relative z-10 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
                   </button>
 
-                  {/* Mensaje de apoyo obligatorio con el número oficial 63527099 */}
+                  {/* Número oficial de contacto en formato internacional */}
                   <p className="text-[11px] sm:text-xs text-center text-slate-500 dark:text-slate-400 leading-relaxed px-2">
                     Al hacer clic, se preparará y abrirá WhatsApp para continuar la conversación con el número oficial de MAXINEGO:{' '}
-                    <strong className="text-slate-700 dark:text-slate-200 font-semibold">63527099</strong>.
+                    <strong className="text-slate-700 dark:text-slate-200 font-semibold">{MAXINEGO_OFFICIAL_WHATSAPP_LABEL}</strong>.
                   </p>
                 </div>
               </form>
