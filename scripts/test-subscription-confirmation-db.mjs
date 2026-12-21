@@ -50,7 +50,7 @@ try {
   const previousResult = await confirm(previous.id);
   assert.notEqual(previousResult.paid_on, previousResult.confirmed_on);
 
-  await migrate('20261221090019_start_subscription_on_payment_confirmation.sql');
+  await migrate('20261221090626_start_subscription_on_payment_confirmation.sql');
   const preserved = (await db.query('SELECT period_started_on::text,renewal_on::text FROM subscription_payments WHERE id=$1', [previous.id])).rows[0];
   assert.deepEqual(preserved, { period_started_on: null, renewal_on: previousResult.renewal_on });
 
