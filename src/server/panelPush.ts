@@ -24,7 +24,11 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Vary', 'Authorization');
   const url = process.env.PANEL_PUSH_SUPABASE_URL;
-  const role = process.env.PANEL_PUSH_SERVICE_ROLE_KEY;
+  // Reuse only the credential already configured for this exact application DB.
+  // No alternate-project fallback and no credential lookup in the browser.
+  const appUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL)?.replace(/\/$/, '');
+  const role = process.env.PANEL_PUSH_SERVICE_ROLE_KEY ||
+    (url && appUrl && url.replace(/\/$/, '') === appUrl ? process.env.SUPABASE_SERVICE_ROLE_KEY : undefined);
   const publicKey = process.env.PANEL_PUSH_PUBLIC_KEY;
   const privateKey = process.env.PANEL_PUSH_PRIVATE_KEY;
   const subject = process.env.PANEL_PUSH_CONTACT;

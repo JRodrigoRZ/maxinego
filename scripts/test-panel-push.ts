@@ -144,3 +144,32 @@ test('SuperAdmin opts in on own existing role; former global role and outsiders 
     }
   }
 });
+
+test('the existing app credential is reused only for the explicitly matching URL', async () => {
+  const config = {
+    PANEL_PUSH_ENABLED: '1', PANEL_PUSH_PILOT_TENANT_ID: tenant,
+    PANEL_PUSH_SUPABASE_URL: 'http://127.0.0.1:4597',
+    PANEL_PUSH_PUBLIC_KEY: Buffer.alloc(65, 1).toString('base64url'),
+    PANEL_PUSH_PRIVATE_KEY: Buffer.alloc(32, 1).toString('base64url'),
+    PANEL_PUSH_CONTACT: 'mailto:lab@example.com',
+    PANEL_PUSH_DISPATCH_TOKEN: 'synthetic-value-for-local-test-only',
+    SUPABASE_SERVICE_ROLE_KEY: 'fixture-key', VITE_SUPABASE_URL: 'http://127.0.0.1:4598/',
+  };
+  const previous = Object.fromEntries([...Object.keys(config), 'PANEL_PUSH_SERVICE_ROLE_KEY'].map(k => [k, process.env[k]]));
+  Object.assign(process.env, config);
+  delete process.env.PANEL_PUSH_SERVICE_ROLE_KEY;
+  let status = 0;
+  const response = { setHeader() {}, status(code: number) { status = code; return this; }, end() {}, json() {} };
+  try {
+    await handler({ method: 'POST', headers: {}, body: { action: 'status', tenant } }, response);
+    assert.equal(status, 503);
+    process.env.VITE_SUPABASE_URL = 'http://127.0.0.1:4597/';
+    await handler({ method: 'POST', headers: {}, body: { action: 'status', tenant } }, response);
+    assert.equal(status, 401);
+  } finally {
+    for (const [k,v] of Object.entries(previous)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
