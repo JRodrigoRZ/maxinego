@@ -1,19 +1,174 @@
-<!doctype html><html lang="es-BO"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Probá una tienda ficticia de MaxiNego sin enviar pedidos reales."><title>Demos de MaxiNego · Probá una tienda</title>
+<!doctype html>
+<html lang="es-BO" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Explorá 12 tiendas de ejemplo de MaxiNego. Probá catálogos, pedidos y reservas sin hacer compras ni citas reales.">
+<meta name="theme-color" content="#0f172a">
+<title>Demos interactivas | MAXINEGO</title>
+<link rel="canonical" href="https://www.maxinego.app/demos">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<script>
+(() => {
+  // Match the homepage's preference and fallback without importing the SPA.
+  const key = 'maxinego_theme';
+  const root = document.documentElement;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const valid = v => v === 'light' || v === 'dark';
+  let theme = 'dark';
+  try {
+    const saved = localStorage.getItem(key);
+    const legacy = valid(saved) ? saved : localStorage.getItem('centralbo_theme');
+    if (valid(legacy)) theme = legacy;
+  } catch {}
+  function apply(next) {
+    theme = next;
+    root.dataset.theme = theme;
+    meta.content = theme === 'dark' ? '#0f172a' : '#ffffff';
+    const control = document.getElementById('theme-toggle');
+    if (control) control.setAttribute('aria-pressed', String(theme === 'dark'));
+  }
+  apply(theme);
+  document.addEventListener('DOMContentLoaded', () => {
+    const control = document.getElementById('theme-toggle');
+    apply(theme);
+    control.hidden = false;
+    control.addEventListener('click', () => {
+      apply(theme === 'dark' ? 'light' : 'dark');
+      try { localStorage.setItem(key, theme); } catch {}
+    });
+  });
+})();
+</script>
 <style>
-:root{color-scheme:light;--ink:#14213d;--muted:#465370;--blue:#3155d8;--cream:#fff4db}*{box-sizing:border-box}body{margin:0;background:#f5f7ff;color:var(--ink);font:1rem/1.6 system-ui,sans-serif}a{color:inherit}a:focus-visible{outline:3px solid #9a69fa;outline-offset:5px}.wrap{width:min(980px,calc(100% - 34px));margin-inline:auto}header{background:#fff;border-bottom:1px solid #dbe1f1}header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:67px}header a{font-weight:800;text-underline-offset:5px}header a:first-child{text-decoration:none;letter-spacing:.045em}main{padding:52px 0}.eyebrow{font-weight:850;letter-spacing:.14em;color:var(--blue);font-size:.88rem}h1,h2,p{margin:0}h1{font-size:clamp(2.75rem,7.5vw,5.3rem);letter-spacing:-.075em;line-height:.99;margin:8px 0 13px}.intro{max-width:58ch;color:var(--muted);font-size:1.1rem}.demo{border:1px solid #dbe1f1;border-radius:22px;background:#fff;overflow:hidden;margin-top:29px;display:grid;grid-template-columns:1fr 1.2fr}.image{background:#a92324;display:grid;place-items:center;padding:5px 11px}.image img{display:block;width:100%;height:auto;max-width:370px}.content{padding:23px 25px}.tag{display:inline-block;font-size:.86rem;font-weight:800;color:#7b221d;background:var(--cream);border-radius:999px;padding:3px 12px}.content h2{font-size:clamp(1.9rem,4vw,2.6rem);letter-spacing:-.05em;margin:3px 0}.content p{color:var(--muted)}.button{display:inline-flex;align-items:center;justify-content:center;min-height:46px;background:var(--blue);color:#fff;border-radius:12px;padding:8px 16px;text-decoration:none;font-weight:800;margin-top:16px}.button:hover{background:#243da3}footer{border-top:1px solid #dbe1f1;padding:20px 0;color:var(--muted)}footer a{text-underline-offset:5px}@media(max-width:620px){main{padding:37px 0}.demo{grid-template-columns:1fr}.image img{max-height:200px}.content{padding:17px 19px}}
-.image.barber{background:#211c17}.image.barber img{max-height:250px;object-fit:contain}.image.fashion{background:#dfe6ca;color:#607552}.image.fashion svg{width:100%;max-width:290px;max-height:250px;transform:rotate(-9deg);filter:drop-shadow(8px 10px 5px #31452d30)}.image.flower{background:#f4dadd}.image.flower img{max-height:250px;object-fit:contain}.image.hardware{background:#193b34}.image.hardware img{max-height:250px;object-fit:contain}.image.bakery{background:#f7dde1}.image.bakery img{max-height:250px;object-fit:contain}.image.event{background:#e8f0db}.image.event img{max-height:250px;object-fit:contain}.image.billiard{background:#133d31}.image.billiard img{max-height:250px;object-fit:contain}.image.la-yapa{background:#f7e9c7}.image.patitas-del-barrio{background:#e9d4ff}.image.kilometro-cero{background:#25282d}.image.nails{background:#fbd7e2}.image.nails img{max-height:250px;object-fit:contain}</style></head><body>
-<header><div class="wrap"><a href="/">MAXINEGO</a><a href="/#contacto">Crea tu tienda</a></div></header>
-<main class="wrap"><p class="eyebrow">DEMOSTRACIONES INTERACTIVAS</p><h1>Probá una tienda.</h1><p class="intro">Recorré una vitrina como cliente y probá qué podés manejar desde el panel como comerciante. Son ejemplos ficticios: no se envían pedidos, no se crean citas reales ni se contacta a nadie.</p>
-<article class="demo"><div class="image"><img src="/demos/la-plancha/burger.svg" width="620" height="500" alt="Ilustración de hamburguesa doble"></div><div class="content"><span class="tag">Gastronomía · Tienda ficticia</span><h2>La Plancha Burger</h2><p>Elegí una burger, sumale extras o probá los estados, banners, ubicación y redes en el panel de ejemplo.</p><a class="button" href="/demos/la-plancha">Probar La Plancha Burger</a></div></article>
-<article class="demo"><div class="image barber"><img src="/demos/filo-norte/chair.svg" width="600" height="530" alt="Sillón clásico de barbería"></div><div class="content"><span class="tag">Servicios · Barbería ficticia</span><h2>Filo Norte Barbería</h2><p>Elegí un servicio, un profesional y un turno ficticio. Después, confirmá o rechazá la solicitud desde la agenda de ejemplo.</p><a class="button" href="/demos/filo-norte">Probar Filo Norte Barbería</a></div></article>
-<article class="demo"><div class="image fashion"><svg viewBox="0 0 360 310" role="img" aria-label="Ilustración de sobrecamisa verde oliva"><use href="/demos/trama-urbana/garments.svg#jacket"/></svg></div><div class="content"><span class="tag">Moda · Tienda ficticia</span><h2>Trama Urbana</h2><p>Compará tallas y colores, armá una bolsa de ejemplo y probá cómo se ven los estados, banners, ubicación y redes en la vitrina.</p><a class="button" href="/demos/trama-urbana">Probar Trama Urbana</a></div></article>
-<article class="demo"><div class="image flower"><img src="/demos/petalo-de-barrio/flores.svg" width="500" height="480" alt="Ilustración de un ramo de flores rosadas"></div><div class="content"><span class="tag">Regalos · Floristería ficticia</span><h2>Pétalo de Barrio</h2><p>Elegí un ramo, agregá una dedicatoria y programá el retiro o la entrega. Revisá el pedido simulado en el panel de ejemplo.</p><a class="button" href="/demos/petalo-de-barrio">Probar Pétalo de Barrio</a></div></article>
-<article class="demo"><div class="image hardware"><img src="/demos/perno-y-plomo/workbench.svg" width="640" height="475" alt="Mesa de trabajo con herramientas y materiales"></div><div class="content"><span class="tag">Construcción · Ferretería ficticia</span><h2>Perno y Plomo</h2><p>Armá una lista por unidad, caja o metro. Simulá la cotización y revisala desde el panel de ejemplo.</p><a class="button" href="/demos/perno-y-plomo">Probar Perno y Plomo</a></div></article>
-<article class="demo"><div class="image bakery"><img src="/demos/miga-de-fiesta/torta.svg" width="640" height="510" alt="Torta decorada con lazos y cerezas"></div><div class="content"><span class="tag">Pastelería · Tienda ficticia</span><h2>Miga de Fiesta</h2><p>Personalizá una torta, elegí una fecha con cupo y simulá el encargo sin enviar mensajes reales.</p><a class="button" href="/demos/miga-de-fiesta">Probar Miga de Fiesta</a></div></article>
-<article class="demo"><div class="image event"><img src="/demos/patio-listo/patio.svg" width="640" height="470" alt="Carpa, mesas y sillas en un patio ilustrado"></div><div class="content"><span class="tag">Eventos · Alquiler ficticio</span><h2>Patio Listo</h2><p>Elegí fechas y cantidades de mobiliario. Compará el stock de todo el rango y simulá la solicitud.</p><a class="button" href="/demos/patio-listo">Probar Patio Listo</a></div></article>
-<article class="demo"><div class="image billiard"><img src="/demos/banda-verde/billar.svg" width="690" height="504" alt="Ilustración de una mesa de pool verde"></div><div class="content"><span class="tag">Entretenimiento · Billar ficticio</span><h2>Banda Verde</h2><p>Compará la disponibilidad por mesa y probá una reserva simulada que cruza medianoche.</p><a class="button" href="/demos/banda-verde">Probar Banda Verde</a></div></article>
-<article class="demo"><div class="image la-yapa"><img src="/demos/la-yapa/hero.svg" width="640" height="455" loading="lazy" alt="Canasta de almacén ilustrada"></div><div class="content"><span class="tag">Abarrotes · Almacén ficticio</span><h2>La Yapa</h2><p>Armá la compra semanal, probá retiro o entrega y revisá el stock desde el panel de ejemplo.</p><a class="button" href="/demos/la-yapa">Probar La Yapa</a></div></article>
-<article class="demo"><div class="image patitas-del-barrio"><img src="/demos/patitas-del-barrio/hero.svg" width="640" height="455" loading="lazy" alt="Perro con pañuelo lila"></div><div class="content"><span class="tag">Mascotas · Tienda ficticia</span><h2>Patitas del Barrio</h2><p>Armá una bolsa de productos o probá agendar baño y corte desde la misma tienda.</p><a class="button" href="/demos/patitas-del-barrio">Probar Patitas del Barrio</a></div></article>
-<article class="demo"><div class="image kilometro-cero"><img src="/demos/kilometro-cero/moto.svg" width="680" height="500" loading="lazy" alt="Moto de taller ilustrada"></div><div class="content"><span class="tag">Servicios · Taller de motos ficticio</span><h2>Kilómetro 0</h2><p>Solicitá una revisión o una cotización. Cambiá a la vista del taller para ver cómo se gestiona la solicitud.</p><a class="button" href="/demos/kilometro-cero">Probar Kilómetro 0</a></div></article>
-<article class="demo"><div class="image nails"><img src="/demos/cereza-estudio/cereza.svg" width="660" height="510" loading="lazy" alt="Esmalte rojo cereza y muestras de decoración de uñas"></div><div class="content"><span class="tag">Belleza · Estudio de uñas ficticio</span><h2>Cereza Estudio</h2><p>Reservá una manicura, sumale nail art o armá una compra de esmaltes y accesorios. Probá la agenda y los pedidos desde el panel de ejemplo.</p><a class="button" href="/demos/cereza-estudio">Probar Cereza Estudio</a></div></article>
-</main><footer><div class="wrap"><a href="/">Volver a MaxiNego</a></div></footer></body></html>
+:root{
+  color-scheme:light;--page:#f8f9fa;--header:#ffffffef;--surface:#fff;--ink:#14213d;--muted:#475569;--line:#e2e8f0;
+  --hero:#f4f8ff;--hero-bottom:#eef3ff;--hero-line:#dbeafe;--halo-left:#3b82f61c;--halo-right:#7c3aed1c;--dot:#2563eb16;
+  --accent:#1d4ed8;--grad-start:#1769ff;--grad-middle:#2563eb;--grad-end:#7c3aed;--pill-bg:#eff6ff;--pill-line:#bfdbfe;
+  --button:#145ae3;--button-hover:#0f4dc2;--button-text:#fff;--focus:#2563eb;--shadow:0 14px 38px -25px #1e3a8a50;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;--page:#080d1a;--header:#080d1af2;--surface:#0d162b;--ink:#f8fafc;--muted:#cbd5e1;--line:#1c2a47;
+  --hero:#080d1f;--hero-bottom:#03050d;--hero-line:#1a2d51;--halo-left:#22d3ee1f;--halo-right:#2563eb35;--dot:#2563eb32;
+  --accent:#a5d8ff;--grad-start:#22d3ee;--grad-middle:#60a5fa;--grad-end:#a5b4fc;--pill-bg:#102145;--pill-line:#234777;
+  --button:#1d4ed8;--button-hover:#1e40af;--button-text:#fff;--focus:#67e8f9;--shadow:0 17px 46px -24px #000b;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-size:1rem;line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+a:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+h1,h2,h3,p{margin:0}
+[hidden]{display:none!important}
+.wrap{width:min(100% - 2rem,76rem);margin-inline:auto}
+.skip{position:fixed;top:8px;left:8px;z-index:10;background:var(--surface);padding:8px 12px;border-radius:8px;transform:translateY(-150%)}
+.skip:focus{transform:translateY(0)}
+.site-header{position:sticky;z-index:4;top:0;background:var(--header);border-bottom:1px solid var(--line);backdrop-filter:blur(14px)}
+.header-row{display:flex;align-items:center;justify-content:space-between;min-height:64px;gap:.65rem}
+.brand{display:inline-flex;align-items:center;gap:.625rem;flex:none}
+.brand img{display:block}
+.brand-copy{display:grid}
+.wordmark{font-size:1rem;font-weight:800;line-height:1.16;letter-spacing:-.028em;display:flex;align-items:center;gap:.4rem}
+.wordmark::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--grad-middle)}
+.brand-note{font-size:.6875rem;line-height:1.3;color:var(--muted);margin-top:2px}
+.header-actions,.links,.hero-actions{display:flex;align-items:center;gap:.55rem}
+.nav-link{display:inline-flex;align-items:center;min-height:44px;padding:0 .75rem;border-radius:.55rem;font-size:.875rem;font-weight:650;color:var(--muted)}
+.nav-link:hover,.nav-link[aria-current]{color:var(--accent);background:var(--pill-bg)}
+.theme-toggle{width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--line);border-radius:.75rem;color:var(--accent);background:var(--surface);cursor:pointer}
+.theme-toggle svg{width:19px;height:19px}
+.theme-toggle .sun,:root[data-theme="dark"] .theme-toggle .moon{display:none}
+:root[data-theme="dark"] .theme-toggle .sun{display:block}
+main{padding:clamp(1rem,3vw,2rem) 0 clamp(3rem,6vw,5rem)}
+.hero{position:relative;isolation:isolate;overflow:hidden;border:1px solid var(--hero-line);border-radius:clamp(1.5rem,3vw,2.5rem);padding:clamp(1.5rem,5vw,4rem);box-shadow:var(--shadow);background:radial-gradient(ellipse at 0 0,var(--halo-left),transparent 40%),radial-gradient(ellipse at 100% 40%,var(--halo-right),transparent 62%),linear-gradient(160deg,var(--hero),var(--hero-bottom))}
+.hero::before{content:"";position:absolute;z-index:-1;inset:0;background-image:radial-gradient(var(--dot) 1px,transparent 1px);background-size:32px 32px;pointer-events:none}
+.eyebrow,.tag{color:var(--accent);background:var(--pill-bg);border:1px solid var(--pill-line);border-radius:999px;font-size:.75rem;font-weight:750;display:inline-flex;align-items:center;gap:.5rem;padding:.27rem .75rem}
+.eyebrow::before{content:"";background:var(--grad-middle);width:7px;height:7px;border-radius:50%}
+h1{font-weight:900;letter-spacing:-.05em;font-size:clamp(2.15rem,5.35vw,4rem);line-height:1.08;margin:.85rem 0;max-width:17ch}
+.gradient-word{color:var(--grad-middle)}
+@supports (background-clip:text){.gradient-word{background:linear-gradient(90deg,var(--grad-start),var(--grad-middle),var(--grad-end));background-clip:text;color:transparent}}
+.intro{max-width:55ch;color:var(--muted);font-size:clamp(.97rem,2vw,1.12rem)}
+.hero-actions{flex-wrap:wrap;gap:.7rem;margin-top:1.35rem}
+.button{display:inline-flex;align-items:center;justify-content:center;gap:.55rem;min-height:48px;padding:.56rem .95rem;border-radius:.75rem;background:var(--button);color:var(--button-text);font-size:.88rem;font-weight:750;line-height:1.3;text-align:center;transition:background-color .16s,box-shadow .16s}
+.button:hover{background:var(--button-hover);box-shadow:0 4px 14px #2563eb36}
+.button.secondary{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+.button.secondary:hover{color:var(--accent)}
+.header-actions .button{min-height:44px}
+#galeria{scroll-margin-top:5.25rem;margin-top:clamp(1.8rem,4vw,3.25rem)}
+.section-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:.5rem 1rem;flex-wrap:wrap;margin-bottom:1rem}
+.section-heading h2{letter-spacing:-.04em;font-size:clamp(1.55rem,3.25vw,2.25rem);line-height:1.15}
+.section-heading p{color:var(--muted);font-size:.9rem}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.9rem,2.1vw,1.35rem)}
+.demo{display:flex;min-width:0;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:1.35rem;background:var(--surface);box-shadow:var(--shadow)}
+.image{background:#a92324;display:grid;place-items:center;grid-template: minmax(0,1fr) / minmax(0,1fr);aspect-ratio:1.8;padding:.65rem;overflow:hidden}
+.image :is(img,svg){display:block;width:100%;height:100%;min-height:0;max-width:100%;max-height:100%;object-fit:contain}
+.image.barber{background:#211c17}.image.fashion{background:#dfe6ca;color:#607552}.image.fashion svg{max-width:68%;transform:rotate(-9deg);filter:drop-shadow(8px 10px 5px #31452d30)}
+.image.flower{background:#f4dadd}.image.hardware{background:#193b34}.image.bakery{background:#f7dde1}
+.image.event{background:#e8f0db}.image.billiard{background:#133d31}.image.la-yapa{background:#f7e9c7}
+.image.patitas-del-barrio{background:#e9d4ff}.image.kilometro-cero{background:#25282d}.image.nails{background:#fbd7e2}
+.content{padding:clamp(.9rem,2vw,1.25rem);display:flex;flex-direction:column;align-items:flex-start;flex:1}
+.tag{padding:.15rem .6rem}
+.content h3{font-size:clamp(1.2rem,3vw,1.55rem);letter-spacing:-.036em;margin:.4rem 0 .15rem;line-height:1.2}
+.content p{font-size:.94rem;color:var(--muted);margin-bottom:1rem}
+.content .button{margin-top:auto}
+.site-footer{border-top:1px solid var(--line);background:var(--header);color:var(--muted);font-size:.83rem}
+.footer-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding-block:1.45rem}
+.footer-brand{display:flex;align-items:center;gap:.65rem}
+.footer-brand strong{display:block;color:var(--ink)}
+.footer-row a{text-decoration:underline;text-underline-offset:4px;padding:.55rem 0}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.links .home-link{display:none}}
+@media(max-width:570px){.grid{grid-template-columns:minmax(0,1fr)}.links,.brand-note{display:none}.header-actions{gap:.4rem}.wrap{width:calc(100% - 1.5rem)}.hero-actions .button{flex:1 1 9rem}.footer-row{flex-wrap:wrap}.image{aspect-ratio:1.95}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+@media(forced-colors:active){.gradient-word{color:CanvasText;background:none}.button{border:1px solid LinkText}}
+</style>
+</head>
+<body>
+<a class="skip" href="#principal">Saltar al contenido</a>
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="/" aria-label="MAXINEGO, inicio">
+      <img src="/icon.svg" width="36" height="36" alt="">
+      <span class="brand-copy"><strong class="wordmark">MAXINEGO</strong><span class="brand-note">Plataforma para Comercios y Negocios Locales</span></span>
+    </a>
+    <div class="header-actions">
+      <nav class="links" aria-label="Navegación principal"><a class="nav-link home-link" href="/">Inicio</a><a class="nav-link" href="/demos" aria-current="page">Demos</a></nav>
+      <button class="theme-toggle" type="button" id="theme-toggle" aria-label="Modo oscuro" aria-pressed="true" hidden>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M20.8 14.1a9 9 0 0 1-10.9-10.9 9 9 0 1 0 10.9 10.9Z"/></svg>
+      </button>
+      <a class="button" href="/#contacto">Crear mi tienda</a>
+    </div>
+  </div>
+</header>
+<main id="principal" class="wrap">
+  <section class="hero" aria-labelledby="titulo">
+    <p class="eyebrow">Demostraciones interactivas</p>
+    <h1 id="titulo">Probá una <span class="gradient-word">tienda digital</span> como la tuya.</h1>
+    <p class="intro">Explorá catálogos, armá un pedido o reservá un turno. Después, abrí el panel de ejemplo para ver cómo lo gestiona el comercio.</p>
+    <div class="hero-actions"><a class="button" href="#galeria">Explorar demos <span aria-hidden="true">→</span></a><a class="button secondary" href="/">Volver al inicio</a></div>
+  </section>
+  <section id="galeria" aria-labelledby="galeria-titulo">
+    <div class="section-heading"><h2 id="galeria-titulo">12 tiendas de ejemplo</h2><p>Negocios ficticios. Sin pedidos, citas ni cobros reales.</p></div>
+    <div class="grid">
+      <article class="demo"><div class="image"><img loading="lazy" decoding="async" src="/demos/la-plancha/burger.svg" width="620" height="500" alt="Ilustración de hamburguesa doble"></div><div class="content"><span class="tag">Gastronomía · Tienda ficticia</span><h3>La Plancha Burger</h3><p>Elegí una burger, sumale extras o probá los estados, banners, ubicación y redes en el panel de ejemplo.</p><a class="button" href="/demos/la-plancha">Probar La Plancha Burger</a></div></article>
+      <article class="demo"><div class="image barber"><img loading="lazy" decoding="async" src="/demos/filo-norte/chair.svg" width="600" height="530" alt="Sillón clásico de barbería"></div><div class="content"><span class="tag">Servicios · Barbería ficticia</span><h3>Filo Norte Barbería</h3><p>Elegí un servicio, un profesional y un turno ficticio. Después, confirmá o rechazá la solicitud desde la agenda de ejemplo.</p><a class="button" href="/demos/filo-norte">Probar Filo Norte Barbería</a></div></article>
+      <article class="demo"><div class="image fashion"><svg viewBox="0 0 360 310" role="img" aria-label="Ilustración de sobrecamisa verde oliva"><use href="/demos/trama-urbana/garments.svg#jacket"/></svg></div><div class="content"><span class="tag">Moda · Tienda ficticia</span><h3>Trama Urbana</h3><p>Compará tallas y colores, armá una bolsa de ejemplo y probá cómo se ven los estados, banners, ubicación y redes en la vitrina.</p><a class="button" href="/demos/trama-urbana">Probar Trama Urbana</a></div></article>
+      <article class="demo"><div class="image flower"><img loading="lazy" decoding="async" src="/demos/petalo-de-barrio/flores.svg" width="500" height="480" alt="Ilustración de un ramo de flores rosadas"></div><div class="content"><span class="tag">Regalos · Floristería ficticia</span><h3>Pétalo de Barrio</h3><p>Elegí un ramo, agregá una dedicatoria y programá el retiro o la entrega. Revisá el pedido simulado en el panel de ejemplo.</p><a class="button" href="/demos/petalo-de-barrio">Probar Pétalo de Barrio</a></div></article>
+      <article class="demo"><div class="image hardware"><img loading="lazy" decoding="async" src="/demos/perno-y-plomo/workbench.svg" width="640" height="475" alt="Mesa de trabajo con herramientas y materiales"></div><div class="content"><span class="tag">Construcción · Ferretería ficticia</span><h3>Perno y Plomo</h3><p>Armá una lista por unidad, caja o metro. Simulá la cotización y revisala desde el panel de ejemplo.</p><a class="button" href="/demos/perno-y-plomo">Probar Perno y Plomo</a></div></article>
+      <article class="demo"><div class="image bakery"><img loading="lazy" decoding="async" src="/demos/miga-de-fiesta/torta.svg" width="640" height="510" alt="Torta decorada con lazos y cerezas"></div><div class="content"><span class="tag">Pastelería · Tienda ficticia</span><h3>Miga de Fiesta</h3><p>Personalizá una torta, elegí una fecha con cupo y simulá el encargo sin enviar mensajes reales.</p><a class="button" href="/demos/miga-de-fiesta">Probar Miga de Fiesta</a></div></article>
+      <article class="demo"><div class="image event"><img loading="lazy" decoding="async" src="/demos/patio-listo/patio.svg" width="640" height="470" alt="Carpa, mesas y sillas en un patio ilustrado"></div><div class="content"><span class="tag">Eventos · Alquiler ficticio</span><h3>Patio Listo</h3><p>Elegí fechas y cantidades de mobiliario. Compará el stock de todo el rango y simulá la solicitud.</p><a class="button" href="/demos/patio-listo">Probar Patio Listo</a></div></article>
+      <article class="demo"><div class="image billiard"><img loading="lazy" decoding="async" src="/demos/banda-verde/billar.svg" width="690" height="504" alt="Ilustración de una mesa de pool verde"></div><div class="content"><span class="tag">Entretenimiento · Billar ficticio</span><h3>Banda Verde</h3><p>Compará la disponibilidad por mesa y probá una reserva simulada que cruza medianoche.</p><a class="button" href="/demos/banda-verde">Probar Banda Verde</a></div></article>
+      <article class="demo"><div class="image la-yapa"><img src="/demos/la-yapa/hero.svg" width="640" height="455" loading="lazy" alt="Canasta de almacén ilustrada"></div><div class="content"><span class="tag">Abarrotes · Almacén ficticio</span><h3>La Yapa</h3><p>Armá la compra semanal, probá retiro o entrega y revisá el stock desde el panel de ejemplo.</p><a class="button" href="/demos/la-yapa">Probar La Yapa</a></div></article>
+      <article class="demo"><div class="image patitas-del-barrio"><img src="/demos/patitas-del-barrio/hero.svg" width="640" height="455" loading="lazy" alt="Perro con pañuelo lila"></div><div class="content"><span class="tag">Mascotas · Tienda ficticia</span><h3>Patitas del Barrio</h3><p>Armá una bolsa de productos o probá agendar baño y corte desde la misma tienda.</p><a class="button" href="/demos/patitas-del-barrio">Probar Patitas del Barrio</a></div></article>
+      <article class="demo"><div class="image kilometro-cero"><img src="/demos/kilometro-cero/moto.svg" width="680" height="500" loading="lazy" alt="Moto de taller ilustrada"></div><div class="content"><span class="tag">Servicios · Taller de motos ficticio</span><h3>Kilómetro 0</h3><p>Solicitá una revisión o una cotización. Cambiá a la vista del taller para ver cómo se gestiona la solicitud.</p><a class="button" href="/demos/kilometro-cero">Probar Kilómetro 0</a></div></article>
+      <article class="demo"><div class="image nails"><img src="/demos/cereza-estudio/cereza.svg" width="660" height="510" loading="lazy" alt="Esmalte rojo cereza y muestras de decoración de uñas"></div><div class="content"><span class="tag">Belleza · Estudio de uñas ficticio</span><h3>Cereza Estudio</h3><p>Reservá una manicura, sumale nail art o armá una compra de esmaltes y accesorios. Probá la agenda y los pedidos desde el panel de ejemplo.</p><a class="button" href="/demos/cereza-estudio">Probar Cereza Estudio</a></div></article>
+    </div>
+  </section>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-row">
+    <div class="footer-brand"><img src="/icon.svg" width="28" height="28" alt=""><div><strong>MAXINEGO</strong><p>Plataforma para comercios y negocios locales en Bolivia</p></div></div>
+    <a href="/#contacto">Creá tu tienda en MaxiNego</a>
+  </div>
+</footer>
+</body>
+</html>
