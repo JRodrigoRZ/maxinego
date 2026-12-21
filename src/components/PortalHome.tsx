@@ -26,7 +26,6 @@ import {
   Search,
   ExternalLink,
   HelpCircle,
-  ShieldCheck,
   Lock,
   Zap,
 } from 'lucide-react';
@@ -39,6 +38,7 @@ import { DashboardShowcaseSection } from './landing/DashboardShowcaseSection';
 import { ThreeStepsDemoSection } from './landing/ThreeStepsDemoSection';
 import { AgenteMaxShowcaseSection } from './landing/AgenteMaxShowcaseSection';
 import { PlanesPreciosSection } from './landing/PlanesPreciosSection';
+import { StoreDirectoryRail } from './landing/StoreDirectoryRail';
 import { trackCommercialEvent } from '../lib/commercialTrackingService';
 
 interface StoreCardMetadata {
@@ -149,12 +149,12 @@ function StoreCardLogo({ store }: { store: Store }) {
 
   if (!hasFailed && currentSrc) {
     return (
-      <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200/90 dark:border-slate-700/70 shadow-xs overflow-hidden flex items-center justify-center p-1.5 shrink-0 group-hover:scale-105 transition-transform duration-200">
+      <div className="w-10 h-10 rounded-lg bg-white border border-slate-200/90 dark:border-slate-700/70 shadow-xs overflow-hidden flex items-center justify-center p-1 shrink-0">
         <img
           src={currentSrc}
           alt={`Logotipo oficial de ${store.name}`}
-          width={56}
-          height={56}
+          width={40}
+          height={40}
           decoding="async"
           className="w-full h-full object-contain"
           onError={handleImageError}
@@ -165,7 +165,7 @@ function StoreCardLogo({ store }: { store: Store }) {
   }
 
   return (
-    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-blue-700 text-white font-black text-xl flex items-center justify-center shadow-md shrink-0 group-hover:scale-105 transition-transform duration-200">
+    <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-600 via-indigo-600 to-blue-700 text-white font-black text-base flex items-center justify-center shadow-md shrink-0">
       {store.name.slice(0, 2).toUpperCase()}
     </div>
   );
@@ -2228,7 +2228,7 @@ export const PortalHome: React.FC = () => {
       {/* ========================================================================= */}
       <section
         id="carrusel-comercios"
-        className="w-full space-y-3 md:space-y-8 scroll-mt-20"
+        className="w-full space-y-2.5 md:space-y-4 scroll-mt-20"
       >
         {/* Anclas de compatibilidad para enlaces del Navbar y botones */}
         <div id="descubre-tiendas" className="scroll-mt-20" />
@@ -2237,15 +2237,6 @@ export const PortalHome: React.FC = () => {
         {/* Encabezado comercial de la vitrina con explicación de tiendas independientes */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="max-w-3xl space-y-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-bold tracking-wider text-blue-600 dark:text-blue-400 uppercase">
-                Vitrina de Comercios Locales
-              </span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/70 dark:border-emerald-800/50">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Tiendas 100% Independientes</span>
-              </span>
-            </div>
             <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
               Comercios en MAXINEGO
             </h2>
@@ -2259,30 +2250,8 @@ export const PortalHome: React.FC = () => {
           </span>
         </div>
 
-        {/* Barra de 3 Atributos de Independencia */}
-        <div className="hidden md:grid md:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-slate-50/90 dark:bg-[#0c152a] border border-slate-200/80 dark:border-[#1c2a47] text-xs text-slate-700 dark:text-slate-300">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <StoreIcon className="w-3.5 h-3.5" />
-            </div>
-            <span className="font-semibold">Vitrina exclusiva para cada negocio</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Package className="w-3.5 h-3.5" />
-            </div>
-            <span className="font-semibold">Catálogo y pedidos independientes</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-indigo-100 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-3.5 h-3.5" />
-            </div>
-            <span className="font-semibold">Sin cruce entre comercios</span>
-          </div>
-        </div>
-
         {/* Filtros de Rubro */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full items-center gap-2 overflow-x-auto pb-1">
           {[
             { id: 'todos', label: 'Todos los comercios' },
             { id: 'restaurante', label: 'Gastronomía & Restaurante' },
@@ -2295,8 +2264,9 @@ export const PortalHome: React.FC = () => {
               <button
                 key={filtro.id}
                 type="button"
-                onClick={() => setRubroFiltro(filtro.id as any)}
-                className={`min-h-11 md:min-h-0 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-1.5 ${
+                onClick={() => setRubroFiltro(filtro.id as typeof rubroFiltro)}
+                aria-pressed={isActive}
+                className={`shrink-0 whitespace-nowrap min-h-11 md:min-h-0 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-1.5 ${
                   isActive
                     ? 'bg-slate-900 text-white dark:bg-blue-600 dark:text-white border-slate-900 dark:border-blue-500 shadow-xs'
                     : 'bg-white dark:bg-[#0d162b] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#1c2a47] hover:bg-slate-100 dark:hover:bg-[#132042] hover:text-slate-900 dark:hover:text-white'
@@ -2310,17 +2280,9 @@ export const PortalHome: React.FC = () => {
 
         {/* Listado de Tarjetas de Comercios */}
         {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="rounded-2xl bg-white dark:bg-[#0d162b] border border-slate-200 dark:border-[#1c2a47] p-6 animate-pulse space-y-4"
-              >
-                <div className="h-14 bg-slate-100 dark:bg-[#16223b] rounded-xl" />
-                <div className="h-4 bg-slate-100 dark:bg-[#16223b] rounded w-1/3" />
-                <div className="h-5 bg-slate-100 dark:bg-[#16223b] rounded w-2/3" />
-                <div className="h-10 bg-slate-100 dark:bg-[#16223b] rounded-xl mt-4" />
-              </div>
+          <div className="flex max-w-full gap-3 overflow-hidden py-1" aria-label="Cargando comercios" role="status">
+            {[1, 2, 3, 4, 5].map(i => (
+              <div key={i} aria-hidden="true" className="h-[70px] w-48 shrink-0 rounded-xl border border-slate-200 bg-white dark:border-[#233657] dark:bg-[#0c152a] sm:w-56" />
             ))}
           </div>
         ) : stores.length === 0 ? (
@@ -2358,92 +2320,22 @@ export const PortalHome: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {comerciosFiltrados.map((store) => {
-              const meta = getCardMetadata(store);
-
-              return (
-                <div
-                  key={store.id}
-                  className="rounded-2xl bg-white dark:bg-[#0c152a] border border-slate-200/90 dark:border-[#1c2a47] p-3.5 md:p-6 flex flex-col justify-between gap-2.5 md:gap-5 transition-all duration-200 hover:shadow-xl hover:border-blue-400 dark:hover:border-blue-500/70 group hover:-translate-y-1 relative"
-                >
-                  {/* Encabezado e Identidad Clara de Tienda Independiente */}
-                  <div className="space-y-2 md:space-y-4">
-                    {/* Barra Superior de la Tarjeta con Etiqueta de Tienda Independiente */}
-                    <div className="hidden md:flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60">
-                        <ShieldCheck className="w-3 h-3 text-blue-500" />
-                        <span>Tienda independiente</span>
-                      </span>
-
-                      <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${meta.accentBg} ${meta.accentBorder} ${meta.accentText}`}>
-                        {meta.badge}
-                      </span>
-                    </div>
-
-                    {/* Logo/Avatar Principal y Nombre Destacado */}
-                    <div className="flex items-start gap-3.5">
-                      <StoreCardLogo store={store} />
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                          {store.name}
-                        </h3>
-                        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 truncate flex items-center gap-1.5">
-                          <Tag className="w-3 h-3 text-blue-500 shrink-0" />
-                          <span>{meta.cat}</span>
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Ficha de Independencia: Enlace propio y catálogo individual */}
-                    <div className="hidden md:block p-3 rounded-xl bg-slate-50/90 dark:bg-[#081022] border border-slate-100 dark:border-[#16233f] text-xs space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                        <span className="flex items-center gap-1.5 truncate">
-                          <Lock className="w-3 h-3 text-emerald-500 shrink-0" />
-                          <span className="truncate">maxinego.app/tienda/{store.slug}</span>
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 pt-1.5 border-t border-slate-200/50 dark:border-white/5">
-                        <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                          <span>Catálogo propio</span>
-                        </span>
-                        <span className="text-slate-400 dark:text-slate-400 text-[10px] font-medium">
-                          Sin cruce entre comercios
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Acciones y Entrada Clara a la Tienda Específica */}
-                  <div className="pt-3 border-t border-slate-100 dark:border-[#16223b] space-y-2">
-                    <div className="hidden md:flex text-[11px] font-medium text-slate-500 dark:text-slate-400 items-center justify-between">
-                      <span className="truncate">Explora la vitrina de {store.name}</span>
-                      <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold shrink-0">100% directa</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        trackCommercialEvent('click_ver_tienda_catalogo', {
-                          storeSlug: store.slug,
-                          storeName: store.name,
-                          origin: 'vitrina_card',
-                        });
-                        navigate(`/tienda/${store.slug}`);
-                      }}
-                      className="w-full min-h-11 md:min-h-0 py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-between cursor-pointer bg-slate-900 hover:bg-blue-600 text-white dark:bg-[#152342] dark:hover:bg-blue-600 dark:border dark:border-[#22355e] shadow-xs active:scale-[0.99] group/btn"
-                    >
-                      <span className="flex items-center gap-2">
-                        <StoreIcon className="w-3.5 h-3.5 text-blue-400 group-hover/btn:scale-110 transition-transform" />
-                        <span>Ver tienda y catálogo</span>
-                      </span>
-                      <ChevronRight className="w-4 h-4 transition-transform group-hover/btn:translate-x-1" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <StoreDirectoryRail
+            key={rubroFiltro}
+            stores={comerciosFiltrados}
+            category={store => getCardMetadata(store).cat}
+            logo={store => <StoreCardLogo store={store} />}
+            onOpen={(store, event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented || !store.slug) return;
+              event.preventDefault();
+              trackCommercialEvent('click_ver_tienda_catalogo', {
+                storeSlug: store.slug,
+                storeName: store.name,
+                origin: 'vitrina_card',
+              });
+              navigate(`/tienda/${store.slug}`);
+            }}
+          />
         )}
       </section>
 
