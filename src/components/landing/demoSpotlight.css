@@ -1,0 +1,43 @@
+.demo-spotlight__card {
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  grid-template-columns: minmax(0, 1fr) clamp(4.9rem, 23vw, 9.2rem);
+  min-height: 11.6rem;
+  border-color: color-mix(in srgb, var(--demo-accent) 58%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--demo-accent) 13%, transparent),
+              0 7px 18px -9px color-mix(in srgb, var(--demo-accent) 40%, transparent);
+  animation: demo-spotlight-in 280ms cubic-bezier(.18,.72,.24,1) both;
+}
+.demo-spotlight__card::before {
+  content: '';
+  position: absolute;
+  height: 2px;
+  inset: 0 0 auto;
+  background: linear-gradient(90deg, transparent, var(--demo-accent) 45%, transparent);
+  pointer-events: none;
+}
+.demo-spotlight__art {
+  display: grid;
+  place-items: center;
+  padding: .45rem;
+  background-image: linear-gradient(145deg, color-mix(in srgb, var(--demo-accent) 17%, transparent), transparent 70%);
+}
+.demo-spotlight__art img, .demo-spotlight__art svg {
+  width: 100%;
+  max-height: 8.3rem;
+  object-fit: contain;
+}
+@media (min-width: 640px) {
+  .demo-spotlight__card { min-height: 10.7rem; }
+}
+@media (max-width: 380px) {
+  .demo-spotlight__card { min-height: 13rem; }
+}
+@keyframes demo-spotlight-in {
+  from { opacity: .78; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-spotlight__card { animation: none; }
+}

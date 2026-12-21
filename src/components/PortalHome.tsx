@@ -26,7 +26,9 @@ import { getPublicStores } from '../lib/multiTenantService';
 import { Store, StoreType } from '../types';
 import { ContactSection } from './ContactSection';
 import { DashboardShowcaseSection } from './landing/DashboardShowcaseSection';
-import { FeaturedStoreDemo, ThreeStepsDemoSection } from './landing/ThreeStepsDemoSection';
+import { ThreeStepsDemoSection } from './landing/ThreeStepsDemoSection';
+import { DemoSpotlight } from './landing/DemoSpotlight';
+import { MotionToggle, useMotionPreference } from './landing/MotionToggle';
 import { AgenteMaxShowcaseSection } from './landing/AgenteMaxShowcaseSection';
 import { PlanesPreciosSection } from './landing/PlanesPreciosSection';
 import { StoreDirectoryRail } from './landing/StoreDirectoryRail';
@@ -461,6 +463,8 @@ export const PortalHome: React.FC = () => {
   const { navigate } = useRouter();
   const [stores, setStores] = useState<Store[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [landingMotionPaused, setLandingMotionPaused] = useState(false);
+  const reduceLandingMotion = useMotionPreference();
   const [rubroFiltro, setRubroFiltro] = useState<'todos' | 'restaurante' | 'moda' | 'servicios' | 'general'>('todos');
   useEffect(() => {
     let mounted = true;
@@ -1256,7 +1260,7 @@ export const PortalHome: React.FC = () => {
       {/* ========================================================================= */}
       <ThreeStepsDemoSection />
 
-      <FeaturedStoreDemo />
+      <DemoSpotlight paused={landingMotionPaused} />
 
       <div id="capacidades" className="scroll-mt-24">
         <DashboardShowcaseSection />
@@ -1300,9 +1304,19 @@ export const PortalHome: React.FC = () => {
             </p>
           </div>
 
+          <div className="flex items-center gap-1.5 self-start sm:self-auto">
           <span className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50 self-start sm:self-auto shadow-2xs shrink-0">
             {stores.length} {stores.length === 1 ? 'comercio activo' : 'comercios activos'}
           </span>
+            {!reduceLandingMotion && (
+              <MotionToggle
+                id="control-movimiento-portada"
+                paused={landingMotionPaused}
+                subject="demos y tiendas"
+                onToggle={() => setLandingMotionPaused(value => !value)}
+              />
+            )}
+          </div>
         </div>
 
         {/* Filtros de Rubro */}
@@ -1378,6 +1392,7 @@ export const PortalHome: React.FC = () => {
           <React.Fragment key={rubroFiltro}>
             <StoreDirectoryRail<Store>
               stores={comerciosFiltrados}
+              paused={landingMotionPaused}
               category={store => getCardMetadata(store).cat}
               logo={store => <StoreCardLogo store={store} />}
               onOpen={(store, event) => {
