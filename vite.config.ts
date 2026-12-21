@@ -3,12 +3,14 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+import {homeSharePlugin} from './scripts/home-share.mjs';
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      homeSharePlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [

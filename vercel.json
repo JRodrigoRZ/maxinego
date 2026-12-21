@@ -202,6 +202,15 @@
       "destination": "/api/$1"
     },
     {
+      "source": "/",
+      "missing": [
+        { "type": "query", "key": "pwa_slug" },
+        { "type": "query", "key": "tienda" },
+        { "type": "query", "key": "pwa_admin" }
+      ],
+      "destination": "/assets/share/home.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
