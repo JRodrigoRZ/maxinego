@@ -984,13 +984,13 @@ export const PortalHome: React.FC = () => {
   }, [stores, rubroFiltro]);
 
   return (
-    <main id="main-content" tabIndex={-1} className="w-full space-y-12 sm:space-y-16 lg:space-y-20 focus:outline-none">
+    <main id="main-content" tabIndex={-1} className="w-full space-y-8 sm:space-y-16 lg:space-y-20 focus:outline-none">
       {/* ========================================================================= */}
       {/* 1. HERO — "Tu comercio local, ahora en digital."                           */}
       {/* ========================================================================= */}
       <section
         id="hero-section"
-        className="w-full relative rounded-3xl sm:rounded-[2.5rem] overflow-hidden bg-[#F4F8FF] dark:bg-gradient-to-b dark:from-[#080d1f] dark:via-[#050916] dark:to-[#03050d] border border-blue-100/90 dark:border-blue-900/35 shadow-xl shadow-blue-900/5 dark:shadow-2xl p-6 sm:p-8 md:p-10 lg:p-12 xl:p-14 text-slate-900 dark:text-white transition-colors"
+        className="w-full relative rounded-3xl sm:rounded-[2.5rem] overflow-hidden bg-[#F4F8FF] dark:bg-gradient-to-b dark:from-[#080d1f] dark:via-[#050916] dark:to-[#03050d] border border-blue-100/90 dark:border-blue-900/35 shadow-xl shadow-blue-900/5 dark:shadow-2xl p-4 sm:p-8 md:p-10 lg:p-12 xl:p-14 text-slate-900 dark:text-white transition-colors"
       >
         {/* Luces y Halos Ambientales: Atenuados y suaves en modo claro, intensos de neón en modo oscuro */}
         <div className="absolute -top-32 -left-32 w-96 h-96 bg-blue-400/10 dark:bg-cyan-500/20 rounded-full blur-[110px] pointer-events-none" />
@@ -1085,9 +1085,9 @@ export const PortalHome: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 sm:gap-12 lg:gap-10 xl:gap-14 items-center relative z-10">
           {/* Columna Izquierda: Mensaje Comercial Claro, Directo y de Gran Escala */}
-          <div className="lg:col-span-6 space-y-6 sm:space-y-7 text-left">
+          <div className="lg:col-span-6 space-y-4 sm:space-y-7 text-left">
             {/* 1. Distintivo de identidad / Kicker elegante */}
-            <div className="hero-anim-item-1 inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-blue-50/90 dark:bg-blue-950/70 border border-blue-200/80 dark:border-cyan-400/35 text-blue-700 dark:text-cyan-300 text-xs font-semibold tracking-wide shadow-2xs dark:shadow-[0_0_15px_rgba(34,211,238,0.2)] backdrop-blur-md">
+            <div className="hero-anim-item-1 hidden sm:inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-blue-50/90 dark:bg-blue-950/70 border border-blue-200/80 dark:border-cyan-400/35 text-blue-700 dark:text-cyan-300 text-xs font-semibold tracking-wide shadow-2xs dark:shadow-[0_0_15px_rgba(34,211,238,0.2)] backdrop-blur-md">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-600 dark:bg-cyan-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-600 dark:bg-cyan-400" />
@@ -1099,7 +1099,7 @@ export const PortalHome: React.FC = () => {
             </div>
 
             {/* 2. Titular Principal (Máximo contraste y legibilidad inmediata en Modo Claro y Modo Oscuro) */}
-            <h1 className="hero-anim-item-2 text-3xl sm:text-4xl lg:text-5xl xl:text-[3.25rem] font-black tracking-tight text-[#14213D] dark:text-white leading-[1.12]">
+            <h1 className="hero-anim-item-2 text-[1.75rem] min-[390px]:text-3xl sm:text-4xl lg:text-5xl xl:text-[3.25rem] font-black tracking-tight text-[#14213D] dark:text-white leading-[1.12]">
               Tu negocio con{' '}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#1769FF] via-[#2563EB] to-[#7C3AED] dark:from-cyan-400 dark:via-blue-400 dark:to-indigo-300 dark:drop-shadow-[0_0_25px_rgba(56,189,248,0.35)]">
                 tienda digital propia,
@@ -1135,7 +1135,7 @@ export const PortalHome: React.FC = () => {
             </div>
 
             {/* 5. Pilares de valor comercial interactivos con el mockup */}
-            <div className="hero-anim-item-5 pt-3 border-t border-slate-200/80 dark:border-slate-800/80">
+            <div className="hero-anim-item-5 hidden sm:block pt-3 border-t border-slate-200/80 dark:border-slate-800/80">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
                 {/* Pilar 1: Marca propia */}
                 <div
@@ -1256,7 +1256,7 @@ export const PortalHome: React.FC = () => {
 
           {/* Columna Derecha: Mockup de Computadora Portátil / Laptop con Badges Flotantes */}
           <div
-            className="lg:col-span-6 relative hero-anim-mockup w-full max-w-xl mx-auto lg:max-w-none pt-4 lg:pt-0"
+            className="hidden md:block lg:col-span-6 relative hero-anim-mockup w-full max-w-xl mx-auto lg:max-w-none pt-4 lg:pt-0"
             onMouseEnter={() => setIsHeroPaused(true)}
             onMouseLeave={() => setIsHeroPaused(false)}
           >
@@ -1600,13 +1600,13 @@ export const PortalHome: React.FC = () => {
       </section>
 
       {/* Divisor Visual Sutil */}
-      <div className="w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
+      <div className="hidden sm:block w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
 
       {/* ========================================================================= */}
       {/* BLOQUE 1: ¿QUÉ ES MAXINEGO?                                               */}
       {/* Propósito comercial claro, sin repetir WhatsApp/0% comisiones del Hero     */}
       {/* ========================================================================= */}
-      <section id="que-es-maxinego" className="w-full space-y-6 sm:space-y-8 scroll-mt-20">
+      <section id="que-es-maxinego" className="w-full space-y-3 md:space-y-8 scroll-mt-20">
         <div className="max-w-3xl space-y-2.5">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 text-xs font-bold uppercase tracking-wider">
             <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -1616,12 +1616,12 @@ export const PortalHome: React.FC = () => {
             ¿Qué es MAXINEGO?
           </h2>
           <p className="text-sm sm:text-base lg:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
-            MAXINEGO es la plataforma que permite a los comercios y negocios locales abrir su propia tienda en internet, exhibir sus catálogos con fotos y precios y conectar directamente con sus clientes de forma moderna, ágil y sin intermediarios.
+            Tu tienda tiene el nombre de tu negocio y un enlace propio. Tus clientes pueden ver lo que ofrecés sin instalar una app. MaxiNego no cobra comisión por venta; el plan se contrata por separado.
           </p>
         </div>
 
         {/* 3 Pilares distintivos sobre qué es MAXINEGO */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
+        <div className="hidden md:grid md:grid-cols-3 gap-5 sm:gap-6">
           <div className="p-6 rounded-2xl bg-white dark:bg-[#0d162b] border border-slate-200/80 dark:border-[#1c2a47] shadow-2xs hover:shadow-md hover:border-blue-300/80 dark:hover:border-blue-600/60 transition-all duration-200 space-y-3 group">
             <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800/60 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform">
               <StoreIcon className="w-6 h-6" />
@@ -1661,7 +1661,7 @@ export const PortalHome: React.FC = () => {
       </section>
 
       {/* Divisor Visual Sutil */}
-      <div className="w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
+      <div className="hidden sm:block w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
 
       {/* ========================================================================= */}
       {/* BLOQUE 2: ASÍ SE VE TU TIENDA                                             */}
@@ -2113,13 +2113,13 @@ export const PortalHome: React.FC = () => {
       </section>
 
       {/* Divisor Visual Sutil */}
-      <div className="w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
+      <div className="hidden sm:block w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
 
       {/* ========================================================================= */}
       {/* BLOQUE 3: FUNCIONALIDADES EXISTENTES                                      */}
       {/* Responde: ¿Qué puedo hacer con MAXINEGO? Sin duplicaciones                */}
       {/* ========================================================================= */}
-      <section id="capacidades" className="w-full space-y-6 sm:space-y-8 scroll-mt-20">
+      <section id="capacidades" className="hidden md:block w-full space-y-6 sm:space-y-8 scroll-mt-20">
         <div className="max-w-2xl space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 text-xs font-bold uppercase tracking-wider">
             <Package className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -2134,7 +2134,7 @@ export const PortalHome: React.FC = () => {
         </div>
 
         {/* Grilla Compacta de 3 Tarjetas de Administración */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
+        <div className="hidden md:grid md:grid-cols-3 gap-5 sm:gap-6">
           {/* Tarjeta 1: Productos */}
           <div className="p-6 sm:p-7 rounded-2xl bg-white dark:bg-[#0d162b] border border-slate-200/80 dark:border-[#1c2a47] shadow-2xs hover:shadow-md hover:border-blue-400/60 dark:hover:border-blue-500/60 transition-all duration-200 hover:-translate-y-0.5 space-y-3.5 group flex flex-col justify-between">
             <div className="space-y-3.5">
@@ -2183,7 +2183,7 @@ export const PortalHome: React.FC = () => {
       </section>
 
       {/* Divisor Visual Sutil */}
-      <div className="w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
+      <div className="hidden sm:block w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
 
       {/* ========================================================================= */}
       {/* MÓDULO 3: PRESENTACIÓN AUTÉNTICA DEL DASHBOARD EN LA LANDING              */}
@@ -2192,7 +2192,7 @@ export const PortalHome: React.FC = () => {
       <DashboardShowcaseSection />
 
       {/* Divisor Visual Sutil */}
-      <div className="w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
+      <div className="hidden sm:block w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
 
       {/* ========================================================================= */}
       {/* MÓDULO 4: DEMOSTRACIÓN VISUAL DE LOS 3 PASOS                              */}
@@ -2201,7 +2201,7 @@ export const PortalHome: React.FC = () => {
       <ThreeStepsDemoSection />
 
       {/* Divisor Visual Sutil */}
-      <div className="w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
+      <div className="hidden sm:block w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
 
       {/* ========================================================================= */}
       {/* MÓDULO 5: PRESENTACIÓN VISUAL DE AGENTE MAX                                */}
@@ -2210,7 +2210,7 @@ export const PortalHome: React.FC = () => {
       <AgenteMaxShowcaseSection />
 
       {/* Divisor Visual Sutil */}
-      <div className="w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
+      <div className="hidden sm:block w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
 
       {/* ========================================================================= */}
       {/* MÓDULO 6: PLANES, PRECIOS Y COMPARACIÓN COMERCIAL                          */}
@@ -2219,7 +2219,7 @@ export const PortalHome: React.FC = () => {
       <PlanesPreciosSection />
 
       {/* Divisor Visual Sutil */}
-      <div className="w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
+      <div className="hidden sm:block w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
 
       {/* ========================================================================= */}
       {/* BLOQUE 4: COMERCIOS EN MAXINEGO                                           */}
@@ -2228,7 +2228,7 @@ export const PortalHome: React.FC = () => {
       {/* ========================================================================= */}
       <section
         id="carrusel-comercios"
-        className="w-full space-y-6 sm:space-y-8 scroll-mt-20"
+        className="w-full space-y-3 md:space-y-8 scroll-mt-20"
       >
         {/* Anclas de compatibilidad para enlaces del Navbar y botones */}
         <div id="descubre-tiendas" className="scroll-mt-20" />
@@ -2250,7 +2250,7 @@ export const PortalHome: React.FC = () => {
               Comercios en MAXINEGO
             </h2>
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-              Descubre negocios locales en MAXINEGO. Cada comercio cuenta con su propia tienda digital, catálogo y experiencia de compra independiente, sin navegación directa hacia otros negocios desde su interior.
+              Explorá negocios locales. Cada comercio tiene su propio catálogo y atiende sus pedidos.
             </p>
           </div>
 
@@ -2260,7 +2260,7 @@ export const PortalHome: React.FC = () => {
         </div>
 
         {/* Barra de 3 Atributos de Independencia */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-slate-50/90 dark:bg-[#0c152a] border border-slate-200/80 dark:border-[#1c2a47] text-xs text-slate-700 dark:text-slate-300">
+        <div className="hidden md:grid md:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-slate-50/90 dark:bg-[#0c152a] border border-slate-200/80 dark:border-[#1c2a47] text-xs text-slate-700 dark:text-slate-300">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
               <StoreIcon className="w-3.5 h-3.5" />
@@ -2296,7 +2296,7 @@ export const PortalHome: React.FC = () => {
                 key={filtro.id}
                 type="button"
                 onClick={() => setRubroFiltro(filtro.id as any)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-1.5 ${
+                className={`min-h-11 md:min-h-0 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-1.5 ${
                   isActive
                     ? 'bg-slate-900 text-white dark:bg-blue-600 dark:text-white border-slate-900 dark:border-blue-500 shadow-xs'
                     : 'bg-white dark:bg-[#0d162b] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#1c2a47] hover:bg-slate-100 dark:hover:bg-[#132042] hover:text-slate-900 dark:hover:text-white'
@@ -2365,12 +2365,12 @@ export const PortalHome: React.FC = () => {
               return (
                 <div
                   key={store.id}
-                  className="rounded-2xl bg-white dark:bg-[#0c152a] border border-slate-200/90 dark:border-[#1c2a47] p-6 flex flex-col justify-between gap-5 transition-all duration-200 hover:shadow-xl hover:border-blue-400 dark:hover:border-blue-500/70 group hover:-translate-y-1 relative"
+                  className="rounded-2xl bg-white dark:bg-[#0c152a] border border-slate-200/90 dark:border-[#1c2a47] p-3.5 md:p-6 flex flex-col justify-between gap-2.5 md:gap-5 transition-all duration-200 hover:shadow-xl hover:border-blue-400 dark:hover:border-blue-500/70 group hover:-translate-y-1 relative"
                 >
                   {/* Encabezado e Identidad Clara de Tienda Independiente */}
-                  <div className="space-y-4">
+                  <div className="space-y-2 md:space-y-4">
                     {/* Barra Superior de la Tarjeta con Etiqueta de Tienda Independiente */}
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="hidden md:flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60">
                         <ShieldCheck className="w-3 h-3 text-blue-500" />
                         <span>Tienda independiente</span>
@@ -2396,7 +2396,7 @@ export const PortalHome: React.FC = () => {
                     </div>
 
                     {/* Ficha de Independencia: Enlace propio y catálogo individual */}
-                    <div className="p-3 rounded-xl bg-slate-50/90 dark:bg-[#081022] border border-slate-100 dark:border-[#16233f] text-xs space-y-1.5">
+                    <div className="hidden md:block p-3 rounded-xl bg-slate-50/90 dark:bg-[#081022] border border-slate-100 dark:border-[#16233f] text-xs space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
                         <span className="flex items-center gap-1.5 truncate">
                           <Lock className="w-3 h-3 text-emerald-500 shrink-0" />
@@ -2417,7 +2417,7 @@ export const PortalHome: React.FC = () => {
 
                   {/* Acciones y Entrada Clara a la Tienda Específica */}
                   <div className="pt-3 border-t border-slate-100 dark:border-[#16223b] space-y-2">
-                    <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                    <div className="hidden md:flex text-[11px] font-medium text-slate-500 dark:text-slate-400 items-center justify-between">
                       <span className="truncate">Explora la vitrina de {store.name}</span>
                       <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold shrink-0">100% directa</span>
                     </div>
@@ -2431,7 +2431,7 @@ export const PortalHome: React.FC = () => {
                         });
                         navigate(`/tienda/${store.slug}`);
                       }}
-                      className="w-full py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-between cursor-pointer bg-slate-900 hover:bg-blue-600 text-white dark:bg-[#152342] dark:hover:bg-blue-600 dark:border dark:border-[#22355e] shadow-xs active:scale-[0.99] group/btn"
+                      className="w-full min-h-11 md:min-h-0 py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-between cursor-pointer bg-slate-900 hover:bg-blue-600 text-white dark:bg-[#152342] dark:hover:bg-blue-600 dark:border dark:border-[#22355e] shadow-xs active:scale-[0.99] group/btn"
                     >
                       <span className="flex items-center gap-2">
                         <StoreIcon className="w-3.5 h-3.5 text-blue-400 group-hover/btn:scale-110 transition-transform" />
@@ -2448,13 +2448,13 @@ export const PortalHome: React.FC = () => {
       </section>
 
       {/* Divisor Visual Sutil */}
-      <div className="w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
+      <div className="hidden sm:block w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
 
       {/* ========================================================================= */}
       {/* BLOQUE 5: PREGUNTAS FRECUENTES (FAQ)                                      */}
       {/* Conserva todas las 6 preguntas y respuestas originales                    */}
       {/* ========================================================================= */}
-      <section id="faq" className="w-full space-y-6 sm:space-y-8 scroll-mt-20">
+      <section id="faq" className="w-full space-y-3 md:space-y-8 scroll-mt-20">
         <div className="max-w-2xl space-y-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 text-xs font-bold uppercase tracking-wider">
             <HelpCircle className="w-3.5 h-3.5" />
@@ -2538,7 +2538,7 @@ export const PortalHome: React.FC = () => {
       </section>
 
       {/* Divisor Visual Sutil */}
-      <div className="w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
+      <div className="hidden sm:block w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
 
       {/* ========================================================================= */}
       {/* BLOQUE 6: CIERRE COMERCIAL Y CONTACTO                                     */}

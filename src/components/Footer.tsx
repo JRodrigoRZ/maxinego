@@ -38,9 +38,9 @@ export const Footer: React.FC = () => {
           </span>
         </div>
       </div>
-      <nav aria-label="Información legal" className="mx-auto mt-4 flex max-w-7xl flex-wrap justify-center gap-x-6 gap-y-2">
-        <a className="underline underline-offset-4" href="/terminos-y-condiciones">Términos y Condiciones</a>
-        <a className="underline underline-offset-4" href="/privacidad">Política de Privacidad</a>
+      <nav aria-label="Información legal" className="mx-auto mt-4 flex max-w-7xl flex-wrap justify-center gap-x-4 sm:gap-x-6 gap-y-1 sm:gap-y-2">
+        <a className="inline-flex min-h-11 items-center px-1 sm:min-h-0 sm:px-0 underline underline-offset-4" href="/terminos-y-condiciones">Términos y Condiciones</a>
+        <a className="inline-flex min-h-11 items-center px-1 sm:min-h-0 sm:px-0 underline underline-offset-4" href="/privacidad">Política de Privacidad</a>
       </nav>
     </footer>
   );

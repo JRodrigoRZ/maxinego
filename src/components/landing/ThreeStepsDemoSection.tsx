@@ -43,7 +43,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
   return (
     <section
       id="como-funciona"
-      className="w-full space-y-8 sm:space-y-10 scroll-mt-20 py-2"
+      className="w-full space-y-3 md:space-y-10 scroll-mt-20 py-2"
       aria-label="Cómo funciona MAXINEGO en 3 pasos"
     >
       {/* ========================================================================= */}
@@ -58,7 +58,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
           Tu negocio en digital, en 3 pasos.
         </h2>
         <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-          Con MAXINEGO puedes presentar tus productos, compartir tu tienda y recibir pedidos directamente por WhatsApp.
+          Pedí el alta, prepará el catálogo y compartí tu enlace.
         </p>
       </div>
 
@@ -72,7 +72,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
           className="hidden lg:block absolute top-[138px] left-[15%] right-[15%] h-[2px] bg-gradient-to-r from-blue-400/40 via-[#7C3AED]/40 to-emerald-400/40 dark:from-blue-500/30 dark:via-purple-500/30 dark:to-emerald-500/30 pointer-events-none z-0"
         />
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-7 relative z-10">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 md:gap-7 relative z-10">
           
           {/* ===================================================================== */}
           {/* PASO 01: CREA TU TIENDA DIGITAL                                       */}
@@ -80,7 +80,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
           <div
             onMouseEnter={() => setActiveStepHover(1)}
             onMouseLeave={() => setActiveStepHover(null)}
-            className={`group rounded-3xl p-6 sm:p-7 border transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
+            className={`group rounded-2xl md:rounded-3xl p-4 md:p-7 border transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
               activeStepHover === 1
                 ? 'bg-white dark:bg-[#0d162b] border-[#1769FF]/50 dark:border-blue-500/60 shadow-[0_12px_30px_rgba(23,105,255,0.12)] dark:shadow-[0_12px_30px_rgba(37,99,235,0.2)] -translate-y-1'
                 : 'bg-white dark:bg-[#0c152a] border-slate-200/90 dark:border-[#1c2a47] shadow-sm hover:shadow-md'
@@ -89,7 +89,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
             {/* Halo de acento en el fondo */}
             <div className="absolute -top-16 -right-16 w-36 h-36 bg-blue-500/10 dark:bg-blue-600/15 rounded-full blur-2xl pointer-events-none" />
 
-            <div className="space-y-5">
+            <div className="space-y-2 md:space-y-5">
               {/* Encabezado del paso con número grande y badge */}
               <div className="flex items-center justify-between gap-3">
                 <span className="text-3xl sm:text-4xl font-black bg-gradient-to-br from-[#1769FF] to-[#7C3AED] bg-clip-text text-transparent tracking-tighter">
@@ -102,7 +102,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
               </div>
 
               {/* REPRESENTACIÓN VISUAL: Tienda digital tomando forma */}
-              <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-[#080f1e] border border-slate-200/80 dark:border-[#182642] space-y-3.5 transition-colors">
+              <div className="hidden md:block p-4 rounded-2xl bg-slate-50/90 dark:bg-[#080f1e] border border-slate-200/80 dark:border-[#182642] space-y-3.5 transition-colors">
                 {/* Cabecera de la tienda simulada con identidad oficial */}
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-black text-base flex items-center justify-center shadow-sm shrink-0 group-hover:scale-105 transition-transform duration-300">
@@ -167,7 +167,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
           <div
             onMouseEnter={() => setActiveStepHover(2)}
             onMouseLeave={() => setActiveStepHover(null)}
-            className={`group rounded-3xl p-6 sm:p-7 border transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
+            className={`group rounded-2xl md:rounded-3xl p-4 md:p-7 border transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
               activeStepHover === 2
                 ? 'bg-white dark:bg-[#0d162b] border-[#7C3AED]/50 dark:border-purple-500/60 shadow-[0_12px_30px_rgba(124,58,237,0.12)] dark:shadow-[0_12px_30px_rgba(147,51,234,0.2)] -translate-y-1'
                 : 'bg-white dark:bg-[#0c152a] border-slate-200/90 dark:border-[#1c2a47] shadow-sm hover:shadow-md'
@@ -176,7 +176,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
             {/* Halo de acento en el fondo */}
             <div className="absolute -top-16 -right-16 w-36 h-36 bg-purple-500/10 dark:bg-purple-600/15 rounded-full blur-2xl pointer-events-none" />
 
-            <div className="space-y-5">
+            <div className="space-y-2 md:space-y-5">
               {/* Encabezado del paso con número grande y badge */}
               <div className="flex items-center justify-between gap-3">
                 <span className="text-3xl sm:text-4xl font-black bg-gradient-to-br from-[#7C3AED] to-blue-600 bg-clip-text text-transparent tracking-tighter">
@@ -189,7 +189,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
               </div>
 
               {/* REPRESENTACIÓN VISUAL: Vista de catálogo organizado con productos y precios en Bs */}
-              <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-[#080f1e] border border-slate-200/80 dark:border-[#182642] space-y-3 transition-colors">
+              <div className="hidden md:block p-4 rounded-2xl bg-slate-50/90 dark:bg-[#080f1e] border border-slate-200/80 dark:border-[#182642] space-y-3 transition-colors">
                 {/* Categorías del catálogo */}
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                   <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-[#1769FF] text-white shadow-2xs shrink-0">
@@ -274,7 +274,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
           <div
             onMouseEnter={() => setActiveStepHover(3)}
             onMouseLeave={() => setActiveStepHover(null)}
-            className={`group rounded-3xl p-6 sm:p-7 border transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
+            className={`group rounded-2xl md:rounded-3xl p-4 md:p-7 border transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
               activeStepHover === 3
                 ? 'bg-white dark:bg-[#0d162b] border-emerald-500/50 dark:border-emerald-500/60 shadow-[0_12px_30px_rgba(16,185,129,0.12)] dark:shadow-[0_12px_30px_rgba(16,185,129,0.2)] -translate-y-1'
                 : 'bg-white dark:bg-[#0c152a] border-slate-200/90 dark:border-[#1c2a47] shadow-sm hover:shadow-md'
@@ -283,7 +283,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
             {/* Halo de acento en el fondo */}
             <div className="absolute -top-16 -right-16 w-36 h-36 bg-emerald-500/10 dark:bg-emerald-600/15 rounded-full blur-2xl pointer-events-none" />
 
-            <div className="space-y-5">
+            <div className="space-y-2 md:space-y-5">
               {/* Encabezado del paso con número grande y badge */}
               <div className="flex items-center justify-between gap-3">
                 <span className="text-3xl sm:text-4xl font-black bg-gradient-to-br from-emerald-600 to-teal-600 dark:from-emerald-400 dark:to-teal-400 bg-clip-text text-transparent tracking-tighter">
@@ -296,7 +296,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
               </div>
 
               {/* REPRESENTACIÓN VISUAL: Enlace compartible y mensaje desglosado para WhatsApp */}
-              <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-[#080f1e] border border-slate-200/80 dark:border-[#182642] space-y-3 transition-colors">
+              <div className="hidden md:block p-4 rounded-2xl bg-slate-50/90 dark:bg-[#080f1e] border border-slate-200/80 dark:border-[#182642] space-y-3 transition-colors">
                 {/* Caja de enlace para compartir */}
                 <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-[#0e172a] border border-slate-200/90 dark:border-slate-800 text-[11px]">
                   <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 truncate">
@@ -366,7 +366,7 @@ export const ThreeStepsDemoSection: React.FC = () => {
                   03. Comparte tu tienda y recibe pedidos
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Comparte el enlace de tu tienda. Tus clientes podrán explorar tu catálogo y enviarte pedidos por WhatsApp.
+                  Compartí el enlace para que tus clientes puedan enviarte pedidos o solicitar una cita si habilitás la agenda.
                 </p>
               </div>
             </div>

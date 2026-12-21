@@ -75,7 +75,7 @@ export const PlanesPreciosSection: React.FC = () => {
     <section
       ref={sectionRef}
       id="planes"
-      className="w-full space-y-8 sm:space-y-12 scroll-mt-20 py-2 relative"
+      className="w-full space-y-3 md:space-y-12 scroll-mt-20 py-2 relative"
       aria-label="Planes y precios de MAXINEGO"
     >
       {/* Ancla adicional para compatibilidad con enlaces del sitio */}
@@ -97,7 +97,7 @@ export const PlanesPreciosSection: React.FC = () => {
           <span>PLANES MAXINEGO</span>
         </div>
 
-        <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-[#14213D] dark:text-white tracking-tight leading-tight">
+        <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black text-[#14213D] dark:text-white tracking-tight leading-tight">
           Elige el plan ideal para tu negocio
         </h2>
 
@@ -124,7 +124,7 @@ export const PlanesPreciosSection: React.FC = () => {
       {/* ========================================================================= */}
       {/* 2. TARJETAS DESTACADAS DE LOS PLANES: MAXINEGO BASIC Y PRO                */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 max-w-5xl mx-auto">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-8 max-w-5xl mx-auto">
         
         {/* ======================================================================= */}
         {/* TARJETA 1: MAXINEGO BASIC                                               */}
@@ -132,7 +132,7 @@ export const PlanesPreciosSection: React.FC = () => {
         <div
           onMouseEnter={() => setHoveredPlan('basic')}
           onMouseLeave={() => setHoveredPlan(null)}
-          className={`group rounded-3xl p-6 sm:p-8 sm:py-9 border-2 transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
+          className={`group rounded-2xl md:rounded-3xl p-4 md:p-8 md:py-9 border-2 transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
             hoveredPlan === 'basic'
               ? 'bg-white dark:bg-[#0c162c] border-[#1769FF] shadow-[0_20px_45px_rgba(23,105,255,0.18)] dark:shadow-[0_22px_50px_rgba(37,99,235,0.3)] -translate-y-1.5'
               : 'bg-white/95 dark:bg-[#0c152a] border-blue-200/90 dark:border-[#1e2e4f] shadow-md hover:border-blue-400/80 dark:hover:border-blue-500/80'
@@ -146,7 +146,7 @@ export const PlanesPreciosSection: React.FC = () => {
           {/* Halo ambiental dinámico */}
           <div className="absolute -top-12 -right-12 w-44 h-44 bg-blue-500/15 dark:bg-blue-600/25 rounded-full blur-2xl pointer-events-none group-hover:scale-125 transition-transform duration-500" />
 
-          <div className="space-y-6 relative z-10">
+          <div className="space-y-3 md:space-y-6 relative z-10">
             {/* Cabecera y badge de identidad */}
             <div className="flex items-center justify-between gap-3">
               <div className="space-y-1.5">
@@ -228,7 +228,7 @@ export const PlanesPreciosSection: React.FC = () => {
             </div>
 
             {/* BANNER DE AHORRO MÁXIMO DESTACADO */}
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-blue-50 via-emerald-50/60 to-blue-50 dark:from-[#0a1933] dark:via-[#09241e] dark:to-[#0a1933] border border-blue-200/80 dark:border-blue-800/60 flex items-center justify-between gap-3 shadow-xs">
+            <div className="hidden md:flex p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-blue-50 via-emerald-50/60 to-blue-50 dark:from-[#0a1933] dark:via-[#09241e] dark:to-[#0a1933] border border-blue-200/80 dark:border-blue-800/60 items-center justify-between gap-3 shadow-xs">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-xl bg-[#1769FF] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
                   %
@@ -268,7 +268,7 @@ export const PlanesPreciosSection: React.FC = () => {
         <div
           onMouseEnter={() => setHoveredPlan('pro')}
           onMouseLeave={() => setHoveredPlan(null)}
-          className={`group rounded-3xl p-6 sm:p-8 sm:py-9 border-2 transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
+          className={`group rounded-2xl md:rounded-3xl p-4 md:p-8 md:py-9 border-2 transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
             hoveredPlan === 'pro'
               ? 'bg-white dark:bg-[#0e162f] border-[#7C3AED] shadow-[0_22px_55px_rgba(124,58,237,0.22)] dark:shadow-[0_25px_65px_rgba(147,51,234,0.35)] -translate-y-1.5 ring-2 ring-[#7C3AED]/30'
               : 'bg-white/95 dark:bg-[#0c152a] border-purple-300/80 dark:border-[#2a2254] shadow-lg hover:border-purple-400 dark:hover:border-purple-500'
@@ -282,7 +282,7 @@ export const PlanesPreciosSection: React.FC = () => {
           {/* Halo ambiental dinámico violeta */}
           <div className="absolute -top-12 -right-12 w-48 h-48 bg-purple-500/18 dark:bg-purple-600/30 rounded-full blur-2xl pointer-events-none group-hover:scale-125 transition-transform duration-500" />
 
-          <div className="space-y-6 relative z-10">
+          <div className="space-y-3 md:space-y-6 relative z-10">
             {/* Cabecera y badge de identidad */}
             <div className="flex items-center justify-between gap-3">
               <div className="space-y-1.5">
@@ -364,7 +364,7 @@ export const PlanesPreciosSection: React.FC = () => {
             </div>
 
             {/* BANNER DE AHORRO MÁXIMO DESTACADO */}
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-purple-50 via-emerald-50/60 to-purple-50 dark:from-[#190f33] dark:via-[#09241e] dark:to-[#190f33] border border-purple-200/80 dark:border-purple-800/60 flex items-center justify-between gap-3 shadow-xs">
+            <div className="hidden md:flex p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-purple-50 via-emerald-50/60 to-purple-50 dark:from-[#190f33] dark:via-[#09241e] dark:to-[#190f33] border border-purple-200/80 dark:border-purple-800/60 items-center justify-between gap-3 shadow-xs">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#7C3AED] to-purple-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
                   %
@@ -402,9 +402,10 @@ export const PlanesPreciosSection: React.FC = () => {
 
       {/* ========================================================================= */}
       {/* 3. TABLA COMPARATIVA PREMIUM DE DURACIONES, PRECIOS Y AHORROS             */}
+      <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300 md:hidden">Los planes de 6 y 12 meses se pagan en una sola transferencia por el período elegido.</p>
       {/* ========================================================================= */}
       <div
-        className={`max-w-5xl mx-auto rounded-3xl bg-white dark:bg-[#0c152a] border border-slate-200 dark:border-[#1c2a47] p-6 sm:p-8 shadow-md space-y-6 transition-all duration-700 delay-400 ease-out relative overflow-hidden ${
+        className={`hidden md:block max-w-5xl mx-auto rounded-3xl bg-white dark:bg-[#0c152a] border border-slate-200 dark:border-[#1c2a47] p-6 sm:p-8 shadow-md space-y-6 transition-all duration-700 delay-400 ease-out relative overflow-hidden ${
           isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
         }`}
       >

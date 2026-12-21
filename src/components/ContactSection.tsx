@@ -218,7 +218,7 @@ export const ContactSection: React.FC = () => {
       `}</style>
 
       {/* Contenedor Macro con fondo enriquecido de Dark Navy Profundo / Gradiente Luminoso */}
-      <div className="relative rounded-3xl sm:rounded-[36px] overflow-hidden border border-slate-200/90 dark:border-blue-500/20 bg-gradient-to-br from-slate-50 via-blue-50/40 to-indigo-50/30 dark:from-[#060c21] dark:via-[#0b1432] dark:to-[#121139] p-6 sm:p-10 lg:p-14 shadow-xl dark:shadow-2xl dark:shadow-blue-950/60 ring-1 ring-slate-900/5 dark:ring-white/10">
+      <div className="relative rounded-3xl sm:rounded-[36px] overflow-hidden border border-slate-200/90 dark:border-blue-500/20 bg-gradient-to-br from-slate-50 via-blue-50/40 to-indigo-50/30 dark:from-[#060c21] dark:via-[#0b1432] dark:to-[#121139] p-2.5 sm:p-10 lg:p-14 shadow-xl dark:shadow-2xl dark:shadow-blue-950/60 ring-1 ring-slate-900/5 dark:ring-white/10">
         
         {/* Iluminación Atmosférica y Orbes de Luz */}
         <div
@@ -253,12 +253,12 @@ export const ContactSection: React.FC = () => {
         {/* ========================================================================= */}
         {/* COMPOSICIÓN PRINCIPAL DE 2 COLUMNAS                                        */}
         {/* ========================================================================= */}
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-12 items-start">
           
           {/* ----------------------------------------------------------------------- */}
           {/* ÁREA IZQUIERDA: Mensaje Comercial + Beneficios + Elemento Visual       */}
           {/* ----------------------------------------------------------------------- */}
-          <div className="lg:col-span-6 xl:col-span-6 space-y-8">
+          <div className="hidden md:block lg:col-span-6 xl:col-span-6 space-y-8">
             
             {/* Cabecera & Titular Comercial */}
             <div className="space-y-4">
@@ -371,7 +371,7 @@ export const ContactSection: React.FC = () => {
               tabIndex={-1}
               role="region"
               aria-labelledby="formulario-contacto-titulo"
-              className={`relative scroll-mt-20 rounded-3xl p-6 sm:p-8 lg:p-10 transition-all duration-300 backdrop-blur-xl border ${
+              className={`relative scroll-mt-20 rounded-2xl sm:rounded-3xl p-3.5 sm:p-8 lg:p-10 transition-all duration-300 backdrop-blur-xl border ${
                 activeField
                   ? 'border-blue-500/40 dark:border-blue-400/40 shadow-2xl shadow-blue-500/10'
                   : 'border-slate-200/90 dark:border-blue-500/20 shadow-xl shadow-slate-900/5 dark:shadow-blue-950/50'
@@ -381,7 +381,7 @@ export const ContactSection: React.FC = () => {
               <div className="pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 w-48 h-24 bg-gradient-to-b from-blue-500/20 to-transparent rounded-full blur-xl" />
 
               {/* Cabecera del Formulario */}
-              <div className="space-y-2 mb-6">
+              <div className="space-y-2 mb-3 sm:mb-6">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 text-xs font-bold uppercase tracking-wider">
                   <MessageCircle className="w-3.5 h-3.5" />
                   <span>Contacto Directo</span>
@@ -449,12 +449,12 @@ export const ContactSection: React.FC = () => {
                       onChange={handleChange}
                       onFocus={() => setActiveField('businessName')}
                       onBlur={() => setActiveField(null)}
-                      placeholder="Ej. Trattoria Roma, Boutique Milano..."
+                      placeholder="Ej. Mi negocio"
                       required
                       aria-required="true"
                       aria-invalid={!!errors.businessName}
                       aria-describedby={errors.businessName ? 'businessName-error' : undefined}
-                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm transition-all border outline-none ${
+                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 rounded-xl text-base md:text-sm transition-all border outline-none ${
                         errors.businessName
                           ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 focus-visible:ring-rose-500'
                           : 'bg-slate-50/80 dark:bg-[#0b1224] border-slate-200 dark:border-[#1c2a47] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:border-blue-500 dark:focus:ring-blue-500/30 focus-visible:ring-blue-500'
@@ -494,7 +494,7 @@ export const ContactSection: React.FC = () => {
                       aria-required="true"
                       aria-invalid={!!errors.personName}
                       aria-describedby={errors.personName ? 'personName-error' : undefined}
-                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm transition-all border outline-none ${
+                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 rounded-xl text-base md:text-sm transition-all border outline-none ${
                         errors.personName
                           ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 focus-visible:ring-rose-500'
                           : 'bg-slate-50/80 dark:bg-[#0b1224] border-slate-200 dark:border-[#1c2a47] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:border-blue-500 dark:focus:ring-blue-500/30 focus-visible:ring-blue-500'
@@ -534,7 +534,7 @@ export const ContactSection: React.FC = () => {
                       aria-required="true"
                       aria-invalid={!!errors.phone}
                       aria-describedby={errors.phone ? 'phone-error' : undefined}
-                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm transition-all border outline-none ${
+                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 rounded-xl text-base md:text-sm transition-all border outline-none ${
                         errors.phone
                           ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 focus-visible:ring-rose-500'
                           : 'bg-slate-50/80 dark:bg-[#0b1224] border-slate-200 dark:border-[#1c2a47] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:border-blue-500 dark:focus:ring-blue-500/30 focus-visible:ring-blue-500'
@@ -572,7 +572,7 @@ export const ContactSection: React.FC = () => {
                       placeholder="Ej. contacto@tunegocio.com"
                       aria-invalid={!!errors.email}
                       aria-describedby={errors.email ? 'email-error' : undefined}
-                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm transition-all border outline-none ${
+                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 rounded-xl text-base md:text-sm transition-all border outline-none ${
                         errors.email
                           ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 focus-visible:ring-rose-500'
                           : 'bg-slate-50/80 dark:bg-[#0b1224] border-slate-200 dark:border-[#1c2a47] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:border-blue-500 dark:focus:ring-blue-500/30 focus-visible:ring-blue-500'
@@ -604,8 +604,8 @@ export const ContactSection: React.FC = () => {
                       onChange={handleChange}
                       onFocus={() => setActiveField('message')}
                       onBlur={() => setActiveField(null)}
-                      placeholder="Cuéntanos brevemente sobre tus productos o servicios, horarios o cualquier duda que tengas sobre tu tienda online..."
-                      className="w-full px-3.5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm transition-all border bg-slate-50/80 dark:bg-[#0b1224] border-slate-200 dark:border-[#1c2a47] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:border-blue-500 dark:focus:ring-blue-500/30 focus-visible:ring-blue-500 outline-none resize-y"
+                      placeholder="¿En qué te ayudamos?"
+                      className="w-full px-3.5 py-2.5 sm:py-3 rounded-xl text-base md:text-sm transition-all border bg-slate-50/80 dark:bg-[#0b1224] border-slate-200 dark:border-[#1c2a47] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:border-blue-500 dark:focus:ring-blue-500/30 focus-visible:ring-blue-500 outline-none resize-y"
                     />
                   </div>
                 </div>

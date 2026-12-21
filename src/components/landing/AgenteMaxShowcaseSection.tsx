@@ -122,7 +122,7 @@ export const AgenteMaxShowcaseSection: React.FC = () => {
     <section
       ref={sectionRef}
       id="agente-max"
-      className="w-full space-y-8 sm:space-y-10 scroll-mt-20 py-2"
+      className="w-full space-y-3 md:space-y-10 scroll-mt-20 py-2"
       aria-label="Conoce a Agente Max"
     >
       {/* ========================================================================= */}
@@ -150,7 +150,20 @@ export const AgenteMaxShowcaseSection: React.FC = () => {
       {/* ========================================================================= */}
       {/* 2. COMPOSICIÓN VISUAL DUAL: PRESENTACIÓN + DEMOSTRACIÓN EN TIENDA         */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+      <div data-home-agent-mobile className="space-y-3 rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-slate-800 dark:border-[#263a60] dark:bg-[#101b34] dark:text-slate-100 md:hidden">
+        <p className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">Probá con una pregunta de ejemplo</p>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Preguntas de ejemplo">
+          {DEMO_QUESTIONS.map((q) => (
+            <button key={q.id} type="button" onClick={() => handleSelectQuestion(q)} aria-pressed={selectedQuestion.id === q.id}
+              className={`min-h-11 rounded-xl border px-3 py-2 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${selectedQuestion.id === q.id ? 'border-blue-700 bg-blue-700 text-white' : 'border-slate-300 bg-white text-slate-800 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100'}`}>
+              {q.chipLabel}
+            </button>
+          ))}
+        </div>
+        <p className="break-words text-sm leading-relaxed" role="status" aria-atomic="true">{isTyping ? 'Preparando respuesta…' : selectedQuestion.agentResponse}</p>
+        <p className="text-xs text-slate-600 dark:text-slate-300">Simulación, sin enviar mensajes.</p>
+      </div>
+      <div className="hidden md:grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         
         {/* ----------------------------------------------------------------------- */}
         {/* LADO IZQUIERDO: EXPLICACIÓN Y 5 CAPACIDADES REALES DE AGENTE MAX        */}
