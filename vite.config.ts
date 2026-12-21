@@ -83,8 +83,8 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          // Las demos son HTML estático, no rutas de la PWA de comercios.
-          navigateFallbackDenylist: [/^\/demos(?:[/?]|$)/],
+          // Demos y páginas legales se sirven como documentos, no como tiendas de la SPA.
+          navigateFallbackDenylist: [/^\/demos(?:[/?]|$)/, /^\/(?:terminos-y-condiciones|privacidad)\/?(?:\?|$)/],
           // Solo el arranque y los iconos. Las pantallas diferidas se guardan al visitarlas.
           globPatterns: ['*.{js,html,ico,png,svg,webmanifest,json}', 'assets/bundles/*.{js,css,woff,woff2}'],
           runtimeCaching: [{

@@ -210,6 +210,14 @@
       "destination": "/assets/legal/privacidad.html"
     },
     {
+      "source": "/demos/legal/terminos-y-condiciones",
+      "destination": "/assets/legal/terminos-y-condiciones.html"
+    },
+    {
+      "source": "/demos/legal/privacidad",
+      "destination": "/assets/legal/privacidad.html"
+    },
+    {
       "source": "/(.+)",
       "destination": "/assets/share/app.html"
     }

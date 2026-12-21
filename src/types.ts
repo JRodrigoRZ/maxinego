@@ -197,6 +197,7 @@ export interface AuthenticatedUser {
 
 export type AppRoute =
   | { type: 'home' }
+  | { type: 'legal'; slug: 'terminos-y-condiciones' | 'privacidad' }
   | { type: 'login'; redirect?: string }
   | { type: 'public_store'; slug: string }
   | { type: 'superadmin' }

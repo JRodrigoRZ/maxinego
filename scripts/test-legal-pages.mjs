@@ -20,7 +20,12 @@ test('legal pages have public HTML before the SPA fallback and canonical URLs', 
     assert.ok(html.includes('datetime="2026-12-21"'));
     assert.doesNotMatch(html, /noindex|Vista previa interna|No publicada|\[Completar|<script\b|<iframe\b/i);
     assert.ok(html.includes('mailto:administracion@maxinego.app'));
-    assert.ok(html.includes(route === terms ? 'href="/privacidad"' : 'href="/terminos-y-condiciones"'));
+    const alternate = '/demos/legal' + route;
+    assert.deepEqual(routes.find(r => r.source === alternate), {
+      source: alternate, destination: '/assets/legal' + route + '.html',
+    });
+    assert.ok(routes.findIndex(r => r.source === alternate) < fallback);
+    assert.ok(html.includes('href="/demos/legal' + (route === terms ? privacy : terms) + '"'));
   }
 });
 
@@ -38,4 +43,15 @@ test('published copy reflects the approved billing criteria without unverified d
   assert.match(pages[terms], /72 horas corridas/);
   for (const str of ['WhatsApp', 'Google Gemini', 'Conservación de datos']) assert.ok(pages[privacy].includes(str));
   assert.doesNotMatch(pages[privacy], /30 días|90 días|12 meses/);
+});
+
+test('Workbox excludes the legal documents, not similar store slugs', () => {
+  const line = get('vite.config.ts').split('\n').find(l => l.includes('navigateFallbackDenylist:'));
+  const rule = /^\/(?:terminos-y-condiciones|privacidad)\/?(?:\?|$)/;
+  assert.ok(line?.includes(rule.toString()));
+  for (const path of [terms, privacy]) {
+    for (const suffix of ['', '?ref=home', '/', '/?ref=home']) assert.ok(rule.test(path + suffix));
+    assert.ok(!rule.test(path + '-tienda'));
+    assert.ok(!rule.test('/tienda' + path));
+  }
 });

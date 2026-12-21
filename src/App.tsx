@@ -15,11 +15,23 @@ const PublicStoreView = React.lazy(() => import('./components/PublicStoreView').
 const SuperAdminArea = React.lazy(() => import('./components/SuperAdminArea').then(m => ({ default: m.SuperAdminArea })));
 const StoreAdminArea = React.lazy(() => import('./components/StoreAdminArea').then(m => ({ default: m.StoreAdminArea })));
 
+function LegalRouteFallback({ slug }: { slug: 'terminos-y-condiciones' | 'privacidad' }) {
+  // El service worker anterior ya excluía todo /demos de la navegación SPA.
+  const target = '/demos/legal/' + slug;
+  React.useEffect(() => { window.location.replace(target); }, [target]);
+  return <main className="mx-auto max-w-3xl p-6">
+    <a className="text-blue-600 underline" href={target}>
+      {slug === 'privacidad' ? 'Abrir Política de Privacidad' : 'Abrir Términos y Condiciones'}
+    </a>
+  </main>;
+}
+
 function AppContent() {
   const { currentRoute } = useRouter();
   const pwaStatus = usePWA();
   const isPublicStore = currentRoute.type === 'public_store';
   const isStoreAdmin = currentRoute.type === 'store_admin';
+  if (currentRoute.type === 'legal') return <LegalRouteFallback slug={currentRoute.slug} />;
 
   return (
     <div

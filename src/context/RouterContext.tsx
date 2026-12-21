@@ -142,6 +142,12 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return { type: 'login' };
     }
 
+    // Si la navegación llega al shell o a un enlace antiguo con hash, no buscar una tienda.
+    const [slug] = parts;
+    if (parts.length === 1 && (slug === 'terminos-y-condiciones' || slug === 'privacidad')) {
+      return { type: 'legal', slug };
+    }
+
     // 1. Ruta Inicio (o Storefront si se accede mediante subdominio de tienda)
     if (parts.length === 0 || cleanPath === '/') {
       const subdomainSlug = getStoreSlugFromHostname();

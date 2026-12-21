@@ -17,7 +17,7 @@ test('Las demos tienen rutas independientes y una entrada en la portada', () => 
   assert.match(demoLinks[0][0], /<span>Ver demos<\/span>/);
   assert.doesNotMatch(heroActions, /Explorar tiendas/);
   assert.match(heroActions, /<span>Crear mi tienda<\/span>/);
-  assert.ok(read('vite.config.ts').includes(String.raw`navigateFallbackDenylist: [/^\/demos(?:[/?]|$)/]`));
+  assert.ok(read('vite.config.ts').includes(String.raw`navigateFallbackDenylist: [/^\/demos(?:[/?]|$)/`));
 });
 test('El botón al final de Demos aterriza en el formulario, no al inicio de la sección', () => {
   const footer = read('public/demos/index.html').split('<footer')[1];
