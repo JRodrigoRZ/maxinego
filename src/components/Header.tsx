@@ -67,20 +67,18 @@ export const Header: React.FC<HeaderProps> = ({ pwaStatus, onInstallClick }) => 
     }
   };
 
-  const handleCreateStoreClick = (e: React.MouseEvent) => {
-    e.preventDefault();
+  const handleCreateStoreClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     setMobileMenuOpen(false);
-    // Enlace preparado para la pantalla/sección de contacto de la siguiente etapa
-    const contactSection = document.getElementById('contacto');
-    if (contactSection) {
-      contactSection.scrollIntoView({ behavior: 'smooth' });
-      window.history.replaceState(null, '', '/#contacto');
-    } else if (!isHome) {
-      navigate('/#contacto');
-    } else {
-      // Si aún no existe la sección #contacto, dejamos preparado el enlace sin inventar otro flujo
-      window.location.hash = 'contacto';
-    }
+    const form = isHome ? document.getElementById('formulario-contacto') : null;
+    // Let the real link load the homepage from other routes or before the form mounts.
+    if (!form) return;
+    e.preventDefault();
+    window.history.replaceState(window.history.state, '', '#formulario-contacto');
+    window.requestAnimationFrame(() => {
+      form.focus({ preventScroll: true });
+      form.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
   };
 
   const handleMerchantAccess = () => {
@@ -174,7 +172,7 @@ export const Header: React.FC<HeaderProps> = ({ pwaStatus, onInstallClick }) => 
 
           {/* CTA Principal: Crear mi tienda (Alta Jerarquía Visual) */}
           <a
-            href="#contacto"
+            href="/#formulario-contacto"
             onClick={handleCreateStoreClick}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 shadow-xs hover:shadow transition-all cursor-pointer select-none shrink-0"
           >
@@ -279,7 +277,7 @@ export const Header: React.FC<HeaderProps> = ({ pwaStatus, onInstallClick }) => 
           <div className="pt-2 border-t border-slate-100 dark:border-[#1c2a47] space-y-2">
             {/* CTA Principal en Móvil */}
             <a
-              href="#contacto"
+              href="/#formulario-contacto"
               onClick={handleCreateStoreClick}
               className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold text-center flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
             >

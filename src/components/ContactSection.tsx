@@ -20,6 +20,7 @@ import {
   Globe,
   Zap,
 } from 'lucide-react';
+import { isValidCommercialContactPhone } from '../lib/commercialContactPhone';
 import { trackCommercialEvent } from '../lib/commercialTrackingService';
 
 import { inquiryMessageLines, OFFER_NAMES, OFFER_PERIODS, OFFER_PLANS, OFFER_PRICES, parsePeriod, parsePlan, periodLabel, type InquiryChoice } from '../lib/commercialInquiry';
@@ -84,7 +85,9 @@ export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
     }
 
     if (!formData.phone.trim()) {
-      newErrors.phone = 'Ingresa tu número de WhatsApp o teléfono';
+      newErrors.phone = 'Ingresá tu número de WhatsApp o teléfono.';
+    } else if (!isValidCommercialContactPhone(formData.phone)) {
+      newErrors.phone = 'Ingresá un número válido: ocho dígitos para Bolivia o el número internacional con el código de país.';
     }
 
     if (formData.email.trim()) {
@@ -95,7 +98,13 @@ export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
     }
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    const firstInvalidField = Object.keys(newErrors)[0];
+    if (firstInvalidField) {
+      window.requestAnimationFrame(() => {
+        document.getElementById(firstInvalidField)?.focus();
+      });
+    }
+    return !firstInvalidField;
   };
 
   const handleChange = (
@@ -562,6 +571,9 @@ export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
                       type="tel"
                       id="phone"
                       name="phone"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      maxLength={32}
                       value={formData.phone}
                       onChange={handleChange}
                       onFocus={() => setActiveField('phone')}
@@ -570,7 +582,7 @@ export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
                       required
                       aria-required="true"
                       aria-invalid={!!errors.phone}
-                      aria-describedby={errors.phone ? 'phone-error' : undefined}
+                      aria-describedby={errors.phone ? 'phone-help phone-error' : 'phone-help'}
                       className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 rounded-xl text-base md:text-sm transition-all border outline-none ${
                         errors.phone
                           ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 focus-visible:ring-rose-500'
@@ -578,6 +590,9 @@ export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
                       }`}
                     />
                   </div>
+                  <p id="phone-help" className="text-xs text-slate-600 dark:text-slate-300">
+                    Bolivia: 8 dígitos, con o sin +591. Desde otro país, incluí el código internacional.
+                  </p>
                   {errors.phone && (
                     <p id="phone-error" role="alert" className="text-[11px] sm:text-xs text-rose-600 dark:text-rose-400 flex items-center gap-1 mt-1 font-medium">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

@@ -136,6 +136,9 @@ export const PlanesPreciosSection: React.FC<Props> = ({ choice, onChoiceChange }
         <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
           Consultá qué plan le conviene a tu negocio. Podés contratar por 1, 6 o 12 meses.
         </p>
+        <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+          <strong>Agenda de citas en Basic y Pro.</strong> Si ofrecés servicios, podés habilitarla en cualquiera de los tres plazos configurando tus servicios, profesionales y horarios.
+        </p>
 
         {/* Píldora comercial destacada con la fórmula de ahorro oficial */}
         <div className="inline-flex flex-wrap items-center gap-2.5 pt-1 text-xs font-semibold">
