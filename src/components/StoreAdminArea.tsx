@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Store as StoreIcon,
   ShieldCheck,
@@ -23,7 +23,7 @@ import {
   X,
   ChevronRight,
   Key,
-  Settings,
+  Ellipsis,
   HelpCircle,
 } from 'lucide-react';
 import { StorePicker } from './StorePicker';
@@ -35,7 +35,7 @@ import { getStorePlan } from '../lib/storeAdminService';
 
 // Subcomponentes del Panel Admin de Tienda (Módulo 4)
 import { ChangePasswordModal } from './storeadmin/ChangePasswordModal';
-import { InicioResumen } from './storeadmin/InicioResumen';
+import { adminCatalogLabel, InicioResumen } from './storeadmin/InicioResumen';
 import { MiTiendaPerfil } from './storeadmin/MiTiendaPerfil';
 import { MiTiendaApariencia } from './storeadmin/MiTiendaApariencia';
 import { MiTiendaHorarios } from './storeadmin/MiTiendaHorarios';
@@ -93,7 +93,22 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   const [activeTab, setActiveTab] = useState<StoreAdminTab>('inicio_resumen');
   const [store, setStore] = useState<Store | null>(initialStore || user?.store || null);
   const [loading, setLoading] = useState<boolean>(!initialStore && !user?.store);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuDialog = useRef<HTMLDialogElement>(null);
+  const accountMenu = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const dialog = menuDialog.current;
+    if (!dialog) return;
+    if (mobileMenuOpen && !dialog.open) dialog.showModal();
+    if (!mobileMenuOpen && dialog.open) dialog.close();
+    if (!mobileMenuOpen) return;
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const closeOnDesktop = () => { if (desktop.matches) setMobileMenuOpen(false); };
+    desktop.addEventListener('change', closeOnDesktop);
+    closeOnDesktop();
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, [mobileMenuOpen]);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState<boolean>(false);
 
   // El contexto del panel ya contiene el vínculo seleccionado.
@@ -217,11 +232,13 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
   const currentStore = store;
   const planInfo = getStorePlan(currentStore);
+  const hasAgenda = currentStore.store_type === 'servicios';
+  const catalogLabel = adminCatalogLabel(currentStore.store_type);
   const canReport = user?.profile === 'store_admin' && user.tenantId === currentStore.id && user.storeRole === 'admin';
 
   // Navegación jerárquica con grupos
   const isMiTiendaGroup = activeTab.startsWith('tienda_');
-  const isCatalogoGroup = activeTab.startsWith('catalogo_');
+  const isCatalogoGroup = activeTab.startsWith('catalogo_') && !(hasAgenda && activeTab === 'catalogo_config_especifica');
 
   // Definición canónica de las opciones del menú
   const navMenuItems = [
@@ -235,6 +252,13 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
         setMobileMenuOpen(false);
       },
     },
+    ...(hasAgenda ? [{
+      id: 'catalogo_config_especifica' as StoreAdminTab,
+      label: 'Agenda',
+      icon: CalendarClock,
+      isActive: activeTab === 'catalogo_config_especifica',
+      onClick: () => { setActiveTab('catalogo_config_especifica'); setMobileMenuOpen(false); },
+    }] : []),
     {
       id: 'tienda_perfil' as StoreAdminTab,
       label: 'Mi Tienda',
@@ -256,7 +280,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
     },
     {
       id: 'catalogo_productos' as StoreAdminTab,
-      label: 'Catálogo',
+      label: catalogLabel,
       icon: Package,
       isActive: isCatalogoGroup,
       onClick: () => {
@@ -264,13 +288,13 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
         setMobileMenuOpen(false);
       },
       subItems: [
-        { id: 'catalogo_productos' as StoreAdminTab, label: 'Productos', icon: Package },
+        { id: 'catalogo_productos' as StoreAdminTab, label: catalogLabel, icon: Package },
         { id: 'catalogo_categorias' as StoreAdminTab, label: 'Categorías', icon: Layers },
-        {
+        ...(!hasAgenda ? [{
           id: 'catalogo_config_especifica' as StoreAdminTab,
-          label: currentStore.store_type === 'servicios' ? 'Citas y Profesionales' : `Configuración (${currentStore.store_type})`,
+          label: 'Ajustes del catálogo',
           icon: Sparkles,
-        },
+        }] : []),
       ],
     },
     {
@@ -345,7 +369,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
       </div>
 
       {/* Navegación Principal Estructural */}
-      <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto no-scrollbar">
+      <nav aria-label="Panel del comercio" className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
         {navMenuItems.map((item) => {
           const Icon = item.icon;
           const hasSub = item.subItems && item.isActive;
@@ -355,6 +379,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               <button
                 type="button"
                 onClick={item.onClick}
+                aria-current={item.isActive ? 'page' : undefined}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   item.isActive
                     ? 'bg-[#3B82F6] text-white shadow-xs'
@@ -409,33 +434,6 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
       {/* Enlaces de Acción Inferior */}
       <div className="px-3 py-2 border-t border-[#263653] space-y-0.5">
-        {currentStore.slug && (
-          <button
-            type="button"
-            onClick={() => {
-              navigate(`/tienda/${currentStore.slug}`);
-              setMobileMenuOpen(false);
-            }}
-            className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-[#B8C6DA] hover:text-[#F8FAFC] hover:bg-[#17243D] transition cursor-pointer"
-          >
-            <ExternalLink className="w-4 h-4 text-[#B8C6DA]" />
-            <span>Ver Tienda</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          id="btn-sidebar-cambiar-password"
-          onClick={() => {
-            setIsChangePasswordOpen(true);
-            setMobileMenuOpen(false);
-          }}
-          className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-[#B8C6DA] hover:text-[#F8FAFC] hover:bg-[#17243D] transition cursor-pointer"
-        >
-          <Settings className="w-4 h-4 text-[#B8C6DA]" />
-          <span>Configuración</span>
-        </button>
-
         <button
           type="button"
           onClick={() => {
@@ -449,14 +447,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
           <span>Ayuda</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => signOut()}
-          className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-[#B8C6DA] hover:text-rose-400 hover:bg-[#2E141E]/40 transition cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Salir</span>
-        </button>
+
       </div>
 
       {/* Brand Footer estilo CentralBo / MAXINEGO */}
@@ -475,46 +466,44 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
         {renderSidebarContent()}
       </aside>
 
-      {/* Drawer Móvil / Tablet Responsive */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div className="fixed inset-y-0 left-0 w-64 bg-[#101B32] border-r border-[#263653] shadow-2xl z-10 flex flex-col">
-            {renderSidebarContent()}
-          </div>
-        </div>
-      )}
+      <dialog
+        ref={menuDialog}
+        aria-label="Menú del comercio"
+        onClose={() => setMobileMenuOpen(false)}
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-dvh w-64 max-w-[92vw] bg-[#101B32] text-[#B8C6DA] backdrop:bg-black/60"
+      >
+        {renderSidebarContent()}
+      </dialog>
 
       {/* 2. ÁREA PRINCIPAL ADMINISTRATIVA */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
         {/* CABECERA ADMINISTRATIVA */}
-        <header className="h-16 sm:h-20 px-3 sm:px-6 lg:px-8 bg-white dark:bg-[#101B32] border-b border-[#DEE7F2] dark:border-[#263653] flex items-center justify-between gap-3 sticky top-0 z-20 shadow-2xs">
+        <header className="min-h-14 sm:min-h-16 px-2 sm:px-5 lg:px-6 py-1.5 bg-white dark:bg-[#101B32] border-b border-[#DEE7F2] dark:border-[#263653] flex items-center justify-between gap-1.5 sm:gap-3 sticky top-0 z-20 shadow-2xs">
           {/* Lado izquierdo: Toggle móvil + Identidad del Comercio */}
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-[#475569] dark:text-[#B8C6DA] hover:bg-[#EEF4FF] dark:hover:bg-[#17243D] cursor-pointer"
+              className="lg:hidden p-2 rounded-xl min-w-10 min-h-11 text-[#475569] dark:text-[#B8C6DA] hover:bg-[#EEF4FF] dark:hover:bg-[#17243D] cursor-pointer"
               aria-label="Abrir menú"
+              aria-haspopup="dialog"
+              aria-expanded={mobileMenuOpen}
             >
               <Menu className="w-5 h-5" />
             </button>
 
             {/* Avatar Iniciales */}
-            <div className="w-10 h-10 rounded-2xl bg-[#1769FF] dark:bg-[#3B82F6] flex items-center justify-center text-white font-extrabold text-sm sm:text-base flex-shrink-0 shadow-2xs">
+            <div className="hidden w-9 h-9 rounded-xl bg-[#1769FF] dark:bg-[#3B82F6] sm:flex items-center justify-center text-white font-extrabold text-sm sm:text-base flex-shrink-0 shadow-2xs">
               {currentStore.name.slice(0, 2).toUpperCase()}
             </div>
 
             {/* Nombre y Badges Superiores */}
             <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2">
                 <h1 className="text-sm sm:text-base font-extrabold text-[#14213D] dark:text-[#F8FAFC] truncate">
                   {currentStore.name}
                 </h1>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#EEF4FF] text-[#1769FF] border border-[#DEE7F2] dark:bg-[#17243D] dark:text-[#3B82F6] dark:border-[#263653]">
+                <span className="w-fit text-[10px] font-semibold capitalize text-[#475569] dark:text-[#B8C6DA]">
                   {currentStore.store_type}
                 </span>
                 <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#EEF4FF] text-[#475569] border border-[#DEE7F2] dark:bg-[#17243D] dark:text-[#B8C6DA] dark:border-[#263653]">
@@ -540,6 +529,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
             <StoreAdminPWAInstallButton
               storeName={currentStore.name}
               tenantId={currentStore.id}
+              className="max-sm:!px-2 max-sm:[&>span]:hidden"
             />
 
             {currentStore.slug && (
@@ -548,32 +538,33 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
                 onClick={() => navigate(`/tienda/${currentStore.slug}`)}
                 className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#EEF4FF] hover:bg-[#DEE7F2] text-[#1769FF] dark:bg-[#17243D] dark:hover:bg-[#1E2D4A] dark:text-[#3B82F6] border border-[#DEE7F2] dark:border-[#263653] text-xs font-semibold transition cursor-pointer shadow-2xs"
                 title="Abrir vitrina de la tienda"
+                aria-label="Ver tienda"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Ver Tienda</span>
               </button>
             )}
 
-            <button
-              type="button"
-              id="btn-header-cambiar-password"
-              onClick={() => setIsChangePasswordOpen(true)}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#EEF4FF] text-[#14213D] dark:bg-[#17243D] dark:hover:bg-[#1E2D4A] dark:text-[#F8FAFC] border border-[#DEE7F2] dark:border-[#263653] text-xs font-semibold transition cursor-pointer shadow-2xs"
-              title="Cambiar contraseña de acceso"
-            >
-              <Key className="w-3.5 h-3.5 text-amber-500" />
-              <span>Contraseña</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => signOut()}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#EEF4FF] text-[#475569] dark:bg-[#17243D] dark:hover:bg-[#1E2D4A] dark:text-[#B8C6DA] border border-[#DEE7F2] dark:border-[#263653] text-xs font-semibold transition cursor-pointer shadow-2xs"
-              title="Cerrar sesión del panel"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Salir</span>
-            </button>
+            <details ref={accountMenu} className="relative"
+              onKeyDown={event => {
+                if (event.key === 'Escape' && accountMenu.current?.open) {
+                  accountMenu.current.open = false;
+                  accountMenu.current.querySelector('summary')?.focus();
+                }
+              }}>
+              <summary aria-label="Opciones de cuenta" className="flex min-h-11 min-w-10 list-none cursor-pointer items-center justify-center rounded-xl border border-[#DEE7F2] bg-white hover:bg-[#EEF4FF] dark:border-[#263653] dark:bg-[#17243D] [&::-webkit-details-marker]:hidden">
+                <Ellipsis aria-hidden="true" className="size-5" />
+              </summary>
+              <div className="absolute right-0 top-full z-30 mt-1 grid w-44 rounded-xl border border-[#DEE7F2] bg-white p-1 shadow-lg dark:border-[#263653] dark:bg-[#101B32]">
+                <button type="button" id="btn-header-cambiar-password" className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-[#EEF4FF] dark:hover:bg-[#17243D]"
+                  onClick={() => { if (accountMenu.current) accountMenu.current.open = false; setIsChangePasswordOpen(true); }}>
+                  <Key aria-hidden="true" className="size-4" />Contraseña
+                </button>
+                <button type="button" className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-[#EEF4FF] dark:hover:bg-[#17243D]" onClick={() => signOut()}>
+                  <LogOut aria-hidden="true" className="size-4" />Cerrar sesión
+                </button>
+              </div>
+            </details>
 
             <ThemeToggle />
           </div>
@@ -601,31 +592,9 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
             </div>
           )}
 
-          {/* Navegación móvil rápida por pestañas (solo visible en pantallas pequeñas) */}
-          <div className="lg:hidden flex items-center gap-1 overflow-x-auto pb-1 no-scrollbar">
-            {navMenuItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={item.onClick}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition cursor-pointer border ${
-                    item.isActive
-                      ? 'bg-[#1769FF] dark:bg-[#3B82F6] text-white border-[#1769FF] dark:border-[#3B82F6] shadow-2xs'
-                      : 'bg-white dark:bg-[#101B32] text-[#475569] dark:text-[#B8C6DA] border-[#DEE7F2] dark:border-[#263653] hover:bg-[#EEF4FF] dark:hover:bg-[#17243D]'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
           {/* Submenú secundario compacto horizontal para MI TIENDA */}
           {isMiTiendaGroup && (
-            <div className="p-1.5 rounded-xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] flex items-center gap-1 overflow-x-auto shadow-2xs no-scrollbar">
+            <div className="p-1.5 rounded-xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] flex flex-wrap items-center gap-1 shadow-2xs">
               <span className="text-[10px] uppercase font-bold text-[#475569] dark:text-[#B8C6DA] px-2 flex-shrink-0">
                 Mi Tienda:
               </span>
@@ -724,9 +693,9 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
           {/* Submenú secundario compacto horizontal para CATÁLOGO */}
           {isCatalogoGroup && (
-            <div className="p-1.5 rounded-xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] flex items-center gap-1 overflow-x-auto shadow-2xs no-scrollbar">
+            <div className="p-1.5 rounded-xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] flex flex-wrap items-center gap-1 shadow-2xs">
               <span className="text-[10px] uppercase font-bold text-[#475569] dark:text-[#B8C6DA] px-2 flex-shrink-0">
-                Catálogo:
+                {catalogLabel}:
               </span>
 
               <button
@@ -739,7 +708,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
                 }`}
               >
                 <Package className="w-3 h-3" />
-                <span>Productos</span>
+                <span>{catalogLabel}</span>
               </button>
 
               <button
@@ -755,6 +724,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
                 <span>Categorías</span>
               </button>
 
+              {!hasAgenda && (
               <button
                 type="button"
                 onClick={() => setActiveTab('catalogo_config_especifica')}
@@ -766,17 +736,16 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               >
                 <Sparkles className="w-3 h-3" />
                 <span>
-                  {currentStore.store_type === 'servicios'
-                    ? 'Citas y Profesionales'
-                    : `Configuración (${currentStore.store_type})`}
+                  Ajustes del catálogo
                 </span>
               </button>
+              )}
             </div>
           )}
 
           {/* SUPERFICIE DE CONTENIDO ACTIVO */}
           {activeTab === 'inicio_resumen' ? (
-            <InicioResumen store={currentStore} onNavigateTab={setActiveTab} />
+            <InicioResumen key={currentStore.id} store={currentStore} onNavigateTab={setActiveTab} />
           ) : (
             <div
               key={currentStore.id}
