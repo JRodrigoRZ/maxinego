@@ -171,11 +171,11 @@ export const AgenteMaxShowcaseSection: React.FC = () => {
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
               </span>
               <span className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-cyan-300">
-                Siempre en tu tienda pública
+                Cuando está habilitado en tu tienda
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-              Visible en la <strong>esquina inferior derecha</strong> de tu tienda web para responder las preguntas de tus visitantes de forma inmediata y cercana.
+              Visible en la <strong>esquina inferior derecha</strong> de tu tienda web para orientar a tus visitantes con la información publicada por el comercio.
             </p>
           </div>
 
@@ -248,7 +248,7 @@ export const AgenteMaxShowcaseSection: React.FC = () => {
                     2. Consultar precios
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
-                    Informa los valores vigentes en Bolivianos sin demoras ni dudas.
+                    Orienta sobre los precios que el comercio publicó.
                   </p>
                 </div>
               </div>
@@ -547,7 +547,7 @@ export const AgenteMaxShowcaseSection: React.FC = () => {
                             <div className="flex items-center justify-between text-[9px] text-slate-400 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800/80">
                               <span className="text-[#1769FF] dark:text-cyan-400 font-semibold flex items-center gap-1">
                                 <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500" />
-                                <span>Respuesta verificada del comercio</span>
+                                <span>Respuesta de ejemplo</span>
                               </span>
                               <span>Agente Max</span>
                             </div>

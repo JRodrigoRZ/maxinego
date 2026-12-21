@@ -102,7 +102,7 @@ export const PlanesPreciosSection: React.FC = () => {
         </h2>
 
         <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
-          Conoce nuestros planes y ahorra al contratar por 6 o 12 meses.
+          Consultá qué plan le conviene a tu negocio. Podés contratar por 1, 6 o 12 meses.
         </p>
 
         {/* Píldora comercial destacada con la fórmula de ahorro oficial */}
@@ -551,7 +551,7 @@ export const PlanesPreciosSection: React.FC = () => {
         <div className="pt-2 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Condiciones comerciales oficiales: 6 meses = 5 cuotas | 12 meses = 10 cuotas.</span>
+            <span>Los planes de 6 y 12 meses se pagan en una sola transferencia por el período elegido.</span>
           </div>
           <span className="font-bold text-slate-800 dark:text-slate-200">
             Valores oficiales en Bolivianos (Bs)

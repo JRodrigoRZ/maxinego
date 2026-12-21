@@ -528,7 +528,7 @@ const SHOWCASE_VERTICALS = {
     ],
     mobilePreview: {
       headline: 'Pedido listo para WhatsApp',
-      items: ['2x Fettuccine ai Funghi', '1x Tiramisú Artesanal'],
+      items: ['1x Fettuccine ai Funghi', '1x Lasaña Boloñesa Tradicional', '1x Tiramisú Artesanal'],
       total: 'Bs 126.00',
     },
   },
@@ -659,7 +659,7 @@ const SHOWCASE_VERTICALS = {
       },
     ],
     mobilePreview: {
-      headline: 'Cita lista para WhatsApp',
+      headline: 'Ejemplo de un servicio',
       items: ['1x Masaje Terapéutico Integral'],
       total: 'Bs 150.00',
     },
@@ -725,7 +725,7 @@ const SHOWCASE_VERTICALS = {
       },
     ],
     mobilePreview: {
-      headline: 'Turno listo para WhatsApp',
+      headline: 'Ejemplo de un turno de billar',
       items: ['1x Mesa Profesional (1 hr)', '1x Tabla de Piqueo & Bebidas'],
       total: 'Bs 80.00',
     },
@@ -1100,16 +1100,16 @@ export const PortalHome: React.FC = () => {
 
             {/* 2. Titular Principal (Máximo contraste y legibilidad inmediata en Modo Claro y Modo Oscuro) */}
             <h1 className="hero-anim-item-2 text-3xl sm:text-4xl lg:text-5xl xl:text-[3.25rem] font-black tracking-tight text-[#14213D] dark:text-white leading-[1.12]">
-              Tu comercio local con{' '}
+              Tu negocio con{' '}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#1769FF] via-[#2563EB] to-[#7C3AED] dark:from-cyan-400 dark:via-blue-400 dark:to-indigo-300 dark:drop-shadow-[0_0_25px_rgba(56,189,248,0.35)]">
-                tienda digital propia
+                tienda digital propia,
               </span>{' '}
-              y pedidos por WhatsApp.
+              pedidos por WhatsApp y agenda de citas.
             </h1>
 
             {/* 3. Subtítulo (Legible, nítido y balanceado) */}
             <p className="hero-anim-item-3 text-base sm:text-lg text-[#475569] dark:text-slate-300 leading-relaxed font-normal max-w-xl">
-              Publica tu catálogo de productos y servicios, comparte tu propio enlace y atiende a tus clientes de manera directa, rápida y profesional.
+              Publicá tus productos o servicios con tu marca y compartí tu enlace. Tus clientes pueden enviarte pedidos por WhatsApp o solicitar una cita si activás la agenda.
             </p>
 
             {/* 4. Botones de Acción (CTAs Principales de Alto Contraste) */}
@@ -1191,7 +1191,7 @@ export const PortalHome: React.FC = () => {
                     </h3>
                   </div>
                   <p className="text-[11px] text-[#475569] dark:text-slate-400 leading-snug">
-                    Detalle ordenado con productos y total, listo para despachar al instante.
+                    Tu cliente revisa el detalle y el total antes de enviarte el pedido.
                   </p>
                 </div>
 
@@ -1220,7 +1220,7 @@ export const PortalHome: React.FC = () => {
                     </h3>
                   </div>
                   <p className="text-[11px] text-[#475569] dark:text-slate-400 leading-snug">
-                    El 100% de tus ventas es tuyo, sin comisiones por producto ni cobros ocultos.
+                    MaxiNego no cobra un porcentaje de tus ventas. El plan se contrata por separado.
                   </p>
                 </div>
               </div>
@@ -1586,7 +1586,7 @@ export const PortalHome: React.FC = () => {
                     </span>
                   </div>
                   <p className="text-[11px] text-[#475569] dark:text-slate-300 leading-tight mt-0.5">
-                    Tu asistente inteligente para mejorar tu catálogo y hacer crecer tu negocio.
+                    Ayudá a tus clientes a resolver dudas sobre lo que publicás en tu tienda.
                   </p>
                   <div className="flex items-center gap-1.5 mt-1 text-[10px] text-[#1769FF] dark:text-cyan-400 font-semibold">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
@@ -1679,7 +1679,7 @@ export const PortalHome: React.FC = () => {
               Así se ve tu tienda en MAXINEGO
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Tu comercio contará con una vitrina pública profesional diseñada para que tus clientes naveguen cómodamente, descubran lo que ofreces y hagan pedidos directos por WhatsApp.
+              Demostración con datos de ejemplo. En tu tienda, tus clientes pueden hacer pedidos o solicitar citas si tenés la agenda habilitada. La opción de WhatsApp de esta muestra abre un borrador dirigido a MaxiNego, no al comercio.
             </p>
           </div>
 
@@ -2070,7 +2070,7 @@ export const PortalHome: React.FC = () => {
                       className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors shadow-sm cursor-pointer active:scale-95"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      <span>Enviar pedido por WhatsApp ({activeShowcase.cartTotal})</span>
+                      <span>Ver ejemplo en WhatsApp ({activeShowcase.cartTotal})</span>
                     </a>
                   </div>
                 </div>
@@ -2088,7 +2088,7 @@ export const PortalHome: React.FC = () => {
                       <span>Impulsado por IA Agente Max</span>
                     </span>
                     <span className="hidden sm:inline-block text-[11px] text-cyan-800/70 dark:text-cyan-300/70 truncate">
-                      • Catálogos optimizados en tiempo real
+                      • Consultas sobre tu catálogo
                     </span>
                   </div>
                   <div className="flex items-center gap-1 text-[10px] font-bold text-cyan-800 dark:text-cyan-300 bg-white/80 dark:bg-[#071626]/80 px-2 py-0.5 rounded-md border border-cyan-200 dark:border-cyan-800/60 shrink-0 shadow-2xs">
@@ -2119,7 +2119,7 @@ export const PortalHome: React.FC = () => {
             Tu negocio bajo control, desde un solo lugar.
           </h2>
           <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-            Administra tus productos, organiza la atención y realiza el seguimiento de tus pedidos desde MAXINEGO.
+            Actualizá tu catálogo y revisá tus pedidos desde el panel. Si ofrecés servicios con agenda, también podés gestionar las solicitudes de cita.
           </p>
         </div>
 
@@ -2463,15 +2463,15 @@ export const PortalHome: React.FC = () => {
           {[
             {
               q: '¿Qué es MAXINEGO y para qué tipo de negocios está pensado?',
-              a: 'MAXINEGO es una plataforma desarrollada en Bolivia para que comercios locales, restaurantes, boutiques de moda, proveedores de servicios y emprendimientos puedan tener su propia vitrina digital, exhibir sus catálogos con fotos y precios, y recibir pedidos directamente en su WhatsApp comercial.',
+              a: 'MAXINEGO es una plataforma desarrollada en Bolivia para que comercios locales, restaurantes, boutiques de moda, proveedores de servicios y emprendimientos puedan tener su propia vitrina digital, exhibir sus catálogos con fotos y precios, recibir pedidos por WhatsApp y, si habilitan su agenda, gestionar solicitudes de cita.',
             },
             {
               q: '¿MAXINEGO cobra comisiones o porcentajes por las ventas realizadas?',
-              a: 'No. En MAXINEGO no cobramos ningún tipo de comisión sobre las ventas de tu negocio. El 100% del valor de cada producto o servicio vendido te pertenece. La coordinación de pagos y entregas se realiza directamente entre tú y tu comprador.',
+              a: 'No. En MAXINEGO no cobramos ningún tipo de comisión sobre las ventas de tu negocio. El 100% del valor de cada producto o servicio vendido te pertenece. El plan de MaxiNego se paga por separado. El pago del pedido y la entrega se coordinan directamente con el comercio.',
             },
             {
               q: '¿Cómo reciben los comercios los pedidos de los clientes?',
-              a: 'Cuando un cliente arma su compra en el catálogo online de tu comercio y presiona "Pedir ahora", el sistema genera automáticamente un mensaje ordenado con el detalle exacto de productos, cantidades, precios y total a pagar listo para enviarse a tu número oficial de WhatsApp.',
+              a: 'Cuando un cliente arma su compra en el catálogo online de tu comercio y presiona "Pedir ahora", el sistema genera automáticamente un mensaje ordenado con el detalle exacto de productos, cantidades, precios y total a pagar listo para que el cliente lo envíe al WhatsApp del comercio. Si ofrecés citas, el cliente elige un horario desde la agenda y la solicitud queda pendiente hasta que el negocio la confirme.',
             },
             {
               q: '¿Mis clientes necesitan descargar alguna app para ver mi catálogo o comprar?',

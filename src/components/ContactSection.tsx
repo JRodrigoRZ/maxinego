@@ -390,7 +390,7 @@ export const ContactSection: React.FC = () => {
                   Solicita información
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Completa tus datos a continuación y nuestro equipo se pondrá en contacto contigo por WhatsApp para resolver todas tus preguntas y guiarte en el proceso.
+                  Completá tus datos y abrí WhatsApp. Revisá el mensaje preparado y envialo para que podamos responderte.
                 </p>
               </div>
 
@@ -404,7 +404,7 @@ export const ContactSection: React.FC = () => {
                   <div className="flex items-center gap-2.5 text-emerald-800 dark:text-emerald-200 text-xs sm:text-sm font-medium">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                     <span>
-                      Solicitud lista. WhatsApp se abrirá para continuar la conversación con el número oficial <strong>63527099</strong>.
+                      Tu consulta está lista, pero todavía no se envió. Enviá el mensaje desde WhatsApp al número oficial <strong>63527099</strong>.
                     </span>
                   </div>
                   {lastGeneratedUrl && (
@@ -623,7 +623,7 @@ export const ContactSection: React.FC = () => {
                     />
 
                     <MessageCircle className="w-5 h-5 relative z-10 transition-transform duration-200 group-hover:scale-110" aria-hidden="true" />
-                    <span className="relative z-10">Solicitar información</span>
+                    <span className="relative z-10">Preparar consulta en WhatsApp</span>
                     <ArrowRight className="w-4 h-4 relative z-10 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
                   </button>
 
