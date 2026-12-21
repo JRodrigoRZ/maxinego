@@ -57,7 +57,7 @@ export function AgenteMaxShowcaseSection() {
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">Para nuevas tiendas, incluido en Pro</p>
         </div>
       </div>
-      <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">Orienta con la información publicada por el comercio. No registra pedidos, no confirma citas y no cobra.</p>
+      <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">Orienta con la información publicada por el comercio.</p>
     </section>
   );
 }
