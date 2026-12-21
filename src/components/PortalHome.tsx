@@ -527,7 +527,7 @@ export const PortalHome: React.FC = () => {
               {/* ================================================================= */}
               {/* Agente Max, separado de los controles de las demos     */}
               {/* ================================================================= */}
-              <div className="absolute -bottom-6 -right-2 sm:-bottom-7 sm:-right-4 z-20 hidden md:flex bg-white/95 dark:bg-[#0D1527]/95 backdrop-blur-xl border border-blue-100 dark:border-blue-500/30 rounded-2xl p-3 sm:p-3.5 shadow-[0_16px_35px_rgba(20,33,61,0.12)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.7),0_0_20px_rgba(59,130,246,0.2)] flex items-center gap-3 sm:gap-3.5 max-w-[280px] sm:max-w-xs animate-[floatSlow_8s_ease-in-out_infinite_2s]">
+              <div className="ml-auto mt-3 hidden max-w-xs items-center gap-3 rounded-xl border border-blue-100 bg-white/95 p-2.5 shadow-sm md:flex dark:border-blue-500/30 dark:bg-[#0D1527]/95">
                 <AgenteMaxAvatar className="w-11 h-11 sm:w-12 sm:h-12" />
                 <div className="text-left min-w-0">
                   <div className="flex items-center gap-1.5">
