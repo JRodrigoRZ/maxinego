@@ -2172,72 +2172,62 @@ export async function fetchStoreScheduledOrders(
   return cached;
 }
 
-/**
- * Persiste la configuración de pedidos programados de forma centralizada en Supabase (stores.scheduled_orders).
- * Aislamiento estricto por tenantId (stores.id = tenantId).
- * Solo actualiza la caché local tras la confirmación exitosa de Supabase.
- */
-export async function saveStoreScheduledOrders(
-  tenantId: string,
-  settings: StoreScheduledOrdersSettings
-): Promise<{ success: boolean; error?: string }> {
-  if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
-    return { success: false, error: 'Identificador de comercio (tenantId) no válido.' };
+type CheckoutColumn = 'payment_settings' | 'scheduled_orders';
+type CheckoutSettings = {
+  payment_settings: StorePaymentSettings;
+  scheduled_orders: StoreScheduledOrdersSettings;
+};
+
+// Los editores y el comprobante necesitan una lectura confirmada, aun si existe una copia.
+export async function readCheckoutSetting<K extends CheckoutColumn>(tenantId: string, column: K) {
+  if (!isValidTenantId(tenantId)) throw new Error('Comercio inválido.');
+  const { data, error } = await supabase.from('stores')
+    .select('id, status, updated_at, profile, ' + column).eq('id', tenantId).single();
+  const row = data as unknown as Record<string, any> | null;
+  if (error || !row || row.id !== tenantId || !row.updated_at || !(column in row)) {
+    throw new Error('No se pudo verificar la configuración actual.');
   }
+  const raw = row[column];
+  const empty = raw === null || (typeof raw === 'object' && !Array.isArray(raw) && !Object.keys(raw).length);
+  const payment = column === 'payment_settings';
+  const valid = payment ? isValidPaymentSettings : isValidScheduledOrdersSettings;
+  if (!empty && !valid(raw)) throw new Error('Configuración incompleta.');
+  const value = empty ? structuredClone(payment ? DEFAULT_PAYMENT_SETTINGS : DEFAULT_STORE_SCHEDULED_ORDERS) : raw;
+  saveToStorage(tenantId, column, value);
+  const contact = {
+    whatsapp: typeof row.profile?.whatsapp === 'string' ? row.profile.whatsapp.trim() : '',
+    phone: typeof row.profile?.phone === 'string' ? row.profile.phone.trim() : '',
+  };
+  return { value: value as CheckoutSettings[K], version: String(row.updated_at), status: row.status, contact };
+}
 
-  if (!isValidScheduledOrdersSettings(settings)) {
-    return {
-      success: false,
-      error: 'Formato de configuración de pedidos programados inválido o incompleto.',
-    };
+async function writeCheckoutSetting<K extends CheckoutColumn>(
+  tenantId: string, column: K, settings: CheckoutSettings[K], version: string
+): Promise<{success: boolean; version?: string; error?: string}> {
+  const valid = column === 'payment_settings' ? isValidPaymentSettings : isValidScheduledOrdersSettings;
+  if (!isValidTenantId(tenantId) || !version || !valid(settings)) {
+    return { success: false, error: 'Revisa la configuración antes de guardar.' };
   }
-
-  const now = new Date().toISOString();
-
   try {
-    const { data: updatedRows, error } = await supabase
-      .from('stores')
-      .update({
-        scheduled_orders: settings,
-        updated_at: now,
-      })
-      .eq('id', tenantId)
-      .select('id');
-
-    if (error) {
-      console.error(
-        '[CentralBo StoreAdmin] Error al persistir scheduled_orders en Supabase:',
-        error
-      );
-      return {
-        success: false,
-        error: error.message || 'Error al persistir la configuración de pedidos programados en Supabase.',
-      };
+    const { data, error } = await supabase.from('stores')
+      .update({ [column]: settings, updated_at: new Date().toISOString() })
+      .eq('id', tenantId).eq('updated_at', version)
+      .select('id, updated_at, ' + column).single();
+    const row = data as unknown as Record<string, any> | null;
+    if (!error && row?.id === tenantId && row.updated_at && row.updated_at !== version &&
+        valid(row[column]) && (column !== 'payment_settings' ||
+          ((row[column] as StorePaymentSettings).qrImageUrl ?? null) === ((settings as StorePaymentSettings).qrImageUrl ?? null))) {
+      saveToStorage(tenantId, column, row[column]);
+      return { success: true, version: row.updated_at };
     }
-
-    if (!updatedRows || updatedRows.length === 0) {
-      return {
-        success: false,
-        error:
-          'No se pudo actualizar el comercio en Supabase. Verifique permisos de administrador o sesión activa.',
-      };
-    }
-
-    // Persistencia remota confirmada: actualizar la caché local de este tenant
-    saveToStorage(tenantId, 'scheduled_orders', settings);
-    return { success: true };
-  } catch (err: any) {
-    console.error(
-      '[CentralBo StoreAdmin] Excepción al persistir scheduled_orders en Supabase:',
-      err
-    );
-    return {
-      success: false,
-      error:
-        err?.message ||
-        'Error de conexión al guardar configuración de pedidos programados en el servidor.',
-    };
+  } catch {
+    // Una respuesta perdida tampoco permite afirmar que la escritura se completó.
   }
+  return { success: false, error: 'No se confirmó el cambio. Puede haber otra edición. Recarga los datos antes de volver a guardar.' };
+}
+
+export function saveStoreScheduledOrders(tenantId: string, settings: StoreScheduledOrdersSettings, version: string) {
+  return writeCheckoutSetting(tenantId, 'scheduled_orders', settings, version);
 }
 
 // ----------------------------------------------------------------------------
@@ -2367,67 +2357,8 @@ export async function fetchStorePaymentSettings(
  * Aislamiento estricto por tenantId (stores.id = tenantId).
  * Solo actualiza la caché local tras la confirmación exitosa de Supabase.
  */
-export async function saveStorePaymentSettings(
-  tenantId: string,
-  settings: StorePaymentSettings
-): Promise<{ success: boolean; error?: string }> {
-  if (!tenantId || typeof tenantId !== 'string' || !isValidTenantId(tenantId)) {
-    return { success: false, error: 'Identificador de comercio (tenantId) no válido.' };
-  }
-
-  if (!isValidPaymentSettings(settings)) {
-    return {
-      success: false,
-      error: 'Formato de configuración de métodos de pago inválido o incompleto.',
-    };
-  }
-
-  const now = new Date().toISOString();
-
-  try {
-    const { data: updatedRows, error } = await supabase
-      .from('stores')
-      .update({
-        payment_settings: settings,
-        updated_at: now,
-      })
-      .eq('id', tenantId)
-      .select('id');
-
-    if (error) {
-      console.error(
-        '[CentralBo StoreAdmin] Error al persistir payment_settings en Supabase:',
-        error
-      );
-      return {
-        success: false,
-        error: error.message || 'Error al persistir la configuración de métodos de pago en Supabase.',
-      };
-    }
-
-    if (!updatedRows || updatedRows.length === 0) {
-      return {
-        success: false,
-        error:
-          'No se pudo actualizar el comercio en Supabase. Verifique permisos de administrador o sesión activa.',
-      };
-    }
-
-    // Persistencia remota confirmada: actualizar la caché local de este tenant
-    saveToStorage(tenantId, 'payment_settings', settings);
-    return { success: true };
-  } catch (err: any) {
-    console.error(
-      '[CentralBo StoreAdmin] Excepción al persistir payment_settings en Supabase:',
-      err
-    );
-    return {
-      success: false,
-      error:
-        err?.message ||
-        'Error de conexión al guardar configuración de métodos de pago en el servidor.',
-    };
-  }
+export function saveStorePaymentSettings(tenantId: string, settings: StorePaymentSettings, version: string) {
+  return writeCheckoutSetting(tenantId, 'payment_settings', settings, version);
 }
 
 /**

@@ -1,3 +1,5 @@
+import { pendingOrder } from '../../lib/orderAttempt';
+import { PaymentInstructions } from './PaymentInstructions';
 import { deliveryTerms, promoTerms, validRevision, type OrderQuote } from '../../lib/orderQuote';
 import { OrderReview } from './OrderReview';
 import { deliveryQuote, readShipping, shippingError, shippingWindow } from '../../lib/shipping';
@@ -179,7 +181,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     availablePaymentOptions.push({
       id: 'qr',
       label: 'Pago mediante QR',
-      sub: `Paga escaneando el QR oficial de ${store.name}`,
+      sub: 'Verifica el total y registra el pedido antes de acceder al QR.',
       icon: <QrCode className="w-5 h-5 text-indigo-500 shrink-0" />,
     });
   }
@@ -302,6 +304,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   // Estado del proceso
   const [isProcessing, setIsProcessing] = useState(false);
+  const [paymentVersion, setPaymentVersion] = useState('');
   const [placedOrder, setPlacedOrder] = useState<PlacedOrderRecord | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const hasPublicContact = !!whatsappNumber(profile.whatsapp?.trim() || profile.phone);
@@ -576,7 +579,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         })),
       };
 
-      // Mantener el identificador durante un reintento del mismo formulario.
+      // La revisión visual sí depende de los importes. La identidad del intento no.
       const fingerprint = JSON.stringify({ ...orderPayload, orderId: undefined, buyer: buyer?.id });
       if (review && (review.fingerprint !== fingerprint || review.id !== lastAttempt.current?.id)) {
         setReview(null);
@@ -587,7 +590,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       if (lastAttempt.current?.fingerprint === fingerprint) {
         orderId = orderPayload.orderId = lastAttempt.current.id;
       }
-      lastAttempt.current = { fingerprint, id: orderId };
 
       // Solo el botón de la revisión puede enviar las nuevas cifras. La API
       // volverá a calcularlas con el catálogo y las condiciones actuales.
@@ -610,6 +612,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         setFormError('Tu sesión cambió. Inicia sesión antes de confirmar el pedido.');
         return;
       }
+      const intent = JSON.stringify({
+        ...orderPayload, orderId: undefined, total: undefined, subtotal: undefined,
+        discountAmount: undefined, shippingCost: undefined, promoTerms: undefined, deliveryTerms: undefined,
+        items: orderPayload.items.map(it => ({
+          id: it.productId, quantity: it.quantity, size: it.selectedSize, color: it.selectedColor,
+          notes: it.kitchenNotes, extras: it.selectedModifiers.map(m => m.name),
+        })),
+      });
+      const attempt = await pendingOrder(store.id, buyer?.id, intent, orderId);
+      orderId = request.orderId = attempt.id;
+      lastAttempt.current = { fingerprint, id: orderId };
       const response = await fetch('/api/checkout/create-order', {
         method: 'POST', headers,
         body: JSON.stringify({ ...request, requiresAccount: !!buyer }),
@@ -662,11 +675,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setReview(null);
       serverResult = result;
       orderNumber = result.orderNumber;
+      setPaymentVersion(result.paymentVersion || '');
+      attempt.finish();
       lastAttempt.current = null;
     } catch (err: any) {
       console.error('[CentralBo Checkout] Excepción de red al procesar pedido:', err);
       setIsProcessing(false);
-      setFormError('Error de red al procesar el pedido. Por favor verifica tu conexión e intenta nuevamente.');
+      setFormError('Error de red. El pedido puede haberse registrado. Reintenta con los mismos datos para verificarlo sin duplicarlo.');
       return;
     }
 
@@ -859,7 +874,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     switch (order.paymentMethod) {
       case 'qr':
         text += `Método de pago: QR\n`;
-        if (whatsappNumber(order.storeWhatsapp)) text += 'Adjuntaré el comprobante de pago en esta conversación.\n';
         break;
       case 'transferencia':
         text += `Transferencia Bancaria Directa\n`;
@@ -988,23 +1002,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               ))}
             </div>
 
-            {/* Recordatorio del comprobante para Pago mediante QR */}
-            {placedOrder.paymentMethod === 'qr' && canSend && (
-              <div className="border-t border-stone-200/80 dark:border-stone-800 pt-3 text-left">
-                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/60 text-stone-800 dark:text-stone-200 space-y-1.5">
-                  <div className="flex items-center gap-2 font-bold text-xs text-amber-900 dark:text-amber-200">
-                    <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <span>Instrucción sobre el comprobante de pago</span>
-                  </div>
-                  <p className="font-bold text-xs text-stone-900 dark:text-amber-100">
-                    «Después de realizar tu pago, envía el comprobante por WhatsApp junto con tu pedido».
-                  </p>
-                  <p className="text-[11px] text-stone-600 dark:text-stone-400 leading-relaxed">
-                    Al presionar el botón de abajo, se abrirá la conversación oficial de WhatsApp con <strong className="text-stone-900 dark:text-white">{store.name}</strong>. Recuerda adjuntar manualmente la captura o fotografía de tu comprobante en el chat.
-                  </p>
-                </div>
-              </div>
-            )}
+                {(placedOrder.paymentMethod === 'qr' || placedOrder.paymentMethod === 'transferencia') && (
+                  <PaymentInstructions tenantId={placedOrder.tenantId} method={placedOrder.paymentMethod}
+                    version={paymentVersion} total={placedOrder.total} canSend={canSend}
+                    pending={placedOrder.status === 'pendiente'} initial={effectivePaymentSettings} />
+                )}
           </div>
 
           <OrderContactActions storeName={store.name} storeWhatsapp={placedOrder.storeWhatsapp}
@@ -1493,118 +1495,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
               )}
 
-              {/* Datos de Transferencia si está activa y configurada */}
-              {paymentMethod === 'transferencia' &&
-                effectivePaymentSettings.bankTransfer &&
-                effectivePaymentSettings.bankDetails &&
-                (effectivePaymentSettings.bankDetails.bankName ||
-                  effectivePaymentSettings.bankDetails.accountNumber ||
-                  effectivePaymentSettings.bankDetails.accountHolder) && (
-                  <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-950 border border-stone-200/90 dark:border-stone-800 text-xs text-stone-700 dark:text-stone-300 space-y-1.5">
-                    <p className="text-[11px] font-bold text-stone-900 dark:text-white flex items-center gap-1.5">
-                      <Building2 className="w-3.5 h-3.5" />
-                      <span>Datos para Transferencia Bancaria:</span>
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
-                      {effectivePaymentSettings.bankDetails.bankName && (
-                        <div>
-                          <span className="text-stone-400 dark:text-stone-500 block">Banco:</span>
-                          <span className="font-semibold text-stone-800 dark:text-stone-200">
-                            {effectivePaymentSettings.bankDetails.bankName}
-                          </span>
-                        </div>
-                      )}
-                      {effectivePaymentSettings.bankDetails.accountNumber && (
-                        <div>
-                          <span className="text-stone-400 dark:text-stone-500 block">Nº Cuenta:</span>
-                          <span className="font-mono font-semibold text-stone-800 dark:text-stone-200">
-                            {effectivePaymentSettings.bankDetails.accountNumber}
-                          </span>
-                        </div>
-                      )}
-                      {effectivePaymentSettings.bankDetails.accountHolder && (
-                        <div>
-                          <span className="text-stone-400 dark:text-stone-500 block">Titular:</span>
-                          <span className="font-semibold text-stone-800 dark:text-stone-200">
-                            {effectivePaymentSettings.bankDetails.accountHolder}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-              {/* ------------------------------------------------------------------ */}
-              {/* VISUALIZACIÓN DEL QR CUANDO SE SELECCIONA PAGO MEDIANTE QR (MÓDULO 2) */}
-              {/* ------------------------------------------------------------------ */}
-              {paymentMethod === 'qr' && effectivePaymentSettings.qrImageUrl && (
-                <div className="p-4 sm:p-5 rounded-2xl bg-stone-50 dark:bg-stone-950/80 border border-stone-200/90 dark:border-stone-800 space-y-4 animate-in fade-in duration-200">
-                  {/* Encabezado: Título y descripción exactos */}
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <div className="w-7 h-7 rounded-xl bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                        <QrCode className="w-4 h-4" />
-                      </div>
-                      <h5 className="text-sm font-bold text-stone-900 dark:text-white">
-                        Paga mediante QR
-                      </h5>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
-                        {store.name}
-                      </span>
-                    </div>
-                    <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
-                      Escanea el código QR de este comercio para realizar tu pago.
-                    </p>
-                  </div>
-
-                  {/* Contenedor del código QR: Siempre fondo blanco interior para máximo contraste y legibilidad óptica al escanear */}
-                  <div className="flex flex-col items-center justify-center p-4 bg-white rounded-2xl border border-stone-200 dark:border-stone-700 shadow-sm max-w-[280px] sm:max-w-[300px] mx-auto">
-                    <img
-                      src={effectivePaymentSettings.qrImageUrl}
-                      alt={`Código QR de cobro de ${store.name}`}
-                      className="w-48 h-48 sm:w-56 sm:h-56 object-contain block select-none"
-                      loading="eager"
-                    />
-                    <div className="mt-2.5 text-center">
-                      <span className="text-[11px] font-bold text-stone-800 block">
-                        {store.name}
-                      </span>
-                      <span className="text-[10px] font-mono text-stone-500 block">
-                        Total a pagar: Bs {finalTotal.toFixed(2)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {hasPublicContact ? (
-                    <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/60 text-stone-800 dark:text-stone-200 space-y-2">
-                      <div className="flex items-start gap-2">
-                        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                        <div className="space-y-1 text-xs">
-                          <p className="font-bold text-stone-900 dark:text-amber-200">
-                            «Después de realizar tu pago, envía el comprobante por WhatsApp junto con tu pedido».
-                          </p>
-                          <div className="text-[11px] text-stone-600 dark:text-stone-400 space-y-0.5 leading-relaxed pt-1">
-                            <p className="flex items-center gap-1.5">
-                              <span className="w-4 h-4 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold text-[10px] flex items-center justify-center shrink-0">1</span>
-                              <span>Primero realiza el pago escaneando este código QR desde tu app bancaria.</span>
-                            </p>
-                            <p className="flex items-center gap-1.5">
-                              <span className="w-4 h-4 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold text-[10px] flex items-center justify-center shrink-0">2</span>
-                              <span>Confirma tu pedido para continuar hacia la conversación de WhatsApp con el comercio.</span>
-                            </p>
-                            <p className="flex items-center gap-1.5">
-                              <span className="w-4 h-4 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold text-[10px] flex items-center justify-center shrink-0">3</span>
-                              <span>Adjunta manualmente la captura o fotografía de tu comprobante en el chat.</span>
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-stone-700 dark:text-stone-300">Conserva el comprobante de pago para cuando el comercio se comunique contigo.</p>
-                  )}
-                </div>
-              )}
+            {(paymentMethod === 'qr' || paymentMethod === 'transferencia') && (
+              <p className="rounded-xl bg-blue-50 p-3 text-xs text-blue-900 dark:bg-blue-950 dark:text-blue-100">
+                No pagues todavía. Primero confirma tu pedido. Después podrás verificar los datos de pago y el total registrado.
+              </p>
+            )}
 
               {/* Información de Contraentrega */}
               {paymentMethod === 'contra_entrega' && effectivePaymentSettings.cashOnDelivery && (

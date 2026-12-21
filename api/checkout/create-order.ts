@@ -240,7 +240,7 @@ export default async function handler(req: any, res: any) {
     // FASE 4 & 16: Validación del comercio (tenant)
     const { data: store, error: storeError } = await supabase
       .from('stores')
-      .select('id, name, slug, status, store_type, shipping, profile, scheduled_orders, payment_settings')
+      .select('id, name, slug, status, updated_at, store_type, shipping, profile, scheduled_orders, payment_settings')
       .eq('id', tenantId)
       .single();
 
@@ -647,6 +647,7 @@ export default async function handler(req: any, res: any) {
     }
 
     return res.status(200).json({
+      paymentVersion: store.updated_at,
       success: true, message: 'Pedido registrado con éxito', orderId: cleanOrderId,
       // Son los mismos contactos públicos que se registraron en el pedido.
       storePhone, storeWhatsapp,

@@ -15,7 +15,7 @@ import {
 import { Store, StoreScheduledOrdersSettings } from '../../types';
 import {
   getCachedStoreScheduledOrders,
-  fetchStoreScheduledOrders,
+  readCheckoutSetting,
   saveStoreScheduledOrders,
 } from '../../lib/storeAdminService';
 
@@ -23,7 +23,10 @@ interface MiTiendaProgramadosProps {
   store: Store;
 }
 
-export const MiTiendaProgramados: React.FC<MiTiendaProgramadosProps> = ({ store }) => {
+export const MiTiendaProgramados: React.FC<MiTiendaProgramadosProps> = ({ store }) =>
+  <SettingsEditor key={store.id} store={store} />;
+
+const SettingsEditor: React.FC<MiTiendaProgramadosProps> = ({ store }) => {
   const [scheduled, setScheduled] = useState<StoreScheduledOrdersSettings>(() =>
     getCachedStoreScheduledOrders(store.id)
   );
@@ -34,31 +37,30 @@ export const MiTiendaProgramados: React.FC<MiTiendaProgramadosProps> = ({ store 
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
-  // Sincronizar configuración oficial de pedidos programados desde Supabase al montar o cambiar de comercio
+  const [version, setVersion] = useState('');
+  const [reload, setReload] = useState(0);
+  const locked = !version || isLoading || isSaving;
+  const retry = () => {
+    setVersion('');
+    setIsLoading(true);
+    setSaveError(null);
+    setSavedSuccess(false);
+    setNewSlotInput('');
+    setReload(v => v + 1);
+  };
   useEffect(() => {
     let mounted = true;
-    setIsLoading(true);
     setLoadingError(null);
+    readCheckoutSetting(store.id, 'scheduled_orders').then(({ value, version }) => {
+      if (!mounted) return;
+      setScheduled(value);
+      setVersion(version);
+    }).catch(() => {
+      if (mounted) setLoadingError('No se pudo verificar la configuración. La edición está bloqueada hasta recuperar los datos.');
+    }).finally(() => { if (mounted) setIsLoading(false); });
+    return () => { mounted = false; };
+  }, [store.id, reload]);
 
-    fetchStoreScheduledOrders(store.id)
-      .then((remoteScheduled) => {
-        if (mounted) {
-          setScheduled(remoteScheduled);
-          setIsLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (mounted) {
-          console.warn('[MiTiendaProgramados] Error al sincronizar desde Supabase:', err);
-          setLoadingError('No se pudo sincronizar con el servidor. Mostrando configuración en caché local.');
-          setIsLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [store.id]);
 
   const handleAddSlot = () => {
     const trimmed = newSlotInput.trim();
@@ -85,6 +87,7 @@ export const MiTiendaProgramados: React.FC<MiTiendaProgramadosProps> = ({ store 
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (locked) return;
     setIsSaving(true);
     setSaveError(null);
     setSavedSuccess(false);
@@ -94,11 +97,13 @@ export const MiTiendaProgramados: React.FC<MiTiendaProgramadosProps> = ({ store 
         setSaveError('Para activar la programación, agrega al menos una franja válida y revisa las existentes.');
         return;
       }
-      const result = await saveStoreScheduledOrders(store.id, scheduled);
-      if (result.success) {
+      const result = await saveStoreScheduledOrders(store.id, scheduled, version);
+      if (result.success && result.version) {
+        setVersion(result.version);
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 3000);
       } else {
+        setVersion('');
         setSaveError(result.error || 'Error al persistir la configuración en el servidor.');
       }
     } catch (err: any) {
@@ -108,8 +113,20 @@ export const MiTiendaProgramados: React.FC<MiTiendaProgramadosProps> = ({ store 
     }
   };
 
+  if (isLoading) return <p role="status" className="p-4">Verificando la configuración…</p>;
+  if (loadingError) return (
+    <div role="alert" className="space-y-3 rounded-xl bg-amber-50 p-4 text-amber-900">
+      <p>{loadingError}</p>
+      <button type="button" onClick={retry} className="font-bold underline">Reintentar</button>
+    </div>
+  );
   return (
     <form onSubmit={handleSave} className="space-y-6">
+      {!version && <div role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-900">
+        <p>El cambio no se confirmó. La vista puede estar desactualizada.</p>
+        <button type="button" onClick={retry} className="font-bold underline">Recargar datos del servidor</button>
+      </div>}
+      <fieldset disabled={locked} className="min-w-0 space-y-6">
       {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#DEE7F2] dark:border-[#263653]">
         <div>
@@ -124,7 +141,7 @@ export const MiTiendaProgramados: React.FC<MiTiendaProgramadosProps> = ({ store 
 
         <button
           type="submit"
-          disabled={isSaving}
+          disabled={locked}
           className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-2xs transition cursor-pointer self-start sm:self-auto"
         >
           {isSaving ? (
@@ -141,12 +158,7 @@ export const MiTiendaProgramados: React.FC<MiTiendaProgramadosProps> = ({ store 
         </button>
       </div>
 
-      {loadingError && (
-        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 dark:bg-[#241C12] dark:border-[#FBBF24]/40 dark:text-[#FBBF24] text-xs flex items-center gap-2 animate-fadeIn">
-          <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600 dark:text-[#FBBF24]" />
-          <span>{loadingError}</span>
-        </div>
-      )}
+
 
       {saveError && (
         <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 dark:bg-[#2E141E] dark:border-[#F87171]/40 dark:text-[#F87171] text-xs flex items-center gap-2 animate-fadeIn">
@@ -300,6 +312,7 @@ export const MiTiendaProgramados: React.FC<MiTiendaProgramadosProps> = ({ store 
           </div>
         )}
       </div>
+      </fieldset>
     </form>
   );
 };

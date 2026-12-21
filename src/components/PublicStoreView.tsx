@@ -1320,7 +1320,6 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           hasFloatingCart={cartItems.length > 0}
           featuredLauncher={sushiBill}
           className={sushiBill ? 'sbill-chat' : undefined}
-          qrImageUrl={paymentSettings?.qrImageUrl || null}
           storeWhatsapp={profile?.whatsapp?.trim() || profile?.phone || ''}
         />
       )}

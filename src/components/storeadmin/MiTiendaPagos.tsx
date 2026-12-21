@@ -1,3 +1,5 @@
+import { checkoutPayments } from '../../lib/checkoutOptions';
+import { whatsappNumber } from '../../lib/orderContact';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   CreditCard,
@@ -18,21 +20,25 @@ import {
 import { Store, StorePaymentSettings } from '../../types';
 import {
   getCachedStorePaymentSettings,
-  fetchStorePaymentSettings,
+  readCheckoutSetting,
   saveStorePaymentSettings,
   uploadStorePaymentQr,
-  getStoreProfile,
 } from '../../lib/storeAdminService';
 
 interface MiTiendaPagosProps {
   store: Store;
 }
 
-export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
+export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) =>
+  <SettingsEditor key={store.id} store={store} />;
+
+const SettingsEditor: React.FC<MiTiendaPagosProps> = ({ store }) => {
   const [settings, setSettings] = useState<StorePaymentSettings>(() =>
     getCachedStorePaymentSettings(store.id)
   );
-  const profile = getStoreProfile(store.id);
+  const [profile, setProfile] = useState<{whatsapp?: string; phone?: string}>({});
+  const contact = whatsappNumber(profile.whatsapp || profile.phone);
+  const methods = checkoutPayments(settings);
   const [isLoading, setIsLoading] = useState(true);
   const [loadingError, setLoadingError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -46,7 +52,8 @@ export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
   const handleQrSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (!file || locked) return;
+    setSavedSuccess(false);
 
     setQrError(null);
     setQrSuccess(null);
@@ -59,15 +66,14 @@ export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
           ...settings,
           qrImageUrl: result.publicUrl,
         };
-        setSettings(updatedSettings);
-
-        // Persistir inmediatamente para que el QR quede registrado de forma duradera
-        const saveRes = await saveStorePaymentSettings(store.id, updatedSettings);
-        if (saveRes.success) {
-          setQrSuccess('Código QR guardado exitosamente.');
-          setTimeout(() => setQrSuccess(null), 4000);
+        const saved = await saveStorePaymentSettings(store.id, updatedSettings, version);
+        if (saved.success && saved.version) {
+          setVersion(saved.version);
+          setSettings(updatedSettings);
+          setQrSuccess('Código QR guardado.');
         } else {
-          setQrSuccess('Código QR cargado localmente. Recuerda pulsar "Guardar Configuración".');
+          setVersion('');
+          setQrError(saved.error || 'No se pudo confirmar el QR.');
         }
       } else {
         setQrError(result.error || 'No se pudo subir la imagen del código QR.');
@@ -80,7 +86,9 @@ export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
   };
 
   const handleRemoveQr = async () => {
-    if (!settings.qrImageUrl) return;
+    if (locked || !settings.qrImageUrl) return;
+    setSavedSuccess(false);
+    setIsSaving(true);
     setQrError(null);
     setQrSuccess(null);
 
@@ -88,57 +96,65 @@ export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
       ...settings,
       qrImageUrl: null,
     };
-    setSettings(updatedSettings);
-
     try {
-      await saveStorePaymentSettings(store.id, updatedSettings);
+      const saved = await saveStorePaymentSettings(store.id, updatedSettings, version);
+      if (!saved.success || !saved.version) {
+        setVersion('');
+        setQrError(saved.error || 'No se pudo confirmar la eliminación.');
+        return;
+      }
+      setVersion(saved.version);
+      setSettings(updatedSettings);
       setQrSuccess('Código QR eliminado.');
-      setTimeout(() => setQrSuccess(null), 3000);
-    } catch (err) {
-      console.warn('[MiTiendaPagos] Error al guardar tras eliminar QR:', err);
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  // Sincronizar configuración oficial de métodos de pago desde Supabase al montar o cambiar de comercio
+  const [version, setVersion] = useState('');
+  const [reload, setReload] = useState(0);
+  const locked = !version || isLoading || isSaving || isUploadingQr;
+  const retry = () => {
+    setVersion('');
+    setIsLoading(true);
+    setSaveError(null);
+    setSavedSuccess(false);
+    setQrError(null); setQrSuccess(null);
+    setReload(v => v + 1);
+  };
   useEffect(() => {
     let mounted = true;
-    setIsLoading(true);
     setLoadingError(null);
+    readCheckoutSetting(store.id, 'payment_settings').then(({ value, version, contact }) => {
+      if (!mounted) return;
+      setProfile(contact);
+      setSettings(value);
+      setVersion(version);
+    }).catch(() => {
+      if (mounted) setLoadingError('No se pudo verificar la configuración. La edición está bloqueada hasta recuperar los datos.');
+    }).finally(() => { if (mounted) setIsLoading(false); });
+    return () => { mounted = false; };
+  }, [store.id, reload]);
 
-    fetchStorePaymentSettings(store.id)
-      .then((remoteSettings) => {
-        if (mounted) {
-          setSettings(remoteSettings);
-          setIsLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (mounted) {
-          console.warn('[MiTiendaPagos] Error al sincronizar desde Supabase:', err);
-          setLoadingError('No se pudo sincronizar con el servidor. Mostrando configuración en caché local.');
-          setIsLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [store.id]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSaving) return;
+    if (locked) return;
+    setQrSuccess(null);
+    setQrError(null);
 
     setIsSaving(true);
     setSaveError(null);
     setSavedSuccess(false);
 
     try {
-      const result = await saveStorePaymentSettings(store.id, settings);
-      if (result.success) {
+      const result = await saveStorePaymentSettings(store.id, settings, version);
+      if (result.success && result.version) {
+        setVersion(result.version);
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 3000);
       } else {
+        setVersion('');
         setSaveError(result.error || 'Error al persistir la configuración de métodos de pago en Supabase.');
       }
     } catch (err: any) {
@@ -148,20 +164,27 @@ export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
     }
   };
 
+  if (isLoading) return <p role="status" className="p-4">Verificando la configuración…</p>;
+  if (loadingError) return (
+    <div role="alert" className="space-y-3 rounded-xl bg-amber-50 p-4 text-amber-900">
+      <p>{loadingError}</p>
+      <button type="button" onClick={retry} className="font-bold underline">Reintentar</button>
+    </div>
+  );
   return (
     <form onSubmit={handleSave} className="space-y-6">
+      {!version && <div role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-900">
+        <p>El cambio no se confirmó. La vista puede estar desactualizada.</p>
+        <button type="button" onClick={retry} className="font-bold underline">Recargar datos del servidor</button>
+      </div>}
+      <fieldset disabled={locked} className="min-w-0 space-y-6">
       {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#DEE7F2] dark:border-[#263653]">
         <div>
           <h2 className="text-lg font-bold text-[#14213D] dark:text-[#F8FAFC] flex items-center gap-2">
             <CreditCard className="w-5 h-5 text-[#1769FF] dark:text-[#3B82F6]" />
             <span>Métodos de Pago Aceptados</span>
-            {isLoading && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#EEF4FF] text-[#1769FF] border border-[#DEE7F2] dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
-                <Loader2 className="w-2.5 h-2.5 animate-spin text-[#1769FF] dark:text-indigo-400" />
-                <span>Sincronizando...</span>
-              </span>
-            )}
+
           </h2>
           <p className="text-xs text-[#52627A] dark:text-[#B8C6DA] mt-0.5">
             Configura los métodos de pago que acepta tu comercio. Activa o desactiva individualmente cada opción.
@@ -170,7 +193,7 @@ export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
 
         <button
           type="submit"
-          disabled={isSaving}
+          disabled={locked}
           className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-2xs transition cursor-pointer self-start sm:self-auto"
         >
           {isSaving ? (
@@ -201,14 +224,9 @@ export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
         </div>
       )}
 
-      {loadingError && (
-        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 dark:bg-[#241C12] dark:border-[#FBBF24]/30 dark:text-[#FBBF24] text-xs flex items-center gap-2 animate-fadeIn">
-          <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600 dark:text-[#FBBF24]" />
-          <span>{loadingError}</span>
-        </div>
-      )}
 
-      {/* CANAL OBLIGATORIO: WHATSAPP (No modificable ni deshabilitable) */}
+
+      {/* Contacto de la tienda */}
       <div className="p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-500/40 space-y-3 shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -217,14 +235,14 @@ export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-bold text-[#14213D] dark:text-white">WhatsApp — Canal Obligatorio</h3>
+                <h3 className="text-sm font-bold text-[#14213D] dark:text-white">WhatsApp de la tienda</h3>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30">
                   <Lock className="w-2.5 h-2.5" />
-                  <span>Siempre Activo</span>
+              <span>{contact ? 'Disponible' : 'Sin número válido'}</span>
                 </span>
               </div>
               <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80 mt-0.5">
-                Canal permanente de coordinación y confirmación directa de pedidos y reservas
+                Contacto para coordinar pedidos y reservas
               </p>
             </div>
           </div>
@@ -240,9 +258,7 @@ export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
         <div className="pt-2 border-t border-emerald-200 dark:border-emerald-500/20 text-xs text-[#52627A] dark:text-slate-300 leading-relaxed flex items-start gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
           <span>
-            En MAXINEGO, <strong className="text-[#14213D] dark:text-white">WhatsApp es obligatorio</strong> y no se trata como un método de pago opcional.
-            No puede ser deshabilitado, ocultado ni desactivado desde la configuración.
-            Al finalizar un pedido, el cliente siempre dispondrá del botón para enviar el detalle completo por WhatsApp a este comercio.
+            {contact ? 'El cliente podrá enviar el pedido al contacto del comercio.' : 'Sin un número válido, el cliente podrá copiar el resumen.'}
           </span>
         </div>
       </div>
@@ -555,7 +571,7 @@ export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
               <div>
                 <h4 className="text-xs font-bold text-[#14213D] dark:text-white flex items-center justify-center md:justify-start gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>Código QR activo para {store.name}</span>
+                  <span>Código QR registrado para {store.name}</span>
                 </h4>
                 <p className="text-xs text-[#52627A] dark:text-slate-400 mt-1 leading-relaxed">
                   Este código QR se encuentra registrado y asociado exclusivamente a tu comercio.
@@ -611,27 +627,28 @@ export const MiTiendaPagos: React.FC<MiTiendaPagosProps> = ({ store }) => {
 
       {/* Resumen de configuración para el checkout */}
       <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-slate-950/70 border border-[#DEE7F2] dark:border-slate-800 text-xs text-[#52627A] dark:text-slate-300 space-y-2 shadow-2xs">
-        <h4 className="font-bold text-[#14213D] dark:text-slate-200">Impacto en la Tienda Pública:</h4>
+        <h4 className="font-bold text-[#14213D] dark:text-slate-200">Vista previa al guardar</h4>
         <ul className="list-disc list-inside space-y-1 text-[#52627A] dark:text-slate-400">
           <li>
             Tus clientes solo podrán seleccionar en el checkout los métodos que tengas habilitados (
             <span className="font-semibold text-[#14213D] dark:text-slate-200">
               {[
-                settings.qrSimple && 'QR Simple',
-                settings.bankTransfer && 'Transferencia',
-                settings.cashOnDelivery && 'Efectivo Contraentrega',
-              ].filter(Boolean).join(', ') || 'Ninguno seleccionado: la coordinación de pago se indicará por WhatsApp'}
+                methods.includes('qr') && 'QR Simple',
+                methods.includes('transferencia') && 'Transferencia',
+                methods.includes('contra_entrega') && 'Efectivo contra entrega',
+              ].filter(Boolean).join(', ') || 'Pago a coordinar con el comercio'}
             </span>
             ).
           </li>
           <li>
-            WhatsApp se mantiene <strong className="text-[#14213D] dark:text-white">siempre disponible</strong> en el checkout y al finalizar el pedido para que el cliente te envíe el resumen.
+            {contact ? 'El cliente podrá compartir el resumen por WhatsApp.' : 'El resumen se podrá copiar sin WhatsApp.'}
           </li>
           <li>
             Esta configuración es completamente <strong className="text-[#14213D] dark:text-white">independiente y aislada</strong> para <strong className="text-[#14213D] dark:text-white">{store.name}</strong>.
           </li>
         </ul>
       </div>
+      </fieldset>
     </form>
   );
 };
