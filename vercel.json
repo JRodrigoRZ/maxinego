@@ -162,6 +162,10 @@
       "destination": "/demos/petalo-de-barrio/index.html"
     },
     {
+      "source": "/demos/perno-y-plomo",
+      "destination": "/demos/perno-y-plomo/index.html"
+    },
+    {
       "source": "/tienda/:slug",
       "destination": "/api/store-page?slug=:slug"
     },
