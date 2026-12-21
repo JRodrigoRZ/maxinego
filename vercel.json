@@ -154,6 +154,10 @@
       "destination": "/demos/filo-norte/index.html"
     },
     {
+      "source": "/demos/trama-urbana",
+      "destination": "/demos/trama-urbana/index.html"
+    },
+    {
       "source": "/tienda/:slug",
       "destination": "/api/store-page?slug=:slug"
     },
