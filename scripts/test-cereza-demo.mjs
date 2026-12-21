@@ -1,0 +1,42 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+import {dates,details,free,plans,order,products} from '../public/demos/cereza-estudio/model.mjs';
+const dir='../public/demos/cereza-estudio/';
+const url=p=>new URL(p,import.meta.url);
+const read=p=>readFileSync(url(p),'utf8');
+test('Cereza is a separate public demo with isolated assets, views and reduced motion',()=>{
+ const route='/demos/cereza-estudio';
+ const gallery=read('../public/demos/index.html');
+ assert(gallery.includes('href="'+route+'"'));
+ const routes=JSON.parse(read('../vercel.json')).rewrites;
+ const idx=routes.findIndex(r=>r.source===route);
+ assert(idx>=0&&idx<routes.findIndex(r=>r.source.startsWith('/tienda')));
+ assert.equal(routes[idx].destination,route+'/index.html');
+ const html=read(dir+'index.html'), app=read(dir+'app.mjs'), style=read(dir+'style.css');
+ assert.match(html,/id="to-store"[^>]*hidden/);
+ assert.match(html,/href="#panel">Panel demo/);
+ assert.match(html,/href="\/demos">Todas las demos/);
+ assert.match(style,/aurora/i);
+ assert.match(style,/prefers-reduced-motion/);
+ assert.doesNotMatch(html+app,/(?:src|href|poster)="\.\//);
+ assert.doesNotMatch(html+app,/\bfetch\s*\(|XMLHttpRequest|sendBeacon|https?:\/\/wa\.me/);
+ for (const [,link] of (html+app).matchAll(/(?:src|href|poster)="\/demos\/cereza-estudio\/([^"]+)"/g)) assert(existsSync(url(dir+link)),link);
+});
+test('nail art affects price and duration; overlapping requests block and rejection releases',()=>{
+ const day=dates(new Date('2030-01-04T18:00:00Z'))[0][0], next=dates(new Date('2030-01-04T18:00:00Z'))[1][0];
+ const semi=details('semi',true);
+ assert.equal(semi.price,95);assert.equal(semi.duration,75);
+ const rows=[{day,start:660,end:735,status:'Pendiente'}];
+ assert(free([],day,660,75));assert(!free(rows,day,690,75));assert(free(rows,next,690,75));
+ assert(!plans(rows,day,75).find(x=>x.start===690).available);
+ assert(!free([],day,1050,75));
+ rows[0].status='Rechazada';assert(free(rows,day,690,75));
+});
+test('products have a separate order total and enforce stock',()=>{
+ const stock=Object.fromEntries(products.map(x=>[x.id,x.stock]));
+ assert.equal(order({cherry:1,oil:1},stock).total,60);
+ assert(order({cherry:1,oil:1},stock).valid);
+ assert(!order({pink:1},stock).valid);
+ assert(!order({oil:6},stock).valid);
+});

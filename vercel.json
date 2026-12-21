@@ -190,6 +190,10 @@
       "destination": "/demos/kilometro-cero/index.html"
     },
     {
+      "source": "/demos/cereza-estudio",
+      "destination": "/demos/cereza-estudio/index.html"
+    },
+    {
       "source": "/tienda/:slug",
       "destination": "/api/store-page?slug=:slug"
     },

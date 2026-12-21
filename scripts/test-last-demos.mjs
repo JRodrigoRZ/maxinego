@@ -10,7 +10,7 @@ const slugs=['la-yapa','patitas-del-barrio','kilometro-cero'];
 test('three isolated stores, gallery links, local assets, and ordered routes',()=>{
  const gallery=read('../public/demos/index.html');
  const routes=JSON.parse(read('../vercel.json')).rewrites;
- assert.equal([...gallery.matchAll(/href="\/demos\/[a-z-]+"/g)].length,11);
+ assert.equal([...gallery.matchAll(/href="\/demos\/[a-z-]+"/g)].length,12);
  for(const slug of slugs){
   const path='../public/demos/'+slug;
   const idx=routes.findIndex(r=>r.source==='/demos/'+slug);
