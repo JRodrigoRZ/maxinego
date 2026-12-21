@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura tras save_service_assignments.
+-- Comparación de solo lectura con la estructura tras protect_agenda.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -13,10 +13,10 @@ WITH tablas AS (
   VALUES
     ('tablas', 12, (SELECT count(*) FROM tablas)),
     ('tablas con RLS', 12, (SELECT count(*) FROM tablas WHERE relrowsecurity AND NOT relforcerowsecurity)),
-    ('columnas', 131, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
+    ('columnas', 132, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
     ('columnas no nulas', 102, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped AND attnotnull)),
     ('tipos enumerados', 6, (SELECT count(*) FROM pg_type WHERE typnamespace='public'::regnamespace AND typtype='e')),
-    ('restricciones PK/FK/UNIQUE/CHECK', 51, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
+    ('restricciones PK/FK/UNIQUE/CHECK', 52, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
     ('claves foráneas', 17, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
     ('protección de categorías con productos', 1, (
       SELECT count(*) FROM pg_constraint c
@@ -32,7 +32,7 @@ WITH tablas AS (
       WHERE oid=to_regprocedure('public.save_service_assignments(jsonb,timestamptz,jsonb)')
         AND NOT prosecdef AND has_function_privilege('authenticated',oid,'EXECUTE')
         AND NOT has_function_privilege('anon',oid,'EXECUTE'))),
-    ('disparadores activos', 17, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
+    ('disparadores activos', 18, (SELECT count(*) FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM tablas) AND NOT tgisinternal AND tgenabled='O')),
     ('políticas public', 43, (SELECT count(*) FROM reglas WHERE schemaname='public')),
     ('políticas storage.objects', 10, (SELECT count(*) FROM reglas WHERE schemaname='storage')),
     ('protección de fotos de productos', 1, (SELECT count(*) FROM reglas
@@ -77,6 +77,17 @@ WITH tablas AS (
         AND p.prosrc LIKE '%p.is_available IS TRUE%' AND p.prosrc LIKE '%FOR SHARE%'
         AND t.tgenabled='O' AND NOT t.tgisinternal
         AND t.tgrelid='public.appointments'::regclass AND t.tgname='trg_guard_appointment_service')),
+    ('historial de profesionales protegido', 2, (SELECT count(*) FROM pg_constraint
+      WHERE conrelid IN ('public.appointments'::regclass,'public.appointment_blocks'::regclass)
+      AND confrelid='public.professionals'::regclass AND confdeltype='r' AND convalidated)),
+    ('horario individual válido', 1, (SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON t.tgfoid=p.oid
+      WHERE t.tgname='trg_guard_professional_schedule' AND t.tgenabled='O'
+      AND t.tgrelid='public.professionals'::regclass AND NOT p.prosecdef AND 'search_path=pg_catalog'=ANY(p.proconfig))),
+    ('asignación vigente al reservar', 1, (SELECT count(*) FROM pg_proc WHERE
+      oid=to_regprocedure('maxinego_internal.guard_appointment_service()')
+      AND prosrc LIKE '%NEW.service_id=ANY(f.service_ids)%' AND prosrc LIKE '%APPOINTMENT_SCHEDULE_CHANGED%')),
+    ('intervalos nocturnos', 1, (SELECT count(*) FROM rutinas WHERE proname='get_public_occupied_intervals'
+      AND prosrc LIKE '%greatest(start_at, p_date::timestamp)%')),
     ('protección de citas y bloqueos', 2, (SELECT count(*) FROM pg_trigger t
       JOIN pg_proc p ON p.oid=t.tgfoid
       WHERE p.oid=to_regprocedure('maxinego_internal.guard_appointment_block_overlap()')

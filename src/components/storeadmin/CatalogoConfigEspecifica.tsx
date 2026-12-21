@@ -1,3 +1,4 @@
+import { isFutureSlot, validBookingDate, validBookingTime } from '../../lib/bookingTime';
 import { CatalogNotice, useCatalogList } from '../CatalogRead';
 import { staffForService } from '../../lib/serviceAssignments';
 import { productPricing } from '../../lib/productPricing';
@@ -66,7 +67,7 @@ import {
   updateAppointmentStatus,
   getStoreProducts,
   fetchStoreProducts,
-  getProfessionalAgendaSlots,
+  agendaEntries, validProfessionalSchedule, getServiceDurationMinutes,
   createDefaultProfessionalSchedule,
 } from '../../lib/storeAdminService';
 
@@ -161,7 +162,12 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   });
 
   // Fecha para visualizar la agenda diaria del profesional
-  const { today: todayStr, tomorrow: tomorrowStr } = useBookingClock();
+  const clock = useBookingClock();
+  const { today: todayStr, tomorrow: tomorrowStr } = clock;
+  const upcoming = requests.ready && currentProf ? appointments.filter(a =>
+    a.professionalId === currentProf.id && a.status !== 'rejected' && a.status !== 'rechazada' &&
+    isFutureSlot(a.date, a.time, clock)
+  ).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)) : [];
   const [agendaDate, setAgendaDate] = useState<string>(todayStr);
 
   // Estados para nuevo profesional
@@ -223,33 +229,40 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   const handleToggleProfActive = async (id: string) => {
     if (!staff.ready || !catalog.ready) return;
     const target = professionals.find((p) => p.id === id);
-    if (!target) return;
+    if (!target || !target.updated_at) {
+      showNotification('Actualiza los profesionales antes de cambiar su estado.', true);
+      return;
+    }
     const newActive = !target.isActive;
     if (!newActive && !confirmScheduleChange({ ...target, isActive: false })) return;
     const res = await saveAgenda(() => updateStoreProfessional(store.id, id, {
       isActive: newActive, updated_at: target.updated_at,
     }));
     if (!res.success || !res.professional) {
+      if (res.stale) staff.retry();
       showNotification(res.error || 'No se pudo actualizar el profesional.', true);
       return;
     }
     setProfessionals(prev => prev.map(p => p.id === id ? res.professional! : p));
   };
 
+  const hasHistory = (id: string) => appointments.some(a => a.professionalId === id) ||
+    reservedSlots.some(b => b.professionalId === id);
+
   const handleDeleteProf = async (id: string) => {
+    if (hasHistory(id) || professionals.find(p => p.id === id)?.isActive) return;
     if (!agendaReady) return;
     if (professionals.length <= 1) {
       alert('Debe existir al menos un profesional en el establecimiento.');
       return;
     }
-    if (window.confirm('¿Eliminar este profesional junto con sus citas y bloqueos asociados?')) {
+    if (window.confirm('¿Eliminar definitivamente este profesional desactivado sin citas ni bloqueos?')) {
       const res = await saveAgenda(() => deleteStoreProfessional(store.id, id));
       if (!res.success) {
-        showNotification(res.error || 'No se pudo eliminar el profesional.', true);
+        showNotification('No se pudo eliminar. Actualiza la agenda y comprueba si tiene citas o bloqueos.', true);
+        staff.retry(); blocks.retry(); requests.retry();
         return;
       }
-      setAppointments(prev => prev.filter(a => a.professionalId !== id));
-      setReservedSlots(prev => prev.filter(b => b.professionalId !== id));
       const updated = professionals.filter((p) => p.id !== id);
       setProfessionals(updated);
       if (selectedProfId === id) {
@@ -293,7 +306,10 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   // Guardar configuración de disponibilidad, horarios por día y servicios
   const handleSaveProfAvailability = async () => {
     if (!staff.ready || !catalog.ready || !currentProf) return;
-
+    if (!validProfessionalSchedule(editingSchedule)) {
+      showNotification('Revisa los días abiertos. La hora de inicio debe ser válida y anterior a la hora de fin.', true);
+      return;
+    }
     // Conservar las asignaciones ajenas a la lista visible, incluso si la consulta fue parcial.
     const visible = new Set(services.map(service => service.id));
     const serviceIds = [...new Set([...editingServiceIds, ...currentProf.serviceIds.filter(id => !visible.has(id))])];
@@ -302,7 +318,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
       updated_at: currentProf.updated_at,
       schedule: editingSchedule,
       serviceIds,
-    }));
+    }, { professional: currentProf, products: catalog.items }));
 
     if (res.success && res.professional) {
       const updated = professionals.map((p) =>
@@ -311,6 +327,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
       setProfessionals(updated);
       showNotification(`Agenda y servicios de ${currentProf.name} actualizados.`);
     } else {
+      if (res.stale) staff.retry();
       showNotification(res.error || 'Error al guardar cambios.', true);
     }
   };
@@ -320,6 +337,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
     if (result.conflict) {
       // Otra sesión pudo reservar la franja mientras el panel estaba abierto.
       requests.retry();
+      blocks.retry();
     }
     return result;
   });
@@ -327,10 +345,14 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   const handleAddReservedSlot = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!agendaReady || !currentProf) return;
+    if (!validBookingDate(blockDate) || !validBookingTime(blockTime) || !blockProfId) {
+      showNotification('Selecciona profesional, fecha y hora del bloqueo.', true);
+      return;
+    }
     const newSlot: ReservedTimeSlot = {
       id: crypto.randomUUID(),
       tenant_id: store.id,
-      professionalId: blockProfId || currentProf?.id || '',
+      professionalId: blockProfId,
       date: blockDate,
       time: blockTime,
       durationMinutes: 60,
@@ -358,7 +380,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
       professionalId: currentProf.id,
       date: agendaDate,
       time,
-      durationMinutes: 60,
+      durationMinutes: agendaDuration,
       reason: 'Cita Externa / Bloqueo Manual',
       isExternal: true,
     };
@@ -401,8 +423,14 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   };
 
   // Calcular turnos en tiempo real para la agenda del profesional en la fecha seleccionada
+  const [agendaServiceId, setAgendaServiceId] = useState('');
+  const assigned = services.filter(s => currentProf?.serviceIds.includes(s.id) &&
+    s.is_available && s.status === 'activo');
+  const selectedService = assigned.find(s => s.id === agendaServiceId) ?? assigned[0];
+  const agendaDuration = selectedService ? getServiceDurationMinutes(selectedService) : 60;
   const currentProfSlots: ProfessionalAgendaSlot[] = agendaReady && currentProf
-    ? getProfessionalAgendaSlots(store.id, currentProf, agendaDate, 60, reservedSlots, appointments)
+    ? agendaEntries(store.id, currentProf, agendaDate, agendaDuration, reservedSlots, appointments)
+        .filter(slot => slot.status !== 'disponible' || isFutureSlot(agendaDate, slot.time, clock))
     : [];
 
   // --------------------------------------------------------------------------
@@ -653,11 +681,11 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                             handleToggleProfActive(prof.id);
                           }}
                           className="text-[10px] text-[#52627A] hover:text-[#14213D] dark:text-slate-400 dark:hover:text-white px-1.5 py-0.5 rounded bg-white hover:bg-slate-50 dark:bg-slate-800 border border-[#DEE7F2] dark:border-transparent cursor-pointer"
-                          title="Pausar o activar"
+                            title="Desactivar o activar sin borrar citas ni bloqueos"
                         >
-                          {prof.isActive ? 'Pausar' : 'Activar'}
+                            {prof.isActive ? 'Desactivar' : 'Activar'}
                         </button>
-                        <button
+                          {!prof.isActive && agendaReady && !hasHistory(prof.id) && professionals.length > 1 && <button
                           type="button"
                           disabled={!agendaReady}
                           onClick={(e) => {
@@ -668,7 +696,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                           title={agendaReady ? 'Eliminar profesional' : 'Verifica la agenda para eliminar un profesional'}
                         >
                           <Trash2 className="w-3 h-3" />
-                        </button>
+                          </button>}
                       </div>
                     </div>
                   </div>
@@ -701,6 +729,27 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                 </button>
               </div>
 
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Desactivar conserva las citas y los bloqueos. Solo se puede eliminar un profesional desactivado sin historial.
+              </p>
+              {upcoming.length > 0 && (
+                <details className="text-sm text-slate-700 dark:text-slate-200">
+                  <summary className="cursor-pointer font-semibold">Próximas citas de {currentProf.name} ({upcoming.length})</summary>
+                  <ul className="max-h-40 overflow-y-auto">
+                    {upcoming.map(a => <li key={a.id}>
+                      <button type="button" className="py-1 underline" onClick={() => setAgendaDate(a.date)}>
+                        {a.date} · {a.time} · {a.serviceName}
+                      </button>
+                    </li>)}
+                  </ul>
+                </details>
+              )}
+              {currentProf.scheduleNeedsReview && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
+                Revisa el horario incompleto de este profesional. Los días ausentes se muestran cerrados. Comprueba cada día antes de guardar.
+              </p>}
+              {!validProfessionalSchedule(editingSchedule) && <p role="alert" className="text-xs text-red-600 dark:text-red-300">
+                Revisa el inicio y el fin de cada día abierto. La hora final debe ser posterior al inicio.
+              </p>}
               {/* Grilla de Días de Atención y Horarios Diferenciados */}
               <div className="space-y-2">
                 <label className="text-[11px] font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider block">
@@ -888,6 +937,17 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
               </div>
 
               <AgendaAvailability sources={[staff, requests, blocks]}>
+              {assigned.length ? (
+                <label className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                  Servicio para calcular turnos
+                  <select className="max-w-full rounded-lg border bg-white p-2 dark:bg-slate-900"
+                    value={selectedService?.id} onChange={e => setAgendaServiceId(e.target.value)}>
+                    {assigned.map(s => <option key={s.id} value={s.id}>
+                      {s.name} · {getServiceDurationMinutes(s)} min
+                    </option>)}
+                  </select>
+                </label>
+              ) : <p className="text-xs">Sin servicio activo asignado. Vista de referencia de 60 minutos para bloqueos.</p>}
                 {/* Leyenda de Estados Obligatorios */}
                 <div className="flex items-center gap-4 flex-wrap text-[11px] p-2.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/60 border border-[#DEE7F2] dark:border-slate-800">
                   <span className="text-[#52627A] dark:text-slate-400 font-semibold">Estados de Agenda:</span>
@@ -929,7 +989,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
 
                       return (
                         <div
-                          key={slot.time}
+                      key={slot.appointment?.id ?? slot.reservedSlot?.id ?? slot.time}
                           className={`p-3 rounded-xl border flex flex-col justify-between gap-2 transition shadow-2xs ${
                             isAvailable
                               ? 'bg-[#F8FAFC] dark:bg-slate-900/70 border-emerald-200 dark:border-emerald-500/30'
@@ -1071,7 +1131,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                 <span>4. Bloqueo Manual de Horarios y Citas Externas</span>
               </h3>
               <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
-                Registra citas atendidas fuera de la plataforma o bloquea horarios para evitar que los clientes reserven en ese momento
+                Cada bloqueo manual dura 60 minutos. Si cruza la medianoche también ocupará el día siguiente.
               </p>
             </div>
 
@@ -1096,14 +1156,14 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
               </select>
 
               <input
-                type="date"
+                      type="date" required
                 value={blockDate}
                 onChange={(e) => setBlockDate(e.target.value)}
                 className="px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-mono focus:outline-none focus:border-[#1769FF]"
               />
 
               <input
-                type="time"
+                      type="time" required
                 value={blockTime}
                 onChange={(e) => setBlockTime(e.target.value)}
                 className="px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-mono focus:outline-none focus:border-[#1769FF]"

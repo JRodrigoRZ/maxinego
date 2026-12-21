@@ -231,7 +231,9 @@ test('Lecturas de la agenda de servicios', async t => {
   await t.test('El horario incompleto no genera turnos libres ni sustituye la copia', async () => {
     const old = [...storage];
     replies.professionals = () => page([{ ...staff, schedule: staff.schedule.slice(0, 3) }]);
-    await assert.rejects(svc.fetchAgendaProfessionals(tenant));
+    const [incomplete] = await svc.fetchAgendaProfessionals(tenant);
+    assert.equal(incomplete.scheduleNeedsReview, true);
+    assert.equal(incomplete.schedule.filter(d => d.isOpen).length, 3);
     assert.deepEqual([...storage], old);
     replies.professionals = () => page([{ ...staff, schedule: [] }]);
     const [closed] = await svc.fetchAgendaProfessionals(tenant);
@@ -290,4 +292,35 @@ test('Lecturas de la agenda de servicios', async t => {
     }
     assert.equal(render(h(AgendaAvailability, { sources: [ready, ready, ready], children: 'Disponible' })), 'Disponible');
   });
+});
+
+test('Una tarjeta por evento y turnos libres según la duración del servicio', async () => {
+  const { agendaEntries, createDefaultProfessionalSchedule } = await import('../src/lib/storeAdminService');
+  const date = '2030-01-01';
+  const person = { id: 'p', isActive: true, schedule: createDefaultProfessionalSchedule([2], '09:00', '11:00') } as any;
+  const a = { id: 'a', professionalId: 'p', date, time: '10:00', durationMinutes: 45, status: 'pending' } as any;
+  const entries = agendaEntries('shop', person, date, 45, [], [a, a]);
+  assert.deepEqual(entries.map(s => s.time), ['09:00', '09:15', '10:00']);
+  assert.equal(entries.filter(s => s.appointment).length, 1);
+  person.schedule = createDefaultProfessionalSchedule([2], '00:00', '02:00');
+  const block = { id: 'b', professionalId: 'p', date: '2029-12-31', time: '23:30', durationMinutes: 60 } as any;
+  const night = agendaEntries('shop', person, date, 45, [block], []);
+  assert.equal(night[0].reservedSlot?.id, 'b');
+  assert.deepEqual(night.map(s => s.time), ['00:00', '00:30', '00:45', '01:00', '01:15']);
+  person.isActive = false;
+  assert.deepEqual(agendaEntries('shop', person, date, 45, [block], [a]).map(s => s.time), ['00:00', '10:00']);
+});
+
+test('Horarios abiertos y bloqueos requieren fechas y horas válidas', async () => {
+  const { createStoreAppointmentBlock, validProfessionalSchedule, createDefaultProfessionalSchedule } =
+    await import('../src/lib/storeAdminService');
+  for (const start of ['', '11:00', '19:00', '09:65']) {
+    assert.equal(validProfessionalSchedule(createDefaultProfessionalSchedule([2], start, '11:00')), false);
+  }
+  const initial = { date: '2030-01-01', time: '09:00', professionalId: 'p' };
+  for (const invalid of [{date:''}, {time:''}, {date:'2030-02-30'}, {time:'24:00'}, {durationMinutes:0}]) {
+    const result = await createStoreAppointmentBlock('shop', { ...initial, ...invalid });
+    assert.equal(result.success, false);
+    assert.match(result.error ?? '', /fecha, una hora/);
+  }
 });

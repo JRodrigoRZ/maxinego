@@ -170,6 +170,20 @@ test('Alta de citas sin llamadas externas', async (t) => {
     assert.deepEqual(calls.slice(3), ['/rest/v1/rpc/create_appointment_atomic']);
   });
 
+  await t.test('Cambio de horario entre lectura y reserva devuelve un conflicto sin reintentar', async () => {
+    rpc = () => Response.json({
+      code: '23514', message: 'APPOINTMENT_SCHEDULE_CHANGED',
+    }, { status: 400 });
+    const { code, body } = await submit();
+    assert.equal(code, 409);
+    assert.equal(body.success, false);
+    assert.equal(body.code, 'APPOINTMENT_SCHEDULE_CHANGED');
+    clientReply = () => Response.json(body, { status: code });
+    const result = await createStoreAppointment(tenantId, request);
+    assert.equal(result.refreshDirectory, true);
+    assert.deepEqual(calls.slice(3), ['/rest/v1/rpc/create_appointment_atomic']);
+  });
+
   await t.test('Tres pendientes en el servidor bloquean la cuarta incluso en un navegador vacío', async () => {
     memory.clear();
     rpc = () => Response.json({

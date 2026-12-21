@@ -562,6 +562,7 @@ export interface ProfessionalItem {
   shiftHours: string;
   serviceIds: string[]; // IDs de los servicios que puede realizar (UUIDs de public.products)
   schedule: ProfessionalDaySchedule[]; // Horarios diferenciados por día de atención
+  scheduleNeedsReview?: boolean;
   created_at?: string;
   updated_at?: string;
   avatar_url?: string;

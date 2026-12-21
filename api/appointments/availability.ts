@@ -197,56 +197,8 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    // 4. Fallback directo seguro con service_role (seleccionando ÚNICAMENTE start_time y duration_minutes)
-    // NUNCA se seleccionan ni retornan nombres, teléfonos, emails, notas ni motivos de bloqueo.
-    const [apptsRes, blocksRes] = await Promise.all([
-      supabase
-        .from('appointments')
-        .select('start_time, duration_minutes, status')
-        .eq('tenant_id', tenantId)
-        .eq('professional_id', professionalId)
-        .eq('date', date)
-        .in('status', ['pending', 'confirmed', 'pendiente', 'confirmada']),
-      supabase
-        .from('appointment_blocks')
-        .select('start_time, duration_minutes')
-        .eq('tenant_id', tenantId)
-        .eq('professional_id', professionalId)
-        .eq('date', date),
-    ]);
-
-    if (apptsRes.error || blocksRes.error || !Array.isArray(apptsRes.data) || !Array.isArray(blocksRes.data)) {
-      return res.status(503).json({ success: false, error: 'No se pudo verificar la disponibilidad.' });
-    }
-
-    const intervals: Array<{ startTime: string; durationMinutes: number }> = [];
-
-    if (Array.isArray(apptsRes.data)) {
-      for (const row of apptsRes.data) {
-        if (row.start_time) {
-          intervals.push({
-            startTime: row.start_time,
-            durationMinutes: Number(row.duration_minutes) || 60,
-          });
-        }
-      }
-    }
-
-    if (Array.isArray(blocksRes.data)) {
-      for (const row of blocksRes.data) {
-        if (row.start_time) {
-          intervals.push({
-            startTime: row.start_time,
-            durationMinutes: Number(row.duration_minutes) || 60,
-          });
-        }
-      }
-    }
-
-    return res.status(200).json({
-      success: true,
-      intervals,
-    });
+    // Una consulta limitada a la misma fecha omitiría bloqueos iniciados el día anterior.
+    return res.status(503).json({ success: false, error: 'No se pudo verificar la disponibilidad. Reintenta.' });
   } catch (err: any) {
     console.error('[CentralBo Availability API] Excepción:', err);
     return res.status(500).json({

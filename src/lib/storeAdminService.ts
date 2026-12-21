@@ -333,7 +333,7 @@ function sanitizeCategoryItem(item: any, tenantId: string): Category | null {
 }
 
 function loadFromStorage<T>(tenantId: string, section: string, fallback: T): T {
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+  if (typeof window === 'undefined') {
     return cloneFallback(fallback);
   }
   if (!isValidTenantId(tenantId)) {
@@ -417,7 +417,7 @@ function loadFromStorage<T>(tenantId: string, section: string, fallback: T): T {
 }
 
 function saveToStorage<T>(tenantId: string, section: string, data: T): void {
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+  if (typeof window === 'undefined') {
     return;
   }
   if (!isValidTenantId(tenantId)) {
@@ -3063,24 +3063,43 @@ async function readAgendaRows(
   return data;
 }
 
+export function validProfessionalSchedule(days: unknown): days is ProfessionalDaySchedule[] {
+  return Array.isArray(days) && days.length === 7 &&
+    new Set(days.map(day => day?.dayOfWeek)).size === 7 &&
+    days.every(d => d && Number.isInteger(d.dayOfWeek) && d.dayOfWeek >= 0 && d.dayOfWeek <= 6 &&
+      typeof d.isOpen === 'boolean' &&
+      (!d.isOpen || (validBookingTime(d.startTime) && validBookingTime(d.endTime) && d.startTime < d.endTime)));
+}
+
+// Conservar los días válidos, sin publicar horas supletorias para los que necesitan reparación.
+function scheduleForRepair(days: unknown) {
+  return createDefaultProfessionalSchedule([]).map(closed => {
+    const matches = Array.isArray(days) ? days.filter(d => d?.dayOfWeek === closed.dayOfWeek) : [];
+    const d = matches.length === 1 ? matches[0] : null;
+    if (d?.isOpen !== true) return closed;
+    return { ...closed, isOpen: true, startTime: validBookingTime(d.startTime) ? d.startTime : '',
+      endTime: validBookingTime(d.endTime) ? d.endTime : '' };
+  });
+}
+
 export async function fetchAgendaProfessionals(tenantId: string, signal?: AbortSignal): Promise<ProfessionalItem[]> {
   const data = await readAgendaRows(tenantId, 'professionals', signal);
   const items = data.map(row => {
     // No inventar turnos de atención si el horario está vacío o llegó incompleto.
     const days = row.schedule;
-    if (!Array.isArray(days) || (days.length > 0 && (
-      days.length !== 7 || new Set(days.map(day => day?.dayOfWeek)).size !== 7 ||
-      days.some(day => !day || !Number.isInteger(day.dayOfWeek) || day.dayOfWeek < 0 || day.dayOfWeek > 6 ||
-        typeof day.isOpen !== 'boolean' ||
-        (day.isOpen && (!validBookingTime(day.startTime) || !validBookingTime(day.endTime))))
-    ))) throw new Error('No se pudo verificar el horario del profesional.');
-    const professional = sanitizeProfessionalItem(
-      days.length ? row : { ...row, schedule: createDefaultProfessionalSchedule([]) }, tenantId
-    );
+    const empty = Array.isArray(days) && days.length === 0;
+    const valid = validProfessionalSchedule(days);
+    const professional = sanitizeProfessionalItem({
+      ...row, schedule: valid ? days : createDefaultProfessionalSchedule([]),
+    }, tenantId);
     if (!professional) throw new Error('No se pudo verificar al profesional.');
+    if (!valid && !empty) {
+      professional.scheduleNeedsReview = true;
+      professional.schedule = scheduleForRepair(days);
+    }
     return professional;
   });
-  if (!signal?.aborted) saveToStorage(tenantId, 'professionals', items);
+  if (!signal?.aborted && !items.some(p => p.scheduleNeedsReview)) saveToStorage(tenantId, 'professionals', items);
   return items;
 }
 
@@ -3156,10 +3175,8 @@ export async function createStoreProfessional(
     .filter((id) => typeof id === 'string' && isValidUUID(id))
     .filter((id) => tenantProductIds.size === 0 || tenantProductIds.has(id));
 
-  const schedule =
-    Array.isArray(profInput.schedule) && profInput.schedule.length === 7
-      ? profInput.schedule
-      : createDefaultProfessionalSchedule([1, 2, 3, 4, 5], '09:00', '18:00', '13:00');
+  const schedule = profInput.schedule ?? createDefaultProfessionalSchedule();
+  if (!validProfessionalSchedule(schedule)) return {success:false, error:'Revisa el horario del profesional.'};
 
   const payload = {
     id: newId,
@@ -3197,24 +3214,25 @@ export async function createStoreProfessional(
 export async function updateStoreProfessional(
   tenantId: string,
   profId: string,
-  updates: Partial<ProfessionalItem>
-): Promise<{ success: boolean; professional?: ProfessionalItem; error?: string }> {
+  updates: Partial<ProfessionalItem>,
+  context?: { professional: ProfessionalItem; products: Product[] }
+): Promise<{ success: boolean; stale?: boolean; professional?: ProfessionalItem; error?: string }> {
   if (!tenantId || !isValidTenantId(tenantId) || !profId) {
     return { success: false, error: 'Parámetros no válidos.' };
   }
 
-  const cached = getStoreProfessionals(tenantId);
-  const existing = cached.find((p) => p.id === profId);
-  if (!existing) {
-    return { success: false, error: 'Profesional no encontrado.' };
-  }
-
-  // Filtrar service_ids si se actualizan
-  let validServiceIds = existing.serviceIds;
+  // Un cambio de estado no depende de la copia del navegador.
+  let validServiceIds: string[] = [];
   if (updates.serviceIds !== undefined || updates.service_ids !== undefined) {
     const rawIds = updates.serviceIds !== undefined ? updates.serviceIds : updates.service_ids!;
     // Una copia parcial del catálogo no puede borrar las asignaciones no visibles.
-    const known = new Set([...existing.serviceIds, ...getStoreProducts(tenantId).map(p => p.id)]);
+    const snapshot = context?.professional;
+    if (!snapshot || snapshot.id !== profId || snapshot.tenant_id !== tenantId ||
+        !updates.updated_at || updates.updated_at !== snapshot.updated_at) {
+      return {success:false, error:'Actualiza la agenda antes de modificar los servicios.'};
+    }
+    const known = new Set([...snapshot.serviceIds, ...context.products
+      .filter(p => p.tenant_id === tenantId).map(p => p.id)]);
     if (!Array.isArray(rawIds) || rawIds.some(id => !isValidUUID(id) || !known.has(id))) {
       return { success: false, error: 'Actualiza el catálogo antes de modificar los servicios de la agenda.' };
     }
@@ -3231,7 +3249,10 @@ export async function updateStoreProfessional(
   if (updates.isActive !== undefined || updates.is_active !== undefined) {
     payload.is_active = Boolean(updates.isActive ?? updates.is_active);
   }
-  if (updates.schedule !== undefined && Array.isArray(updates.schedule) && updates.schedule.length === 7) {
+  if (updates.schedule !== undefined) {
+    if (!validProfessionalSchedule(updates.schedule)) {
+      return { success:false, error:'Cada día abierto necesita horas válidas y una hora final posterior al inicio.' };
+    }
     payload.schedule = updates.schedule;
   }
   if (updates.serviceIds !== undefined || updates.service_ids !== undefined) {
@@ -3244,7 +3265,7 @@ export async function updateStoreProfessional(
     if (updates.updated_at) query.eq('updated_at', updates.updated_at);
     const { data, error } = await query.select('*').maybeSingle();
     if (updates.updated_at && !error && !data) {
-      return { success: false, error: 'La agenda cambió en otro dispositivo. Actualiza los profesionales y revisa la asignación.' };
+      return { success: false, stale: true, error: 'La agenda cambió en otro dispositivo. Revisa los datos actualizados antes de guardar.' };
     }
 
     if (error || !matchesAgendaRow(data, tenantId, profId) ||
@@ -3426,9 +3447,8 @@ export function getProfessionalAgendaSlots(
 
     // Bloqueos y citas usan intervalos abiertos en el extremo final.
     const matchingBlock = reservedSlots.find((r) => {
-      if (r.date !== dateStr) return false;
       if (r.professionalId && r.professionalId !== professional.id) return false;
-      const blkStart = timeToMinutes(r.time);
+      const blkStart = relativeMinutes(r.date, r.time, dateStr);
       const blkDuration = r.durationMinutes && r.durationMinutes > 0 ? r.durationMinutes : 60;
       const blkEnd = blkStart + blkDuration;
       return candStart < blkEnd && candEnd > blkStart;
@@ -3437,9 +3457,8 @@ export function getProfessionalAgendaSlots(
     // Cita solicitada en el sistema (solapamiento por intervalo, excluyendo rechazadas)
     const matchingAppt = appointments.find((a) => {
       if (a.professionalId !== professional.id) return false;
-      if (a.date !== dateStr) return false;
       if (a.status === 'rechazada' || a.status === 'rejected') return false;
-      const apptStart = timeToMinutes(a.time);
+      const apptStart = relativeMinutes(a.date, a.time, dateStr);
       const apptDuration = a.durationMinutes && a.durationMinutes > 0 ? a.durationMinutes : 60;
       const apptEnd = apptStart + apptDuration;
       return candStart < apptEnd && candEnd > apptStart;
@@ -3471,6 +3490,39 @@ export function getProfessionalAgendaSlots(
       status: 'disponible' as AgendaSlotStatus,
     };
   });
+}
+
+function relativeMinutes(date: string, time: string, base: string) {
+  return (Date.parse(date) - Date.parse(base)) / 60000 + timeToMinutes(time);
+}
+
+// Una ventana de disponibilidad no representa un evento. Las citas y bloqueos se
+// muestran una vez, incluso si se acortó la jornada después de registrar la cita.
+export function agendaEntries(
+  tenant: string, person: ProfessionalItem, date: string, duration: number,
+  blocks: ReservedTimeSlot[], appointments: AppointmentRequest[]
+): ProfessionalAgendaSlot[] {
+  const entries = person.isActive && !person.scheduleNeedsReview && duration > 0
+    ? getProfessionalAgendaSlots(tenant, person, date, duration, blocks, appointments)
+        .filter(slot => slot.status === 'disponible')
+    : [];
+  const seen = new Set<string>();
+  for (const a of appointments) {
+    if (a.date !== date || a.professionalId !== person.id || seen.has(a.id) ||
+        a.status === 'rejected' || a.status === 'rechazada') continue;
+    seen.add(a.id);
+    entries.push({ time:a.time, appointment:a,
+      status:a.status === 'confirmed' || a.status === 'confirmada' ? 'confirmada' : 'pendiente' });
+  }
+  for (const b of blocks) {
+    if (b.professionalId !== person.id || seen.has('b:' + b.id)) continue;
+    const start = relativeMinutes(b.date, b.time, date);
+    if (start >= 1440 || start + (b.durationMinutes || 60) <= 0) continue;
+    seen.add('b:' + b.id);
+    entries.push({ time: start < 0 ? '00:00' : b.time, status:'bloqueada', reservedSlot:b,
+      reason: start < 0 ? 'Continúa desde ' + b.date + ' a las ' + b.time : b.reason });
+  }
+  return entries.sort((a,b) => a.time.localeCompare(b.time));
 }
 
 // ----------------------------------------------------------------------------
@@ -3517,6 +3569,11 @@ export async function createStoreAppointmentBlock(
   blockInput: Partial<ReservedTimeSlot>
 ): Promise<{ success: boolean; block?: ReservedTimeSlot; conflict?: boolean; error?: string }> {
   try {
+    if (!validBookingDate(blockInput.date) || !validBookingTime(blockInput.time) ||
+        !blockInput.professionalId || !Number.isInteger(blockInput.durationMinutes ?? 60) ||
+        (blockInput.durationMinutes ?? 60) <= 0) {
+      return {success:false, error:'Indica una fecha, una hora y una duración válidas para el bloqueo.'};
+    }
     const blockId =
       typeof blockInput.id === 'string' && isValidUUID(blockInput.id)
         ? blockInput.id
@@ -3526,9 +3583,9 @@ export async function createStoreAppointmentBlock(
       id: blockId,
       tenant_id: tenantId,
       professionalId: blockInput.professionalId || '',
-      date: blockInput.date || bookingClock().today,
-      time: blockInput.time || '09:00',
-      durationMinutes: Number(blockInput.durationMinutes) || 60,
+      date: blockInput.date,
+      time: blockInput.time,
+      durationMinutes: blockInput.durationMinutes ?? 60,
       reason: (blockInput.reason || 'Bloqueo manual').trim(),
       isExternal: Boolean(blockInput.isExternal),
       createdAt: new Date().toISOString(),
@@ -3550,6 +3607,9 @@ export async function createStoreAppointmentBlock(
       .select('id,tenant_id,professional_id,date,start_time,duration_minutes,reason,is_external,created_at')
       .single();
 
+    if (error?.code === '23P01' && error.message === 'OVERLAP_CONFLICT_BLOCK') {
+      return { success:false, conflict:true, error:'Ya existe un bloqueo en esa franja. Actualiza la agenda.' };
+    }
     if (error?.code === '23P01' && error.message === 'OVERLAP_CONFLICT_APPOINTMENT') {
       return {
         success: false,
@@ -3638,7 +3698,7 @@ export async function createStoreAppointment(
   tenantId: string,
   apptInput: Partial<AppointmentRequest>,
   buyerId?: string
-): Promise<{ success: boolean; appointment?: AppointmentRequest; error?: string; limitReached?: boolean }> {
+): Promise<{ success: boolean; appointment?: AppointmentRequest; error?: string; limitReached?: boolean; refreshDirectory?: boolean }> {
   try {
     // 1. Intentar creación atómica server-side (protección de concurrencia y validación central)
     const payload = {
@@ -3671,6 +3731,7 @@ export async function createStoreAppointment(
       return {
         success: false,
         limitReached: res.status === 409 && resData?.code === 'PENDING_APPOINTMENT_LIMIT',
+        refreshDirectory: res.status === 409 && resData?.code === 'APPOINTMENT_SCHEDULE_CHANGED',
         error: !res.ok && typeof resData?.error === 'string' ? resData.error : UNVERIFIED_APPOINTMENT,
       };
     }

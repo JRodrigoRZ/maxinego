@@ -280,6 +280,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
         result.error ||
           'El horario seleccionado ya no está disponible (ha sido reservado o bloqueado). Por favor elige otro horario.'
       );
+      if (result.refreshDirectory) onRetryDirectory?.();
       if (!result.limitReached) {
         setSelectedTime('');
         setSlotAttempt(n => n + 1);

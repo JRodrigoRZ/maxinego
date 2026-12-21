@@ -306,6 +306,14 @@ export default async function handler(req: any, res: any) {
       });
     }
 
+    if (atomicErr?.code === '23514' && atomicErr.message === 'APPOINTMENT_SCHEDULE_CHANGED') {
+      return res.status(409).json({ success: false, code: 'APPOINTMENT_SCHEDULE_CHANGED',
+        error: 'Cambió la disponibilidad del profesional. Actualiza la agenda y vuelve a elegir el servicio y el turno.' });
+    }
+    if (atomicErr?.code === '23P01') {
+      return res.status(409).json({ success:false, error:'El turno ya no está disponible. Elige otro horario.' });
+    }
+
     // El comercio puede pausar el servicio después de la lectura inicial.
     if (atomicErr?.code === '23514' && atomicErr.message === 'APPOINTMENT_SERVICE_UNAVAILABLE') {
       return res.status(409).json({ success: false, error: SERVICE_UNAVAILABLE });
