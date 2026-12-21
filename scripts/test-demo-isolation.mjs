@@ -31,7 +31,14 @@ test('El botón al final de Demos aterriza en el formulario, no al inicio de la 
 test('La vitrina ficticia solo usa sus archivos y no abre servicios externos', () => {
   const files = ['index.html', 'app.mjs', 'model.mjs'];
   for (const name of files) {
-    const content = read('public/demos/la-plancha/' + name);
+    const raw = read('public/demos/la-plancha/' + name);
+    // Open Graph URLs and the canonical link are metadata, not runtime
+    // requests. Ignore only the approved origin and paths, in the head.
+    const content = name === 'index.html'
+      ? raw.replace(/<head>[\s\S]+?<\/head>/, head => head
+          .replace(/<meta (?:property="og:(?:url|image)"|name="twitter:image") content="https:\/\/www\.maxinego\.app\/(?:demos\/la-plancha|assets\/share\/demo-la-plancha-v1\.jpg)">/g, '')
+          .replace(/<link rel="canonical" href="https:\/\/www\.maxinego\.app\/demos\/la-plancha">/g, ''))
+      : raw;
     assert.doesNotMatch(content, /https?:\/\/|fetch\s*\(|XMLHttpRequest|\/api\/|navigator\.sendBeacon|window\.open|localStorage|sessionStorage/i);
     for (const [, file] of content.matchAll(/\/demos\/la-plancha\/([\w.-]+)/g)) {
       assert.ok(existsSync(new URL('../public/demos/la-plancha/' + file, import.meta.url)), file);
