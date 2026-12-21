@@ -1,15 +1,26 @@
 const PLATFORM_ORIGIN = 'https://www.maxinego.app';
 
+const SUSHIBILL_SHARE = {
+  storeId: 'b5acd910-fdbf-4b3e-aec6-7c8ffc65fb4f',
+  slug: 'sushibill',
+  title: 'SushiBill | Bandejas y combos de sushi',
+  description: 'Elegí rolls, bandejas personales y combos de SushiBill. Mirá la carta en MaxiNego y pedí por WhatsApp.',
+  imageUrl: `${PLATFORM_ORIGIN}/assets/share/sushibill-v1.jpg`,
+  imageAlt: 'SushiBill: ilustración de un roll con el texto Sushi a tu gusto.',
+} as const;
+
 export interface StoreSeoMetadata {
   title: string;
   description: string;
   canonicalUrl: string;
   imageUrl: string | null;
+  socialCard?: typeof SUSHIBILL_SHARE;
 }
 
 export type StoreSeoFailureKind = 'not_found' | 'query_error';
 
 interface PublicStoreRow {
+  id?: unknown;
   name?: unknown;
   slug?: unknown;
   logo_url?: unknown;
@@ -79,7 +90,7 @@ export async function fetchPublicStoreSeoMetadata(
   }
 
   const endpoint = new URL('/rest/v1/stores', supabaseUrl);
-  endpoint.searchParams.set('select', 'name,slug,logo_url,profile');
+  endpoint.searchParams.set('select', 'id,name,slug,logo_url,profile');
   endpoint.searchParams.set('slug', `eq.${slug}`);
   endpoint.searchParams.set('status', 'in.(activo,prueba)');
   endpoint.searchParams.set('limit', '1');
@@ -116,6 +127,9 @@ export async function fetchPublicStoreSeoMetadata(
     description,
     canonicalUrl: `${PLATFORM_ORIGIN}/tienda/${encodeURIComponent(resolvedSlug)}`,
     imageUrl: normalizeStoreImageUrl(row.logo_url),
+    ...(row.id === SUSHIBILL_SHARE.storeId && resolvedSlug === SUSHIBILL_SHARE.slug && slug === resolvedSlug
+      ? { socialCard: SUSHIBILL_SHARE }
+      : {}),
   };
 }
 
@@ -139,6 +153,9 @@ export function injectStoreSeoMetadata(html: string, metadata: StoreSeoMetadata)
     /<link\b(?=[^>]*\brel=["']canonical["'])[^>]*>/i,
     `<link rel="canonical" href="${canonicalUrl}" />`
   );
+  if (metadata.socialCard) {
+    return injectStoreSocialCard(renderedHtml, metadata.socialCard, metadata.canonicalUrl);
+  }
   renderedHtml = replaceHeadElement(
     renderedHtml,
     /<meta\b(?=[^>]*\bproperty=["']og:title["'])[^>]*>/i,
@@ -169,6 +186,45 @@ export function injectStoreSeoMetadata(html: string, metadata: StoreSeoMetadata)
   }
 
   return renderedHtml;
+}
+
+function injectStoreSocialCard(
+  html: string,
+  card: NonNullable<StoreSeoMetadata['socialCard']>,
+  canonicalUrl: string
+): string {
+  const fields = [
+    ['property', 'og:title', card.title],
+    ['property', 'og:description', card.description],
+    ['property', 'og:url', canonicalUrl],
+    ['property', 'og:image', card.imageUrl],
+    ['property', 'og:image:type', 'image/jpeg'],
+    ['property', 'og:image:width', '1200'],
+    ['property', 'og:image:height', '630'],
+    ['property', 'og:image:alt', card.imageAlt],
+    ['name', 'twitter:card', 'summary_large_image'],
+    ['name', 'twitter:url', canonicalUrl],
+    ['name', 'twitter:title', card.title],
+    ['name', 'twitter:description', card.description],
+    ['name', 'twitter:image', card.imageUrl],
+    ['name', 'twitter:image:alt', card.imageAlt],
+  ] as const;
+  const keys = new Set<string>(fields.map(([, key]) => key));
+  const tags = fields.map(([attribute, key, value]) =>
+    `    <meta ${attribute}="${key}" content="${escapeHtml(value)}" />`
+  ).join('\n');
+
+  return html.replace(/(<head\b[^>]*>)([\s\S]*?)(<\/head>)/i, (_, open, head: string, close) => {
+    const remaining = head.replace(/\s*<meta\b[^>]*>/gi, (tag) => {
+      const key = tag.match(/\s(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase();
+      return key && keys.has(key) ? '' : tag;
+    });
+    const anchor = /(^[ \t]*<meta\b(?=[^>]*\bproperty=["']og:type["'])[^>]*>)/im;
+    const content = anchor.test(remaining)
+      ? remaining.replace(anchor, (tag) => `${tag}\n${tags}`)
+      : `${remaining.trimEnd()}\n${tags}\n`;
+    return `${open}${content}${close}`;
+  });
 }
 
 export function injectStoreSeoFailureMetadata(
