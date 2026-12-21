@@ -11,6 +11,8 @@ import {
   Check,
 } from 'lucide-react';
 import { trackCommercialEvent } from '../../lib/commercialTrackingService';
+import { AgenteMaxAvatar } from '../common/AgenteMaxAvatar';
+import './proPlanFeature.css';
 
 /**
  * MÓDULO 6: PLANES, PRECIOS Y COMPARACIÓN COMERCIAL (VERSIÓN ALTO IMPACTO)
@@ -266,6 +268,8 @@ export const PlanesPreciosSection: React.FC = () => {
         {/* TARJETA 2: MAXINEGO PRO (MÁXIMO IMPACTO VISUAL Y REFINAMIENTO)          */}
         {/* ======================================================================= */}
         <div
+          data-pro-retail-card
+          data-pro-visible={isVisible}
           onMouseEnter={() => setHoveredPlan('pro')}
           onMouseLeave={() => setHoveredPlan(null)}
           className={`group rounded-2xl md:rounded-3xl p-4 md:p-8 md:py-9 border-2 transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
@@ -279,8 +283,9 @@ export const PlanesPreciosSection: React.FC = () => {
           {/* Acento superior de luz violeta e índigo */}
           <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-blue-500 via-[#7C3AED] to-purple-400" />
           
-          {/* Halo ambiental dinámico violeta */}
-          <div className="absolute -top-12 -right-12 w-48 h-48 bg-purple-500/18 dark:bg-purple-600/30 rounded-full blur-2xl pointer-events-none group-hover:scale-125 transition-transform duration-500" />
+          <div aria-hidden="true" className="pro-plan-feature__avatar">
+            <AgenteMaxAvatar className="h-full w-full" showStatusDot={false} />
+          </div>
 
           <div className="space-y-3 md:space-y-6 relative z-10">
             {/* Cabecera y badge de identidad */}
@@ -315,7 +320,7 @@ export const PlanesPreciosSection: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 pt-1">
-                La experiencia completa y avanzada para comercios en crecimiento.
+                Ajustá los colores de tu marca y publicá estados con fotos o videos.
               </p>
             </div>
 
@@ -363,25 +368,16 @@ export const PlanesPreciosSection: React.FC = () => {
               </div>
             </div>
 
-            {/* BANNER DE AHORRO MÁXIMO DESTACADO */}
-            <div className="hidden md:flex p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-purple-50 via-emerald-50/60 to-purple-50 dark:from-[#190f33] dark:via-[#09241e] dark:to-[#190f33] border border-purple-200/80 dark:border-purple-800/60 items-center justify-between gap-3 shadow-xs">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#7C3AED] to-purple-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
-                  %
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[11px] font-bold text-purple-900 dark:text-purple-200 block truncate">
-                    Beneficio contratación anual
-                  </span>
-                  <span className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-                    2 meses completamente libres
-                  </span>
-                </div>
-              </div>
+            <div className="rounded-xl border border-purple-200/80 bg-purple-50/90 px-3.5 py-3 dark:border-purple-700/60 dark:bg-[#21133a]">
+              <p className="text-xs font-bold text-purple-900 dark:text-purple-200">Beneficio al contratar 12 meses</p>
+              <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                2 meses bonificados · Ahorrás Bs 198
+              </p>
+            </div>
 
-              <span className="font-black text-sm sm:text-base text-[#7C3AED] dark:text-purple-300 shrink-0">
-                Hasta Bs 198 de ahorro
-              </span>
+            <div className="flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 dark:border-[#3a3b6c] dark:bg-[#111e3b]">
+              <span aria-hidden="true"><AgenteMaxAvatar className="h-9 w-9" showStatusDot={false} /></span>
+              <p className="text-sm font-extrabold text-indigo-950 dark:text-indigo-100">Agente Max en tu tienda</p>
             </div>
           </div>
 

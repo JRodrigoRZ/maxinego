@@ -47,8 +47,8 @@ interface DashboardShowcaseSectionProps {
  *
  * Cumplimiento estricto:
  * - Etiqueta: "CONOCE TU PANEL"
- * - Título: "Así administras tu negocio con MAXINEGO"
- * - Descripción: "Conoce el panel desde donde puedes gestionar tus productos, organizar la atención y consultar los pedidos de tu comercio."
+ * - Título: "Así administrás tu negocio"
+ * - Descripción: "Este ejemplo muestra dónde gestionás productos y pedidos. Si habilitás citas, también podés atender solicitudes desde la agenda."
  * - Cero tarjetas promocionales repetitivas de la sección anterior.
  * - Cero métricas o pantallas inventadas.
  * - Representación 100% auténtica del panel real de MAXINEGO (con el bloque de bienvenida eliminado).
@@ -80,10 +80,10 @@ export const DashboardShowcaseSection: React.FC<DashboardShowcaseSectionProps> =
           <span>CONOCE TU PANEL</span>
         </div>
         <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#14213D] dark:text-white tracking-tight">
-          Así administras tu negocio con MAXINEGO
+          Así administrás tu negocio
         </h2>
         <p className="hidden md:block text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-          Conoce el panel desde donde puedes gestionar tus productos, organizar la atención y consultar los pedidos de tu comercio.
+          Este ejemplo muestra dónde gestionás productos y pedidos. Si habilitás citas, también podés atender solicitudes desde la agenda.
         </p>
       </div>
 
@@ -137,7 +137,7 @@ export const DashboardShowcaseSection: React.FC<DashboardShowcaseSectionProps> =
             <div className="flex items-center gap-2 shrink-0">
               <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/70 text-[10px] font-semibold text-slate-300">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Panel Oficial</span>
+                <span>Panel de ejemplo</span>
               </div>
 
               <button
