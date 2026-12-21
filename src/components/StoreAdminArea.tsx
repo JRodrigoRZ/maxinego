@@ -54,6 +54,7 @@ import { StoreAdminPromociones } from './storeadmin/StoreAdminPromociones';
 import { StoreAdminEstadisticas } from './storeadmin/StoreAdminEstadisticas';
 import { StoreSubscription } from './SubscriptionLedger';
 import { ThemeToggle } from './ThemeToggle';
+import { StoreAlertSound } from './storeadmin/StoreAlertSound';
 
 interface StoreAdminAreaProps {
   tenantId?: string;
@@ -566,6 +567,9 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               </div>
             </details>
 
+            {user.id && user.profile === 'store_admin' && user.tenantId === currentStore.id && (
+              <StoreAlertSound key={user.id + '/' + currentStore.id} tenantId={currentStore.id} agenda={hasAgenda} />
+            )}
             <ThemeToggle />
           </div>
         </header>
