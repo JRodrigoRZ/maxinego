@@ -1667,7 +1667,7 @@ export const PortalHome: React.FC = () => {
       {/* BLOQUE 2: ASÍ SE VE TU TIENDA                                             */}
       {/* Visualización del producto con tabs Gastronomía / Moda / Servicios         */}
       {/* ========================================================================= */}
-      <section id="asi-se-ve-tu-tienda" className="w-full space-y-6 sm:space-y-8 scroll-mt-20">
+      <section id="asi-se-ve-tu-tienda" className="w-full space-y-3 md:space-y-8 scroll-mt-20">
         {/* Encabezado de la Sección con Selector de Verticales Compacto y Estético */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="max-w-2xl space-y-1.5">
@@ -1678,13 +1678,13 @@ export const PortalHome: React.FC = () => {
             <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
               Así se ve tu tienda en MAXINEGO
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="hidden md:block text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               Demostración con datos de ejemplo. En tu tienda, tus clientes pueden hacer pedidos o solicitar citas si tenés la agenda habilitada. La opción de WhatsApp de esta muestra abre un borrador dirigido a MaxiNego, no al comercio.
             </p>
           </div>
 
           {/* 1. Recuadro Superior de Categorías: Compacto, estético, no dominante */}
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100/80 dark:bg-[#0c152a] rounded-xl border border-slate-200/80 dark:border-[#1a2846] text-xs self-start md:self-auto shadow-2xs">
+          <div className="hidden md:inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100/80 dark:bg-[#0c152a] rounded-xl border border-slate-200/80 dark:border-[#1a2846] text-xs self-start md:self-auto shadow-2xs">
             <button
               type="button"
               onClick={() => setPreviewTab('restaurante')}
@@ -1749,8 +1749,18 @@ export const PortalHome: React.FC = () => {
         </div>
 
         {/* ========================================================================= */}
-        {/* PRODUCT SHOWCASE: Layout Dual (~35% Identidad y Valor / ~65% Mockup SaaS)  */}
+        {/* PRODUCT SHOWCASE: Desktop mockup and compact mobile entry point. */}
         {/* ========================================================================= */}
+        <div data-home-store-mobile className="space-y-3 rounded-2xl border border-blue-200 bg-blue-50/70 p-4 dark:border-[#263a60] dark:bg-[#101b34] md:hidden">
+          <p className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">Ejemplo de tienda</p>
+          <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+            Tu marca y tu catálogo en un enlace. Mostrá productos con precios o servicios con agenda.
+          </p>
+          <a href="/demos" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+            Explorar demos interactivas <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </a>
+          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">Probá sin hacer pedidos ni reservas reales.</p>
+        </div>
         {(() => {
           const activeShowcase = SHOWCASE_VERTICALS[previewTab];
           const itemsList = activeShowcase.mobilePreview?.items?.length
@@ -1760,7 +1770,7 @@ export const PortalHome: React.FC = () => {
           const waUrl = `https://wa.me/59163527099?text=${encodeURIComponent(orderMsg)}`;
 
           return (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+            <div className="hidden md:grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
               {/* Columna Izquierda (~35% en desktop, orden 2 en móvil): Identidad y Puntos de Valor */}
               <div className="order-2 lg:order-1 lg:col-span-5 space-y-4">
                 {/* 3. Ficha Principal del Negocio con Indicadores ("Catálogo Activo" y "WhatsApp") Integrados Arriba */}

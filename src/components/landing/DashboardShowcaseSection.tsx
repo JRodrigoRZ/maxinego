@@ -70,7 +70,7 @@ export const DashboardShowcaseSection: React.FC<DashboardShowcaseSectionProps> =
   const isDark = previewTheme === 'dark';
 
   return (
-    <section id="conoce-tu-panel" className="w-full space-y-6 sm:space-y-8 scroll-mt-20">
+    <section id="conoce-tu-panel" className="w-full space-y-3 md:space-y-8 scroll-mt-20">
       {/* ========================================================================= */}
       {/* 2. ENCABEZADO COMERCIAL (REQUISITOS EXACTOS DE TEXTO Y JERARQUÍA)         */}
       {/* ========================================================================= */}
@@ -82,7 +82,7 @@ export const DashboardShowcaseSection: React.FC<DashboardShowcaseSectionProps> =
         <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#14213D] dark:text-white tracking-tight">
           Así administras tu negocio con MAXINEGO
         </h2>
-        <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+        <p className="hidden md:block text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
           Conoce el panel desde donde puedes gestionar tus productos, organizar la atención y consultar los pedidos de tu comercio.
         </p>
       </div>
@@ -90,7 +90,24 @@ export const DashboardShowcaseSection: React.FC<DashboardShowcaseSectionProps> =
       {/* ========================================================================= */}
       {/* 3. PRESENTACIÓN VISUAL: MARCO ELEGANTE DE COMPUTADORA CON CAPTURA AUTÉNTICA */}
       {/* ========================================================================= */}
-      <div className="relative pt-2">
+      <div data-home-panel-mobile className="rounded-2xl border border-blue-200 bg-blue-50/70 px-4 py-1 dark:border-[#263a60] dark:bg-[#101b34] md:hidden">
+        <ul aria-label="Herramientas del panel comercial" className="divide-y divide-blue-200/70 dark:divide-slate-700">
+          <li className="flex gap-3 py-3">
+            <Package className="mt-0.5 h-5 w-5 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+            <div><span className="block text-sm font-bold text-slate-900 dark:text-white">Catálogo</span><span className="block text-xs leading-relaxed text-slate-600 dark:text-slate-300">Actualizá precios y disponibilidad.</span></div>
+          </li>
+          <li className="flex gap-3 py-3">
+            <ShoppingBag className="mt-0.5 h-5 w-5 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+            <div><span className="block text-sm font-bold text-slate-900 dark:text-white">Pedidos</span><span className="block text-xs leading-relaxed text-slate-600 dark:text-slate-300">Revisá el estado de cada pedido.</span></div>
+          </li>
+          <li className="flex gap-3 py-3">
+            <Calendar className="mt-0.5 h-5 w-5 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+            <div><span className="block text-sm font-bold text-slate-900 dark:text-white">Agenda</span><span className="block text-xs leading-relaxed text-slate-600 dark:text-slate-300">Gestioná solicitudes si ofrecés citas.</span></div>
+          </li>
+        </ul>
+      </div>
+
+      <div className="relative hidden pt-2 md:block">
         {/* Halo ambiental con acentos azul (#1769FF) y violeta (#7C3AED) coherentes con MAXINEGO */}
         <div className="absolute -inset-4 sm:-inset-6 bg-gradient-to-tr from-[#1769FF]/15 via-[#7C3AED]/12 to-blue-500/10 dark:from-[#1769FF]/20 dark:via-[#7C3AED]/20 dark:to-cyan-500/15 rounded-3xl blur-2xl pointer-events-none opacity-80" />
 
