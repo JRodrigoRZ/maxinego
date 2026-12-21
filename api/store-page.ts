@@ -34,20 +34,20 @@ function getTrustedDeploymentOrigin(): string | null {
 
 async function loadBuiltIndex(): Promise<string> {
   try {
-    return await readFile(path.join(process.cwd(), 'dist', 'index.html'), 'utf8');
+    return await readFile(path.join(process.cwd(), 'dist', 'assets', 'share', 'app.html'), 'utf8');
   } catch {
     const deploymentOrigin = getTrustedDeploymentOrigin();
     if (!deploymentOrigin) {
       throw new Error('No existe un origen de despliegue seguro para cargar el HTML base.');
     }
 
-    const response = await fetch(new URL('/index.html', deploymentOrigin), {
+    const response = await fetch(new URL('/assets/share/app.html', deploymentOrigin), {
       headers: { Accept: 'text/html' },
       redirect: 'error',
     });
 
     if (!response.ok) {
-      throw new Error(`No se pudo cargar index.html (estado ${response.status}).`);
+      throw new Error(`No se pudo cargar el HTML de tiendas (estado ${response.status}).`);
     }
 
     const contentType = response.headers.get('content-type')?.toLowerCase() || '';

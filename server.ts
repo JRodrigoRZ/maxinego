@@ -160,7 +160,7 @@ async function startServer() {
     // Inyección de SEO dinámico en modo producción
     app.get('/tienda/:slug', async (req: Request, res: Response, next) => {
       try {
-        const indexHtml = await readFile(path.join(distPath, 'index.html'), 'utf8');
+        const indexHtml = await readFile(path.join(distPath, 'assets', 'share', 'app.html'), 'utf8');
         const result = await renderPublicStoreHtml(req.params.slug, indexHtml);
         sendPublicStoreHtml(res, result);
       } catch (error) {
@@ -170,7 +170,7 @@ async function startServer() {
 
     app.use(express.static(distPath));
     app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.sendFile(path.join(distPath, 'assets', 'share', 'app.html'));
     });
   }
 

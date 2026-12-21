@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/store-page.ts": {
-      "includeFiles": "dist/index.html"
+      "includeFiles": "dist/assets/share/app.html"
     }
   },
   "headers": [
@@ -202,8 +202,8 @@
       "destination": "/api/$1"
     },
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/(.+)",
+      "destination": "/assets/share/app.html"
     }
   ]
 }
