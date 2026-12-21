@@ -1,0 +1,52 @@
+import{items,shift,dateLabel,horizon,quote}from'./model.mjs';
+const $=id=>document.getElementById(id),d=$('dialog'),v=$('view'),limit=horizon();
+const seed={start:limit.min,end:shift(limit.min,1),qty:{silla:24,mesa:0,carpa:0},status:'Confirmado'};
+const orders=[], base={stories:true,video:true,promo:true,location:true,social:true,banner:'Un montaje para 12 invitados',address:'Santa Cruz de la Sierra · Punto ficticio, sin dirección real.'};
+let cfg={...base},q=null,slide=0;
+const Q=()=>quote(q,limit,[seed,...orders]),cash=n=>'Bs '+n;
+const btn=(a,t)=>'<button data-action="'+a+'">'+t+'</button>';
+const art={silla:'<path d="M49 16h51v34H49zM44 54h62v15H44z" fill="#fff3dd"/><path d="M53 69l-13 24m58-24 13 24M55 69l43 23m0-23L53 92" fill="none"/>',mesa:'<path d="M28 33h103v16H28z" fill="#ffe2a9"/><path d="M40 50l-8 42m87-42 8 42M43 61h72" fill="none"/>',carpa:'<path d="M21 48l60-36 58 36z" fill="#f6efba"/><path d="M29 48v44m101-44v44M56 48l25-36 25 36" fill="none"/>'};
+function open(title,html){v.innerHTML='<div class="modal row"><h2 id="title" tabindex="-1">'+title+'</h2><button aria-label="Cerrar" data-action="close">×</button></div>'+html;if(!d.open)d.showModal();$('title').focus()}
+$('catalog').innerHTML=items.map(p=>'<article class="card"><div class="piece" style="background:'+p.paint+'"><svg viewBox="0 0 160 100" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+art[p.id]+'</svg></div><section><p class="eyebrow">'+cash(p.price)+' / DÍA</p><h3>'+p.name+'</h3><p>'+p.desc+'</p><button data-item="'+p.id+'" aria-label="Agregar '+p.name+' al alquiler">Consultar fechas</button></section></article>').join('');
+function start(id){
+ q={start:limit.min,end:shift(limit.min,1),qty:{silla:0,mesa:0,carpa:0}};
+ if(id==='bundle')q.qty={silla:12,mesa:2,carpa:0};else if(id==='shade')q.qty={silla:8,mesa:1,carpa:1};else if(id)q.qty[id]=1;
+ planner();
+}
+function planner(){
+ open('Armá tu alquiler','<p class="fine">Elegí entre 1 y 7 días dentro de las próximas tres semanas.</p><div class="fields"><label class="field">Fecha de retiro<input id="startDate" type="date" min="'+limit.min+'" max="'+limit.max+'" value="'+q.start+'"></label><label class="field">Fecha de devolución<input id="endDate" type="date" min="'+limit.min+'" max="'+limit.max+'" value="'+q.end+'"></label></div><div class="box">'+items.map(p=>'<div class="line"><div><strong>'+p.name+'</strong><small>'+cash(p.price)+' por día y unidad</small><small id="free-'+p.id+'"></small></div><label>Cantidad <input type="number" min="0" max="200" step="1" data-qty="'+p.id+'" aria-label="Cantidad de '+p.name+'" value="'+q.qty[p.id]+'"></label></div>').join('')+'</div><p id="problem" class="statusnote error" role="status"></p><div class="row amount"><strong id="countDays">Estimado</strong><strong id="price"></strong></div><button id="review" class="primary full" data-action="review">Revisar solicitud</button>');
+ recalc();
+}
+function recalc(){
+ q.start=$('startDate').value;q.end=$('endDate').value;
+ for(const el of v.querySelectorAll('[data-qty]'))q.qty[el.dataset.qty]=el.valueAsNumber;
+ const z=Q();
+ for(const p of items)$('free-'+p.id).textContent=z.available[p.id]!=null?z.available[p.id]+' disponibles en todo el rango':'Elegí fechas válidas para ver disponibilidad';
+ $('problem').textContent=!z.days.length?'Revisá las fechas: la devolución no puede ser anterior al retiro y el máximo son 7 días.':!z.qtyOK?'Ingresá cantidades enteras de 0 a 200.':z.shortages.length?'Sin suficiente stock: '+z.shortages.map(x=>x.p.name+' (máximo '+z.available[x.p.id]+')').join(', ')+'.':!z.lines.length?'Agregá al menos un artículo.':'';
+ $('countDays').textContent=z.days.length?'Estimado · '+z.days.length+' '+(z.days.length===1?'día':'días'):'Estimado';
+ $('price').textContent=z.ok?cash(z.total):'Por calcular';$('review').disabled=!z.ok;
+}
+function details(o,z){return '<div class="box"><p><strong>Retiro:</strong> '+dateLabel(o.start)+'</p><p><strong>Devolución:</strong> '+dateLabel(o.end)+'</p>'+z.lines.map(l=>'<div class="line"><span>'+l.qty+' × '+l.p.name+'</span><b>'+cash(l.sum)+'</b></div>').join('')+'<p class="row amount"><b>Total estimado · '+z.days.length+' '+(z.days.length===1?'día':'días')+'</b><b>'+cash(z.total)+'</b></p></div>'}
+function review(){const z=Q();if(!z.ok){planner();return}open('Revisá tu alquiler',details(q,z)+'<p class="fine">El comercio debe confirmar. No hay cobro, traslado ni contacto real.</p><button class="primary full" data-action="submit">Simular solicitud de alquiler</button><button class="full" data-action="back">Editar fechas o cantidades</button>')}
+function submit(){if(!q)return;const z=Q();if(!z.ok){planner();return}const o={...q,qty:{...q.qty},id:'PATIO-DEMO-'+String(orders.length+1).padStart(2,'0'),status:'Pendiente',z};orders.push(o);q=null;open('Solicitud simulada','<span class="status">'+o.id+' · Pendiente</span>'+details(o,z)+'<p class="fine">Solo reservó inventario ficticio en esta pestaña. No se realizó ningún alquiler real.</p>'+btn('orders','Ver en el panel'))}
+function requests(){
+ open('Alquileres de prueba','<p class="fine">Un alquiler pendiente o confirmado ocupa unidades en todas sus fechas. Al rechazarlo, las unidades se liberan.</p>'+orders.slice().reverse().map(o=>'<div class="box"><strong>'+o.id+' · '+o.status+'</strong>'+details(o,o.z)+(o.status==='Pendiente'?'<div class="actions"><button data-ref="'+o.id+'" data-status="Confirmado">Confirmar alquiler</button><button data-ref="'+o.id+'" data-status="Rechazado">Rechazar y liberar</button></div>':'')+'</div>').join('')+'<p class="box">Ejemplo precargado: 24 sillas apartadas el '+dateLabel(seed.start)+' y el '+dateLabel(seed.end)+'.</p>'+btn('panel','Ir al panel'));
+}
+function panel(){
+ const checks=[['stories','Mostrar estados'],['video','Incluir video'],['promo','Mostrar banners'],['location','Mostrar ubicación'],['social','Mostrar redes']];
+ open('Panel de comercio · Demo','<p class="fine">Todo lo que cambies aquí queda en esta pestaña.</p><form id="settings"><div class="checks box">'+checks.map(([k,t])=>'<label><input type="checkbox" name="'+k+'" '+(cfg[k]?'checked':'')+'> '+t+'</label>').join('')+'<div class="fields"><label class="field">Título del banner<input name="banner" maxlength="60" required></label><label class="field">Referencia de retiro<input name="address" maxlength="90" required></label></div></div><button class="primary full">Aplicar y volver a la tienda</button></form><div class="actions" style="margin-top:8px">'+btn('orders','Alquileres de prueba')+'</div>');
+ const f=$('settings');f.elements.banner.value=cfg.banner;f.elements.address.value=cfg.address;
+ f.addEventListener('submit',e=>{e.preventDefault();checks.forEach(([k])=>cfg[k]=f.elements[k].checked);cfg.banner=f.elements.banner.value.trim()||base.banner;cfg.address=f.elements.address.value.trim()||base.address;slide=0;render();d.close();$('equipo').scrollIntoView()});
+}
+const answers={dates:'El cálculo incluye el día de retiro y el de devolución. Podés probar hasta 7 días.',stock:'La tienda muestra el menor número de unidades libres entre todos los días que elegiste.',pickup:'El retiro es en un punto ficticio. No se coordina traslado ni se solicita una dirección.'};
+$('agent').addEventListener('click',()=>open('Agente Max · Demo','<p class="fine">Respuestas predefinidas de ejemplo.</p><div class="actions"><button data-answer="dates">¿Cómo se cuentan los días?</button><button data-answer="stock">¿Cómo se calcula el stock?</button><button data-answer="pickup">¿Dónde retiro?</button></div><p class="box" id="reply" aria-live="polite">Elegí una pregunta.</p>'));
+v.addEventListener('input',e=>{if(q&&e.target.matches('#startDate,#endDate,[data-qty]'))recalc()});v.addEventListener('change',e=>{if(q&&e.target.matches('#startDate,#endDate,[data-qty]'))recalc()});
+v.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.answer){$('reply').textContent=answers[b.dataset.answer];return}if(b.dataset.ref){const o=orders.find(x=>x.id===b.dataset.ref);if(o?.status==='Pendiente')o.status=b.dataset.status;requests();return}switch(b.dataset.action){case'close':d.close();break;case'back':planner();break;case'review':review();break;case'submit':submit();break;case'panel':panel();break;case'orders':requests();break}});
+$('catalog').addEventListener('click',e=>{const b=e.target.closest('[data-item]');if(b)start(b.dataset.item)});
+$('start').addEventListener('click',()=>start());$('bundle').addEventListener('click',()=>start(slide?'shade':'bundle'));$('panel').addEventListener('click',panel);$('requests').addEventListener('click',requests);
+function render(){for(const k of ['stories','promo','location','social'])$(k).hidden=!cfg[k];$('updates').hidden=!cfg.stories&&!cfg.promo;$('around').hidden=!cfg.location&&!cfg.social;$('stories').querySelector('[data-story="video"]').hidden=!cfg.video;$('banner').textContent=slide?'Un rincón con sombra':cfg.banner;$('bannerDetail').textContent=slide?'Carpa, mesa y sillas para una reunión pequeña.':'12 sillas y 2 mesas, con fechas y cantidades editables.';$('pages').textContent=(slide+1)+' / 2';$('address').textContent=cfg.address}
+$('next').addEventListener('click',()=>{slide=1-slide;render()});
+$('stories').addEventListener('click',e=>{const t=e.target.closest('[data-story]')?.dataset.story;if(!t)return;open(t==='video'?'Antes del evento · Video':'Montaje de jardín · Imagen',t==='video'?'<video controls playsinline muted preload="metadata" class="media" poster="/demos/patio-listo/patio.svg"><source src="/demos/patio-listo/patio-estado.mp4" type="video/mp4"></video>':'<img src="/demos/patio-listo/patio.svg" class="media" alt="Ilustración de carpa, mesa y sillas en un patio">')});
+$('map').addEventListener('click',()=>{open('Ubicación ficticia','<img src="/demos/patio-listo/map.svg" class="media" alt="Mapa esquemático del punto de retiro ficticio"><p id="loc-note" class="box"></p>');$('loc-note').textContent=cfg.address});
+$('networks').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const copy={Instagram:'Foto ilustrada de un montaje de jardín.',Facebook:'Aviso ficticio sobre retiro y devolución.',TikTok:'Video de ejemplo de un montaje rápido.',YouTube:'Recorrido ficticio por las opciones de mobiliario.'};open(b.textContent+' · Demo','<p class="box">'+copy[b.textContent]+'</p><p class="fine">No se abre ningún perfil real.</p>')});
+d.addEventListener('close',()=>v.querySelector('video')?.pause());render();

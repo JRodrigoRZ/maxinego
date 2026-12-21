@@ -170,6 +170,10 @@
       "destination": "/demos/miga-de-fiesta/index.html"
     },
     {
+      "source": "/demos/patio-listo",
+      "destination": "/demos/patio-listo/index.html"
+    },
+    {
       "source": "/tienda/:slug",
       "destination": "/api/store-page?slug=:slug"
     },
