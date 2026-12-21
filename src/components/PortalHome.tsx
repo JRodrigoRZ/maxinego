@@ -864,6 +864,27 @@ export const PortalHome: React.FC = () => {
     return () => window.removeEventListener('hashchange', handleHashNavigation);
   }, []);
 
+  // The directory above the form changes height after loading. Re-align only
+  // when the form still has focus and the visitor hasn't started interacting.
+  const formAnchorUserMoved = useRef(false);
+  useEffect(() => {
+    if (isLoading) {
+      const cancel = () => { formAnchorUserMoved.current = true; };
+      const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+      events.forEach(event => window.addEventListener(event, cancel, { passive: true }));
+      return () => events.forEach(event => window.removeEventListener(event, cancel));
+    }
+
+    if (window.location.hash !== '#formulario-contacto' || formAnchorUserMoved.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      const formCard = document.getElementById('formulario-contacto');
+      if (formCard && document.activeElement === formCard && window.location.hash === '#formulario-contacto') {
+        formCard.scrollIntoView({ behavior: 'instant', block: 'start' });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isLoading]);
+
   // Estado y rotación del Mockup del Hero
   const heroStoreList = useMemo(() => {
     if (stores.length > 0) return stores;
