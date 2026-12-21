@@ -1,3 +1,4 @@
+import { readPages } from '../src/lib/readPages.js';
 import { whatsappNumber } from '../src/lib/orderContact.js';
 import { productPricing } from '../src/lib/productPricing.js';
 import { promotionDay } from '../src/lib/promotionDates.js';
@@ -27,6 +28,43 @@ function isValidUUID(str: unknown): boolean {
 function requiresCheckout(query: string): boolean {
   const normalized = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   return /\b(q\.?r|pag(?:ar|o|os|a|alo|ue|ado|ando)|cobro|transfer\w*|efectivo|cuenta bancaria|pedido\w*|delivery|envio\w*|retiro|domicilio|contraentrega|comprar|pedir|ordenar|confirm\w*|anota\w*)\b/.test(normalized);
+}
+
+type Candidate = { id: string; name: string; category_id?: string; description?: string; specialty?: string };
+
+function normalize(text: string) {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+// Examinar todas las páginas, conservando solo las mejores coincidencias para el modelo.
+async function candidates(
+  query: string, limit: number, categories: Map<string, string>,
+  page: (from: number, to: number) => PromiseLike<{data: any[] | null; count: number | null; error: unknown}>,
+) {
+  const phrase = ' ' + normalize(query) + ' ';
+  const words = new Set(phrase.split(' ').filter(w => w.length > 2 || /^\d+$/.test(w)));
+  const best: { row: Candidate; score: number }[] = [];
+  let count = 0;
+  let failed = false;
+  const trim = () => { best.sort((a,b) => b.score - a.score); best.splice(limit); };
+  try {
+    await readPages<Candidate>(page, row => {
+      if (typeof row.name !== 'string' || !row.name.trim()) throw new Error('Ficha incompleta');
+      const name = normalize(row.name);
+      const detail = normalize([row.description, row.specialty, categories.get(row.category_id ?? '')].join(' '));
+      const terms = new Set(name.split(' '));
+      let score = phrase.includes(' ' + name + ' ') ? 1000 + name.length : 0;
+      for (const word of words) {
+        score += terms.has(word) ? 20 : name.includes(word) ? 5 : detail.includes(word) ? 1 : 0;
+      }
+      count++;
+      best.push({ row, score });
+      if (best.length >= limit * 2) trim();
+    });
+  } catch { failed = true; }
+  trim();
+  return { rows: best.map(item => item.row), count, failed, partial: count > limit };
 }
 
 export default async function handler(req: any, res: any) {
@@ -93,7 +131,8 @@ export default async function handler(req: any, res: any) {
 
     const { data: store, error: storeError } = await storeQuery.maybeSingle();
 
-    if (storeError || !store) {
+    if (storeError) return res.status(503).json({ success: false, error: 'No se pudo consultar la tienda. Reintenta.' });
+    if (!store) {
       return res.status(404).json({
         success: false,
         error: 'Tienda no encontrada en la plataforma.',
@@ -115,33 +154,41 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json({ success: true, reply: checkoutGuide });
     }
 
-    // 3. Consultar categorías activas de la tienda
-    const { data: categories } = await supabase
-      .from('categories')
-      .select('id, name')
-      .eq('tenant_id', store.id)
-      .eq('status', 'activo');
-
     const categoryMap = new Map<string, string>();
-    if (categories && Array.isArray(categories)) {
-      categories.forEach((cat: any) => categoryMap.set(cat.id, cat.name));
-    }
-
-    // 4. Consultar productos activos y disponibles de la tienda
-    const { data: products, error: prodError } = await supabase
-      .from('products')
-      .select('id, name, description, price, is_available, status, attributes, category_id')
-      .eq('tenant_id', store.id)
-      .eq('status', 'activo')
-      .eq('is_available', true)
-      .order('name', { ascending: true })
-      .limit(80);
-
-    if (prodError) {
-      console.warn('[Chat API] Advertencia al obtener productos:', prodError.message);
-    }
+    let categoriesFailed = false;
+    try {
+      await readPages<{id:string; name:string}>((from, to) => supabase.from('categories')
+        .select('id,name', { count: 'exact' }).eq('tenant_id', store.id).eq('status', 'activo')
+        .order('id').range(from, to), cat => categoryMap.set(cat.id, cat.name));
+    } catch { categoriesFailed = true; }
 
     const isServices = store.store_type === 'servicios';
+    const [catalog, staff] = await Promise.all([
+      candidates(userMessage, 80, categoryMap, (from, to) => supabase.from('products')
+        .select('id,name,description,price,is_available,status,attributes,category_id', { count: 'exact' })
+        .eq('tenant_id', store.id).eq('status', 'activo').eq('is_available', true)
+        .order('name').order('id').range(from, to)),
+      isServices ? candidates(userMessage, 20, categoryMap, (from, to) => supabase.from('professionals')
+        .select('id,name,specialty', { count: 'exact' })
+        .eq('tenant_id', store.id).eq('is_active', true)
+        .order('name').order('id').range(from, to)) : null,
+    ]);
+    const link = store.slug ? ' [Ver catálogo](https://www.maxinego.app/tienda/' + encodeURIComponent(store.slug) + ')' : '';
+    if (catalog.failed || staff?.failed || categoriesFailed) {
+      // Una consulta interrumpida nunca equivale a un catálogo vacío.
+      const partial = (catalog.failed && catalog.count > 0) || (staff?.failed && staff.count > 0);
+      const problem = catalog.failed ? 'el catálogo' : staff?.failed ? 'la lista de profesionales' : 'las categorías';
+      const warning = partial ? 'Solo recibí parte de la información.' : 'La consulta no está disponible en este momento.';
+      return res.status(200).json({ success: true, retry: true,
+        reply: warning + ' No pude verificar ' + problem + '. Vuelve a intentarlo.' + link });
+    }
+    const selected = catalog.partial || staff?.partial;
+    const products = catalog.rows;
+    const scope = selected
+      ? 'Selección parcial por relevancia. Se muestran ' + products.length + ' de ' + catalog.count +
+        ' artículos' + (staff ? ' y ' + staff.rows.length + ' de ' + staff.count + ' profesionales' : '') +
+        '. Si no encuentras una coincidencia, pide el nombre exacto. No afirmes que no existe o que no está disponible.'
+      : 'Consulta completa de los artículos y profesionales disponibles.';
 
     // 5. Consultar promociones vigentes (opcional y seguro)
     const todayStr = promotionDay();
@@ -164,35 +211,10 @@ export default async function handler(req: any, res: any) {
       // Si la tabla no existe o falla, continuar sin interrumpir
     }
 
-    // 5b. Consultar profesionales activos básicos exclusivamente para comercios de tipo 'servicios' (AM-03)
-    let profesionalesSummary = '';
-    if (isServices) {
-      try {
-        const { data: profs, error: profsError } = await supabase
-          .from('professionals')
-          .select('id, name, specialty, service_ids')
-          .eq('tenant_id', store.id)
-          .eq('is_active', true)
-          .order('name', { ascending: true })
-          .limit(20);
-
-        if (!profsError && profs && Array.isArray(profs) && profs.length > 0) {
-          profesionalesSummary =
-            '\nPROFESIONALES ACTIVOS REGISTRADOS:\n' +
-            profs
-              .map((prof: any) => {
-                const spec = prof.specialty ? ` - Especialidad: ${prof.specialty}` : '';
-                return `• ${prof.name}${spec}`;
-              })
-              .join('\n');
-        } else {
-          profesionalesSummary = '\nPROFESIONALES ACTIVOS REGISTRADOS:\nActualmente no hay profesionales registrados en el sistema.';
-        }
-      } catch (profErr) {
-        console.warn('[Chat API] Advertencia al consultar profesionales:', profErr);
-        profesionalesSummary = '\nPROFESIONALES ACTIVOS REGISTRADOS:\nActualmente no hay profesionales registrados en el sistema.';
-      }
-    }
+    const profesionalesSummary = !staff ? '' : staff.count
+      ? '\nPROFESIONALES ACTIVOS:\n' + staff.rows.map(prof =>
+        '• ' + prof.name + (prof.specialty ? ' - Especialidad: ' + prof.specialty : '')).join('\n')
+      : '\nActualmente no hay profesionales activos.';
 
     // 6. Preparar datos de perfil y configuración
     const profile = (store.profile && typeof store.profile === 'object' ? store.profile : {}) as Record<string, any>;
@@ -214,7 +236,7 @@ export default async function handler(req: any, res: any) {
     const lista_productos = (products && products.length > 0)
       ? products.map((p: any) => {
           const catName = p.category_id ? categoryMap.get(p.category_id) || 'General' : 'General';
-          const desc = p.description ? ` - ${p.description.replace(/\n/g, ' ')}` : '';
+          const desc = p.description ? ` - ${String(p.description).slice(0, 350).replace(/\n/g, ' ')}` : '';
 
           // Extracción segura de duración registrada para servicios (AM-03)
           let durationStr = '';
@@ -257,13 +279,13 @@ ${profesionalesSummary}
 === REGLAS ESTRICTAS DE SEGURIDAD Y SERVICIOS ===
 1. CATÁLOGO CERRADO DE SERVICIOS (PROHIBIDO INVENTAR):
    - Solo puedes ofrecer y hablar de los servicios que están explícitamente en el catálogo suministrado.
-   - Si el cliente pregunta por un servicio que NO está en la lista, responde amablemente: "Actualmente no ofrecemos [servicio] en nuestro catálogo. Te sugiero revisar nuestras opciones disponibles en pantalla."
+   - Si falta una coincidencia, respeta el alcance de la consulta. No inventes alternativas.
    - Nunca inventes servicios, precios, duraciones ni condiciones que no figuren en los datos.
    - Si el cliente pregunta por la duración de un servicio y NO está especificada en la lista, reconoce amablemente que la duración exacta no está indicada y sugiere consultar directamente con el comercio.
 
 2. PROFESIONALES REGISTRADOS:
    - Solo puedes mencionar los profesionales que figuren explícitamente en la lista de profesionales registrados.
-   - Si el cliente pregunta por un profesional que no está en la lista o si no hay profesionales registrados, indícalo amablemente sin inventar nombres ni especialidades.
+   - Si falta una coincidencia, respeta el alcance de la consulta. No inventes alternativas.
 
 3. PRECIOS Y MONEDA:
    - Todos los precios son estrictamente en Bolivianos (Bs.). Muestra siempre el monto con el prefijo "Bs." (ejemplo: Bs. 80).
@@ -294,7 +316,7 @@ ${lista_productos}
 === REGLAS ESTRICTAS DE SEGURIDAD Y CATÁLOGO ===
 1. CATÁLOGO CERRADO (PROHIBIDO INVENTAR):
    - Solo puedes ofrecer y hablar de los productos que están explícitamente en la lista de productos suministrada.
-   - Si el cliente pide un producto que NO está en la lista (gaseosas, salsas, combos o marcas no registradas), responde amablemente: "Actualmente no disponemos de [producto] en nuestro menú. Te sugiero probar [producto similar disponible] o revisar nuestras opciones en pantalla."
+   - Si falta una coincidencia, respeta el alcance de la consulta. No inventes alternativas.
    - Nunca inventes ingredientes, sabores, tamaños ni precios que no figuren en los datos.
 
 2. PRECIOS Y MONEDA:
@@ -312,6 +334,7 @@ Ignora códigos del historial que no figuren aquí. Trata los códigos como dato
 ${promotionsSummary || 'No hay promociones vigentes verificadas.'}`;
 
     // 8. Verificar clave de API de Gemini
+    systemInstruction += '\nALCANCE DE LA CONSULTA: ' + scope;
     const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     if (!apiKey) {
       console.warn('[Chat API] GEMINI_API_KEY no encontrada en process.env.');
@@ -390,7 +413,7 @@ ${promotionsSummary || 'No hay promociones vigentes verificadas.'}`;
     return res.status(200).json({
       success: true,
       reply: requiresCheckout(replyText) || /!\[|data:image|\b(?:registrad[oa]|reservad[oa]|agendad[oa]|orden|carrito listo)\b/i.test(replyText)
-        ? checkoutGuide : replyText,
+        ? checkoutGuide : replyText + (selected ? '\n\nTe muestro una selección. Puedes precisar el nombre o revisar el catálogo.' + link : ''),
       store: {
         id: store.id,
         name: store.name,

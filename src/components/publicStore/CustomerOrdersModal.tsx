@@ -1,3 +1,4 @@
+import { ReceiptAmounts } from './ReceiptAmounts';
 import { whatsappNumber } from '../../lib/orderContact';
 import { useAuth } from '../../context/AuthContext';
 import { BuyerAccess } from './BuyerAccess';
@@ -206,16 +207,8 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                     ))}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div>
-                      <span className="text-stone-500 dark:text-stone-400">Total: </span>
-                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-                        Bs {order.total.toFixed(2)}
-                      </span>
-                      <span className="text-[11px] text-stone-500 dark:text-stone-400 ml-2">
-                        ({order.deliveryMethod === 'delivery' ? 'Delivery' : 'Pickup en Tienda'})
-                      </span>
-                    </div>
+                  <ReceiptAmounts order={order} />
+                  <div className="flex justify-end">
 
                     {cleanWhatsapp && (
                       <a

@@ -137,6 +137,11 @@ function sanitizePlacedOrder(data: any, tenantId?: string): PlacedOrderRecord | 
     storePhone: typeof data.storePhone === 'string' ? data.storePhone.slice(0, 25) : '',
     storeWhatsapp: typeof data.storeWhatsapp === 'string' ? data.storeWhatsapp.slice(0, 25) : '',
     items: validItems,
+    // Conservar la ausencia de datos incluso al volver a serializar un pedido antiguo.
+    missingAmounts: data.missingAmounts === true ||
+      ![data.subtotal, data.discount, data.shippingCost].every(v => Number.isFinite(v) && v >= 0),
+    missingPayment: data.missingPayment === true || !validPaymentMethods.includes(data.paymentMethod),
+    missingDelivery: data.missingDelivery === true || !['pickup', 'delivery'].includes(data.deliveryMethod),
     subtotal: typeof data.subtotal === 'number' && Number.isFinite(data.subtotal) ? Number(data.subtotal) : Number(data.total),
     discount: typeof data.discount === 'number' && Number.isFinite(data.discount) ? Number(data.discount) : 0,
     shippingCost: typeof data.shippingCost === 'number' && Number.isFinite(data.shippingCost) ? Number(data.shippingCost) : 0,

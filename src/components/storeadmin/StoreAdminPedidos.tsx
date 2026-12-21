@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useStoreOrders } from './useStoreOrders';
 import { OrderDetails } from './OrderDetails';
-import { Store, OrderStatus } from '../../types';
+import { Store, Order, OrderStatus } from '../../types';
 import {
   fetchOrderDetails,
   updateOrderStatus,
@@ -100,6 +100,7 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
   const verified = !isLoading && !loadError;
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [failed, setFailed] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
   const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>({});
   type Receipt = Awaited<ReturnType<typeof fetchOrderDetails>>;
@@ -143,15 +144,40 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
     return true;
   });
 
-  const handleStatusChange = async (orderId: string, newStatus: OrderStatus) => {
-    const result = await updateOrderStatus(store.id, orderId, newStatus);
+  // El ref bloquea también dos eventos recibidos antes del siguiente render.
+  const active = React.useRef(new Map<string, symbol>());
+  const [pending, setPending] = useState(new Set<string>());
+  const needsRefresh = React.useRef(false);
+  React.useEffect(() => () => { active.current.clear(); }, []);
+
+  const handleStatusChange = async (order: Order, newStatus: OrderStatus) => {
+    if (active.current.has(order.id) || order.status === newStatus || needsRefresh.current) return;
+    const token = Symbol();
+    active.current.set(order.id, token);
+    setPending(new Set(active.current.keys()));
+    setNotification(null);
+    setFailed(false);
+    const result = await updateOrderStatus(store.id, order.id, newStatus, order);
+    if (active.current.get(order.id) !== token) return;
+    active.current.delete(order.id);
+    setPending(new Set(active.current.keys()));
     if (result.success && result.order) {
-      replaceOrder(result.order);
-      setNotification(`Pedido ${orderReference(result.order.id, result.order.order_number)} actualizado a "${ORDER_STATUS_META[newStatus].label}".`);
-      setTimeout(() => setNotification(null), 3000);
-    } else if (result.error) {
-      setNotification(`Error al actualizar estado: ${result.error}`);
-      setTimeout(() => setNotification(null), 4000);
+      replaceOrder(result.order, order);
+      if (!needsRefresh.current) {
+        setNotification('Pedido ' + orderReference(result.order.id, result.order.order_number) +
+          ' actualizado a «' + ORDER_STATUS_META[newStatus].label + '».');
+      }
+    } else {
+      needsRefresh.current = true;
+      setFailed(true);
+      setNotification(result.error || 'No se pudo verificar el estado del pedido.');
+    }
+    // Tras un conflicto, leer una vez cuando terminen las otras escrituras en curso.
+    if (needsRefresh.current && !active.current.size) {
+      needsRefresh.current = false;
+      setDetails({});
+      setExpandedOrders({});
+      retry();
     }
   };
 
@@ -176,7 +202,7 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
         <button
           type="button"
           onClick={loadOrders}
-          disabled={isLoading}
+          disabled={isLoading || pending.size > 0}
           className="inline-flex items-center gap-1.5 self-start sm:self-center px-3 py-1.5 rounded-xl bg-white hover:bg-[#EEF4FF] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 hover:border-[#1769FF]/40 text-[#52627A] hover:text-[#14213D] dark:text-slate-300 dark:hover:text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50 shadow-2xs"
           title="Sincronizar pedidos con la base de datos"
         >
@@ -186,8 +212,9 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
       </div>
 
       {notification && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-500/40 dark:text-emerald-300 text-xs flex items-center gap-2 animate-fadeIn">
-          <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
+        <div role={failed ? 'alert' : 'status'} className={'p-3.5 rounded-xl text-xs flex items-center gap-2 ' +
+          (failed ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800')}>
+          {failed ? <AlertCircle className="size-4 shrink-0" /> : <CheckCircle2 className="size-4 shrink-0" />}
           <span>{notification}</span>
         </div>
       )}
@@ -344,8 +371,11 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
                     <div className="flex items-center gap-2">
                       <select
                         value={ord.status}
+                      aria-label={'Estado de ' + orderReference(ord.id, ord.order_number)}
+                      aria-busy={pending.has(ord.id)}
+                      disabled={pending.has(ord.id) || needsRefresh.current}
                         onChange={(e) =>
-                          handleStatusChange(ord.id, e.target.value as OrderStatus)
+                          handleStatusChange(ord, e.target.value as OrderStatus)
                         }
                         className="px-3 py-1.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-semibold focus:outline-none focus:border-[#1769FF] cursor-pointer shadow-2xs"
                       >

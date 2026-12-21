@@ -351,8 +351,37 @@ test('Pedidos de invitados y lectura del comercio desde una sesión sin caché',
     assert.equal((await send(request)).code, 503);
     reply = 'fail';
     assert.equal((await send(request)).result.success, false);
-    assert.equal((await updateOrderStatus(store, orderId, 'pagado')).success, false);
+    assert.equal((await updateOrderStatus(store, orderId, 'pagado', {status:'pendiente', updated_at: new Date().toISOString()})).success, false);
   });
+});
+
+test('Dos administradores no pueden sobrescribir la misma versión del pedido', async t => {
+  const { updateOrderStatus } = await import('../src/lib/storeAdminService');
+  const first = { status:'pendiente' as const, updated_at:'2026-12-01T00:00:00.123456Z' };
+  let current = { ...first, status:String(first.status), id:orderId, tenant_id:store, total:54.6 };
+  let writes = 0;
+  const versions: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(String(input));
+    assert.equal(url.hostname, 'orders.invalid');
+    assert.equal(init.method, 'PATCH');
+    assert.equal(url.searchParams.get('id'), 'eq.' + orderId);
+    assert.equal(url.searchParams.get('tenant_id'), 'eq.' + store);
+    versions.push(url.searchParams.get('updated_at')!);
+    if (versions.at(-1) !== 'eq.' + current.updated_at || url.searchParams.get('status') !== 'eq.' + current.status)
+      return Response.json([]);
+    writes++;
+    current = { ...current, status:JSON.parse(String(init.body)).status, updated_at:'2026-12-02T00:00:00Z' };
+    return Response.json([current]);
+  });
+  const done = await updateOrderStatus(store, orderId, 'completado', first);
+  const stale = await updateOrderStatus(store, orderId, 'cancelado', first);
+  assert.equal(done.order?.status, 'completado');
+  assert.equal(stale.success, false);
+  assert.match(stale.error ?? '', /pedido cambió/);
+  assert.equal(writes, 1);
+  assert.equal(current.status, 'completado');
+  assert.deepEqual(versions, ['eq.' + first.updated_at, 'eq.' + first.updated_at]);
 });
 
 test('Vitrina sin teléfono, con caché antigua o con un propietario privado', async t => {

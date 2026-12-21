@@ -51,7 +51,7 @@ export function SubscriptionBadge({ status }: { status: SubscriptionStatus }) {
 export function PaymentBadge({ source, tenantId, today }: {
   source: PaymentSource; tenantId: string; today: string;
 }) {
-  if (source.loading) return <span className="text-xs opacity-75">Consultando pagos…</span>;
+  if (source.loading && !source.renewals.has(tenantId)) return <span className="text-xs opacity-75">Consultando pagos…</span>;
   if (source.error) return <span className="text-xs font-medium">Pago no disponible</span>;
   const state = paymentTerm(source.renewals.get(tenantId)?.renewal_on, today);
   const tone = state === 'vigente' ? 'bg-emerald-100 text-emerald-900'

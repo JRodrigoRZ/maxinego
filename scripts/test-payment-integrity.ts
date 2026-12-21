@@ -98,3 +98,52 @@ test('El chat guía al carrito sin divulgar QR ni simular confirmaciones', async
   delete process.env.GEMINI_API_KEY;
   assert.match(await request('QR'),/carrito/);
 });
+
+test('El chat busca en todas las páginas y distingue selección, interrupción, fallo y catálogo vacío', async t => {
+  process.env.GEMINI_API_KEY = 'test';
+  let scenario = 'all', context = '';
+  let modelCalls = 0;
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.hostname === 'generativelanguage.googleapis.com') {
+      const raw = input instanceof Request ? await input.text() : String(init?.body);
+      context = JSON.stringify(JSON.parse(raw).systemInstruction);
+      modelCalls++;
+      return Response.json({candidates:[{content:{role:'model',parts:[{text:'Consulta procesada.'}]}}]});
+    }
+    assert.equal(url.hostname, 'store.invalid');
+    if (url.pathname.endsWith('/stores')) return Response.json([{ ...store, store_type:'servicios', slug:'local' }]);
+    assert.equal(url.searchParams.get('tenant_id'), 'eq.' + tenant);
+    const products = url.pathname.endsWith('/products');
+    const professionals = url.pathname.endsWith('/professionals');
+    const from = Number(url.searchParams.get('offset'));
+    if (products && (scenario === 'fail' || (scenario === 'partial' && from))) {
+      return Response.json({message:'Fallo simulado'}, {status:403});
+    }
+    const count = scenario === 'empty' ? 0 : products ? 81 : professionals ? 21 : 0;
+    const rows = Array.from({length:Math.min(20, count - from)}, (_, i) => ({
+      id:String(from+i+1), name:(products?'Artículo ':'Persona ') + (from+i+1), price:25, attributes:{},
+    }));
+    return Response.json(rows, {headers:{'Content-Range':count ? from+'-'+(from+rows.length-1)+'/'+count : '*/0'}});
+  });
+  const {default: chat} = await import('../api/chat');
+  const ask = () => chat({method:'POST',body:{tenantId:tenant,message:'¿Artículo 81 y persona 21?'}},
+    {setHeader(){},status(code:number){assert.equal(code,200);return {json:(body:any)=>body}}});
+  assert.match((await ask()).reply,/Ver catálogo/);
+  assert.match(context,/Artículo 81/);
+  assert.match(context,/Persona 21/);
+  assert.match(context,/Selección parcial/);
+  scenario = 'partial';
+  const interrupted = await ask();
+  assert.equal(interrupted.retry, true);
+  assert.match(interrupted.reply, /parte de la información/);
+  scenario = 'fail';
+  assert.match((await ask()).reply, /no está disponible/);
+  assert.equal(modelCalls,1);
+  scenario = 'empty';
+  assert.equal((await ask()).retry, undefined);
+  assert.match(context, /no hay servicios/);
+  assert.match(context, /no hay profesionales/);
+  assert.equal(modelCalls,2);
+  delete process.env.GEMINI_API_KEY;
+});

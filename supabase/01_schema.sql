@@ -1398,7 +1398,9 @@ BEGIN
       'orderNumber',o.checkout_details->>'orderNumber', 'total',o.total,
       'deliveryMethod',o.checkout_details->>'deliveryMethod', 'paymentMethod',o.checkout_details->>'paymentMethod',
       'scheduledDate',o.checkout_details->>'scheduledDate', 'scheduledSlot',o.checkout_details->>'scheduledSlot',
-      'itemCount',o.checkout_details->'itemCount',
+      'subtotal',o.checkout_details->'subtotal', 'discount',o.checkout_details->'discount',
+        'shippingCost',o.checkout_details->'shippingCost',
+        'itemCount',o.checkout_details->'itemCount',
       'items',(SELECT jsonb_agg(jsonb_build_object(
         'productName',i.item_details->>'productName','quantity',i.quantity,'unitPrice',i.unit_price,
         'size',i.item_details->>'selectedSize','color',i.item_details->>'selectedColor'

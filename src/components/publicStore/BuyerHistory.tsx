@@ -1,3 +1,4 @@
+import { ReceiptAmounts } from './ReceiptAmounts';
 import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { buyerPage, type BuyerEntry, type HistoryTab } from '../../lib/buyerHistory';
@@ -30,10 +31,7 @@ export const BuyerReceipt: React.FC<{ entry: BuyerEntry; tab: HistoryTab }> = ({
               <span>{item.quantity} × {item.productName}{item.size && ' · ' + item.size}{item.color?.name && ' · ' + item.color.name}</span>
               <span className="shrink-0">Bs {(item.unitPrice * item.quantity).toFixed(2)}</span>
             </li>)}</ul>
-          <div className="flex flex-wrap justify-between gap-2 border-t border-stone-200 pt-2 dark:border-stone-700">
-            <span>{entry.deliveryMethod === 'pickup' ? 'Retiro en tienda' : 'Entrega a domicilio'}</span>
-            <strong>Total Bs {entry.total?.toFixed(2)}</strong>
-          </div>
+          <ReceiptAmounts order={entry} />
           {entry.scheduledDate && <p>{entry.scheduledDate} · {entry.scheduledSlot}</p>}
         </>
       ) : (

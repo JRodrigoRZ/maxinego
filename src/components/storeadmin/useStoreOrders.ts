@@ -30,10 +30,10 @@ export function useStoreOrders(tenantId: string) {
     setResult(null);
     setAttempt(value => value + 1);
   };
-  const replaceOrder = (order: Order) => {
+  const replaceOrder = (order: Order, expected: Order) => {
     setResult(previous => {
       if (!previous || previous.tenantId !== order.tenant_id || previous.error) return previous;
-      return { ...previous, orders: previous.orders.map(item => item.id === order.id ? order : item) };
+      return { ...previous, orders: previous.orders.map(item => item.id === order.id && item.updated_at === expected.updated_at ? order : item) };
     });
   };
   return {

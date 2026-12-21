@@ -42,9 +42,10 @@ export function usePaymentLedger(tenantId?: string) {
   }, [tenantId]);
 
   function accept(row: SubscriptionPayment) {
-    seq.current++;
-    setLoading(false);
+    if (tenantId && row.tenant_id !== tenantId) return;
     setRows(prev => [row, ...prev.filter(p => p.id !== row.id)]);
+    // Invalidar cualquier lectura anterior al comprobante y recuperar el historial completo.
+    void refresh();
   }
   const renewals = useMemo(() => renewalByStore(rows), [rows]);
   return { rows, renewals, loading, error, refresh, accept };
@@ -169,10 +170,17 @@ export function PaymentHistory({ ledger, tenantId, review = false }: {
   );
 }
 
-export function StoreSubscription({ tenantId, plan }: { tenantId: string; plan: string }) {
+type SubscriptionProps = { tenantId: string; plan: string };
+
+export function StoreSubscription(props: SubscriptionProps) {
+  return <React.Fragment key={props.tenantId}><StoreLedger {...props} /></React.Fragment>;
+}
+
+function StoreLedger({ tenantId, plan }: SubscriptionProps) {
   const ledger = usePaymentLedger(tenantId);
   const { today } = useBookingClock();
-  const renewal = ledger.loading || ledger.error ? null : ledger.renewals.get(tenantId);
+  const renewal = ledger.renewals.get(tenantId);
+  const submitting = useRef(false);
   const [form, setForm] = useState<PaymentInput>(() => ({
     amount: '', reference: '', paidOn: bookingClock().today, cycle: 'mensual',
   }));
@@ -181,7 +189,8 @@ export function StoreSubscription({ tenantId, plan }: { tenantId: string; plan: 
   const [sent, setSent] = useState(false);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (submitting.current || busy || ledger.loading || ledger.error) return;
+    submitting.current = true;
     setBusy(true); setSent(false); setError('');
     try {
       const receipt = await reportPayment(tenantId, form);
@@ -190,7 +199,7 @@ export function StoreSubscription({ tenantId, plan }: { tenantId: string; plan: 
       setSent(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo registrar el pago.');
-    } finally { setBusy(false); }
+    } finally { submitting.current = false; setBusy(false); }
   }
   const card = 'rounded-2xl bg-white dark:bg-[#101B32] border border-slate-200 dark:border-slate-700 p-4 sm:p-6 space-y-4';
   return (
@@ -233,8 +242,8 @@ export function StoreSubscription({ tenantId, plan }: { tenantId: string; plan: 
           <p className="text-xs opacity-75">Usa solo el número de operación. Omite cuentas, tarjetas y claves.</p>
           {error && <p role="alert" className="rounded-lg bg-rose-100 p-3 text-sm text-rose-900">{error}</p>}
           {sent && <p role="status" className="rounded-lg bg-emerald-100 p-3 text-sm text-emerald-900">Pago reportado. Queda pendiente de verificación.</p>}
-          <button type="submit" disabled={busy} className={button + ' w-full bg-blue-700 py-3 text-white'}>
-            {busy ? 'Enviando…' : 'Enviar reporte'}
+          <button type="submit" disabled={busy || ledger.loading || ledger.error} className={button + ' w-full bg-blue-700 py-3 text-white'}>
+            {busy ? 'Enviando…' : ledger.error ? 'Actualiza los pagos para continuar' : 'Enviar reporte'}
           </button>
         </form>
         <div className={card}>

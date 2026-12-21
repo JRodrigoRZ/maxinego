@@ -20,46 +20,16 @@ import { getSuperAdminStores } from './superadminService';
 export async function resolveStoreBySlug(slug: string): Promise<Store | null> {
   const normalizedSlug = slug.trim().toLowerCase();
 
-  try {
-    const { data, error } = await supabase
-      .from('stores')
-      .select('id, name, slug, store_type, status, plan_id, logo_url, created_at, updated_at')
-      .eq('slug', normalizedSlug)
-      .in('status', ['activo', 'prueba'])
-      .maybeSingle();
-
-    if (!error && data) {
-      return data as Store;
-    }
-  } catch (err) {
-    console.warn('[CentralBo] Consulta remota de slug:', err);
-  }
-
-  // Respaldo de tiendas de SuperAdmin en caso de sincronización local o desconexión
-  try {
-    const local = getSuperAdminStores().find(
-      (s) =>
-        (s.slug || '').toLowerCase() === normalizedSlug &&
-        (s.status === 'activo' || s.status === 'prueba')
-    );
-    if (local) {
-      return {
-        id: local.id,
-        name: local.name,
-        plan_id: local.plan_id === undefined ? local.subscription?.planId : local.plan_id,
-        slug: local.slug,
-        store_type: local.store_type,
-        status: local.status,
-        logo_url: local.logo_url,
-        created_at: local.created_at,
-        updated_at: local.updated_at,
-      };
-    }
-  } catch (e) {
-    // ignore
-  }
-
-  return null;
+  const { data, error } = await supabase
+    .from('stores')
+    .select('id, name, slug, store_type, status, plan_id, logo_url, created_at, updated_at')
+    .eq('slug', normalizedSlug)
+    .in('status', ['activo', 'prueba'])
+    .maybeSingle();
+  if (error) throw new Error('No se pudo verificar la disponibilidad del comercio.');
+  if (!data || !['activo', 'prueba'].includes(data.status)) return null;
+  if (!data.id || data.slug !== normalizedSlug) throw new Error('Comercio sin verificar.');
+  return data as Store;
 }
 
 /**

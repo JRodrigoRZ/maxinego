@@ -4882,10 +4882,12 @@ export function saveStoreOrders(tenantId: string, orders: Order[]): void {
 export async function updateOrderStatus(
   tenantId: string,
   orderId: string,
-  newStatus: OrderStatus
+  newStatus: OrderStatus,
+  expected: Pick<Order, 'updated_at' | 'status'>
 ): Promise<{ success: boolean; order?: Order; error?: string }> {
   // Validación estricta en runtime: debe pertenecer exclusivamente al conjunto canónico
   if (
+    !expected?.updated_at || !CANONICAL_ORDER_STATUSES.includes(expected.status) ||
     !newStatus ||
     typeof newStatus !== 'string' ||
     !CANONICAL_ORDER_STATUSES.includes(newStatus)
@@ -4899,15 +4901,23 @@ export async function updateOrderStatus(
       .update({ status: newStatus })
       .eq('id', orderId)
       .eq('tenant_id', tenantId)
+      .eq('status', expected.status)
+      .eq('updated_at', expected.updated_at)
       .select(ORDER_COLUMNS)
-      .single();
+      .maybeSingle();
+    if (!error && !data) {
+      return { success: false, error: 'El pedido cambió o ya no está disponible. Se volverá a consultar la lista.' };
+    }
     if (error || !data || data.id !== orderId || data.tenant_id !== tenantId || data.status !== newStatus) {
       return { success: false, error: 'No se pudo confirmar el cambio en Supabase. Actualiza el pedido.' };
     }
     const order = sanitizeOrderItem({ ...data, total: Number(data.total) }, tenantId);
     if (!order) return { success: false, error: 'Respuesta de pedido incompleta.' };
+    if (!data.updated_at) return { success: false, error: 'Falta la versión del pedido.' };
     const previous = getStoreOrders(tenantId);
-    saveStoreOrders(tenantId, previous.map(o => o.id === orderId ? order : o));
+    saveStoreOrders(tenantId, previous.map(o =>
+      o.id === orderId && o.updated_at === expected.updated_at ? order : o
+    ));
     return { success: true, order };
   } catch {
     return { success: false, error: 'No se pudo verificar el estado. Actualiza el pedido.' };

@@ -102,6 +102,8 @@ test('Historial de comprador con sesiones simuladas', async t => {
     assert.match(html, /Pagado/);
     assert.match(html, /Almuerzo/);
     assert.match(html, /20.00/);
+    assert.match(html, /Detalle original incompleto/);
+    assert.doesNotMatch(html, /Subtotal|Medio de pago/);
     await assert.rejects(buyerPage(account, 'orders', 'tienda-b'));
     entries = [{ ...row, items: [] }];
     await assert.rejects(buyerPage(account, 'orders', store));
@@ -110,6 +112,28 @@ test('Historial de comprador con sesiones simuladas', async t => {
     await assert.rejects(buyerPage(account, 'orders', store));
     error = false;
     assert.deepEqual((await buyerPage(account, 'orders', store)).entries, []);
+  });
+  await t.test('Cuenta e invitado muestran los mismos importes originales y distinguen datos antiguos', async () => {
+    const { ReceiptAmounts } = await import('../src/components/publicStore/ReceiptAmounts');
+    const row = { id: 'nuevo', orderNumber: 'ORD-55', status: 'pagado', tenantId: store, storeName: 'Local',
+      subtotal: 44, discount: 4.40, shippingCost: 15, total: 54.60, paymentMethod: 'qr', deliveryMethod: 'delivery',
+      createdAt: appointment.createdAt, itemCount: 1, items: [{ productName: 'Menú', unitPrice: 22, quantity: 2 }] };
+    entries = [row];
+    const entry = (await buyerPage(account, 'orders', store)).entries[0];
+    const receipt = renderToStaticMarkup(createElement(BuyerReceipt, { tab: 'orders', entry }));
+    device.set('maxinego_customer_orders_v5_' + store, JSON.stringify([row, {
+      id:'previo', tenantId:store, total:19, createdAt:appointment.createdAt, items:[],
+    }]));
+    const [guest, old] = cart.getCustomerPlacedOrders(store);
+    const summary = renderToStaticMarkup(createElement(ReceiptAmounts, { order: guest }));
+    assert.ok(receipt.includes(summary));
+    for (const label of ['44.00', '−Bs 4.40', '15.00', '54.60', 'Medio de pago · QR']) assert.ok(summary.includes(label));
+    cart.recordCustomerPlacedOrder(old);
+    const legacy = renderToStaticMarkup(createElement(ReceiptAmounts, { order: cart.getCustomerPlacedOrders(store)[0] }));
+    assert.match(legacy, /Detalle original incompleto/);
+    assert.match(legacy, /19.00/);
+    assert.doesNotMatch(legacy, /Subtotal|A coordinar|Entrega a domicilio/);
+    device.clear();
   });
   await t.test('Una sesión cambiada no puede guardar ni leer como la cuenta anterior', async () => {
     assert.equal((await buyerHeaders(account))?.Authorization, 'Bearer simulado');

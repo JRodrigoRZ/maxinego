@@ -561,6 +561,12 @@ export async function setStoreStatus(
 
   const updatedList = current.map((s) => (s.id === id ? updatedStore : s));
   publishStores(updatedList);
+  // La vitrina solo recibe una señal de invalidación. El estado se consulta en Supabase.
+  if (typeof window !== 'undefined' && existing.slug && confirmedStatus !== existing.status) {
+    const key = 'maxinego:store-status:' + existing.slug;
+    try { window.dispatchEvent(new Event(key)); } catch {}
+    try { localStorage.setItem(key, now); } catch {}
+  }
   return updatedStore;
 }
 

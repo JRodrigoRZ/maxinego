@@ -17,6 +17,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
+  retryQuery?: string;
 }
 
 interface ChatWidgetProps {
@@ -235,6 +236,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
       const botMessage: ChatMessage = {
         id: `bot-${Date.now()}`,
         role: 'assistant',
+        retryQuery: data.retry === true ? text : undefined,
         content: data.reply || 'Disculpa, no pude procesar la consulta.',
         timestamp: new Date(),
       };
@@ -419,6 +421,10 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
                     }`}
                   >
                     <RenderMessageContent content={msg.content} isUser={isUser} />
+                      {msg.retryQuery && (
+                        <button type="button" disabled={isLoading} className="mt-2 font-semibold underline"
+                          onClick={() => handleSendMessage(msg.retryQuery)}>Reintentar consulta</button>
+                      )}
                     <div
                       className={`text-[9px] mt-1 select-none text-right ${
                         isUser ? 'text-white/70' : 'text-stone-400 dark:text-stone-500'

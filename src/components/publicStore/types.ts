@@ -77,6 +77,9 @@ export interface CheckoutFormData {
 }
 
 export interface PlacedOrderRecord {
+  missingAmounts?: boolean;
+  missingPayment?: boolean;
+  missingDelivery?: boolean;
   id: string;
   orderNumber: string;
   tenantId: string;

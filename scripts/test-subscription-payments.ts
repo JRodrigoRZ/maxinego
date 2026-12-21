@@ -77,6 +77,8 @@ test('Pantallas de comercio y revisión muestran solo el historial correspondien
   const { PaymentHistory, StoreSubscription } = await import('../src/components/SubscriptionLedger');
   const report = renderToStaticMarkup(createElement(StoreSubscription, { tenantId: 'store', plan: 'basic' }));
   for (const label of ['Fecha del pago','Importe en Bs','Ciclo pagado','Referencia bancaria','Enviar reporte']) assert.ok(report.includes(label));
+  assert.match(report, /<button[^>]*type="submit"[^>]*disabled[^>]*>Enviar reporte/);
+  assert.doesNotMatch(report, /Sin pago verificado/);
   assert.match(report, /Próxima renovación/);
   const ledger = { renewals: new Map(), rows: [row, { ...row, id: 'p2', tenant_id: 'otra', reference: 'PRIVADO' },
     { ...row, id: 'p3', status: 'rejected' as const, rejection_reason: 'Importe diferente' }],

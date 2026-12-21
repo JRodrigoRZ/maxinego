@@ -200,11 +200,29 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       : null
   );
 
+  const [storeAttempt, setStoreAttempt] = useState(0);
+  const [storeFailed, setStoreFailed] = useState(false);
+  useEffect(() => {
+    const key = 'maxinego:store-status:' + slug.trim().toLowerCase();
+    const reload = () => setStoreAttempt(n => n + 1);
+    const onStorage = (event: StorageEvent) => { if (event.key === key) reload(); };
+    const onShow = (event: PageTransitionEvent) => { if (event.persisted) reload(); };
+    window.addEventListener(key, reload);
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('pageshow', onShow);
+    return () => {
+      window.removeEventListener(key, reload);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', onShow);
+    };
+  }, [slug]);
+
   // Cargar datos de la tienda según el slug
   useEffect(() => {
     let mounted = true;
     setIsLoading(true);
     setNotFound(false);
+    setStoreFailed(false);
 
     // Limpieza inmediata del estado anterior para prevenir contaminación entre comercios
     setStore(null);
@@ -325,6 +343,11 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           setNotFound(true);
         }
       })
+      .catch(() => {
+        if (!mounted) return;
+        setStore(null);
+        setStoreFailed(true);
+      })
       .finally(() => {
         if (mounted) setIsLoading(false);
       });
@@ -332,7 +355,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     return () => {
       mounted = false;
     };
-  }, [slug]);
+  }, [slug, storeAttempt]);
 
   // Esperar la lista completa para abrir enlaces a productos de cualquier página.
   const openedLink = React.useRef('');
@@ -526,11 +549,22 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     return <RouteSkeleton kind="store" />;
   }
 
+  if (storeFailed) {
+    return (
+      <div role="alert" className="mx-auto my-12 max-w-lg space-y-4 p-8 text-center">
+        <h2 className="text-xl font-bold">No pudimos verificar el comercio</h2>
+        <p>Comprueba tu conexión y vuelve a intentarlo.</p>
+        <button type="button" className="rounded-xl bg-blue-600 px-4 py-2 text-white"
+          onClick={() => setStoreAttempt(n => n + 1)}>Reintentar</button>
+      </div>
+    );
+  }
+
   if (notFound || !store || !profile || !appearance || !shipping || !scheduledOrders) {
     return (
       <div className="max-w-2xl mx-auto my-12 p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center shadow-xs transition-colors">
         <StoreIcon className="w-12 h-12 text-slate-400 mx-auto mb-4" />
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Comercio no encontrado</h2>
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Comercio no disponible</h2>
         <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
           No existe ningún comercio activo registrado con el slug{' '}
           <code className="text-blue-600 dark:text-blue-400 font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">

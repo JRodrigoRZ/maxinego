@@ -24,6 +24,7 @@ export function appointmentStatus(value: unknown) {
 export type HistoryTab = 'orders' | 'appointments';
 export type BuyerEntry = {
   id: string; tenantId: string; createdAt: string; storeName: string; status: string;
+  subtotal?: number; discount?: number; shippingCost?: number; paymentMethod?: string;
   orderNumber?: string; total?: number; deliveryMethod?: string; scheduledDate?: string; scheduledSlot?: string;
   items?: { productName: string; quantity: number; unitPrice: number; size?: string; color?: {name?: string} }[];
   serviceName?: string; professionalName?: string; date?: string; time?: string; durationMinutes?: number; notes?: string;

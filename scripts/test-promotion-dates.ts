@@ -47,7 +47,7 @@ test('Catálogo, chat y cupón coinciden al cambiar de año, sin conexiones exte
         headers: { 'Content-Range': '0-0/1' },
       });
     }
-    return Response.json([]);
+    return Response.json([], { headers: { 'Content-Range': '*/0' } });
   });
   const { default: catalog } = await import('../api/promotions/active');
   const { default: chat } = await import('../api/chat');

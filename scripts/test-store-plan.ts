@@ -11,6 +11,7 @@ test('Plan de Supabase en la tienda, su panel y superadministración', async t =
   let plan: PlanId | null = 'pro';
   let writes = 0;
   let conflict = false;
+  let publicRead = 'active';
   let saved: any;
   const appearance = {
     templateId: 's2', brandPrimaryColor: '#002233', stories: [{ id: 'story' }],
@@ -19,6 +20,10 @@ test('Plan de Supabase en la tienda, su panel y superadministración', async t =
   t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
     const url = new URL(String(input));
     assert.equal(url.host, 'plans.invalid');
+    if (url.searchParams.has('slug') && publicRead !== 'active') {
+      if (publicRead === 'offline') return Response.json({message:'Fallo simulado'}, {status:403});
+      return Response.json([]);
+    }
     const row = { ...store, plan_id: plan };
     if (init.method === 'PATCH') {
       writes++;
@@ -120,5 +125,22 @@ test('Plan de Supabase en la tienda, su panel y superadministración', async t =
       if (next === 'free') assert.deepEqual(saved.appearance.banners, appearance.banners);
     }
     assert.equal(writes, 4);
+  });
+  await t.test('Una copia administrativa activa no sustituye una ausencia ni una consulta fallida', async () => {
+    const { getSuperAdminStores } = await import('../src/lib/superadminService');
+    useDevice(devices[0]);
+    await fetchSuperAdminStores();
+    assert.ok(getSuperAdminStores().some(s => s.slug === store.slug && s.status === 'activo'));
+    try {
+      assert.equal((await tenant.resolveStoreBySlug('Ejemplo'))?.id, id);
+      publicRead = 'empty';
+      assert.equal(await tenant.resolveStoreBySlug('ejemplo'), null);
+      publicRead = 'offline';
+      await assert.rejects(tenant.resolveStoreBySlug('ejemplo'), /verificar/);
+      publicRead = 'active';
+      assert.equal((await tenant.resolveStoreBySlug('ejemplo'))?.id, id);
+    } finally {
+      publicRead = 'active';
+    }
   });
 });

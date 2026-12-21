@@ -141,6 +141,7 @@ WITH tablas AS (
       AND NOT has_function_privilege('authenticated',oid,'EXECUTE'))),
     ('historial de la cuenta actual', 1, (SELECT count(*) FROM rutinas
       WHERE proname='buyer_history' AND NOT prosecdef AND prosrc LIKE '%auth.uid()%'
+      AND prosrc LIKE '%subtotal%' AND prosrc LIKE '%discount%' AND prosrc LIKE '%shippingCost%' AND prosrc LIKE '%paymentMethod%'
       AND NOT has_function_privilege('anon',oid,'EXECUTE') AND has_function_privilege('authenticated',oid,'EXECUTE'))),
     ('titular inmutable', 2, (SELECT count(*) FROM pg_trigger WHERE tgenabled='O'
       AND tgname IN ('orders_keep_buyer','appointments_keep_buyer') AND tgrelid IN (SELECT oid FROM tablas))),
