@@ -59,7 +59,7 @@ Las referencias bancarias se consultan con la sesión de Supabase y RLS. No se g
 
 ## Fecha de renovación
 
-La migración `renew_verified_subscription` añade la columna generada `renewal_on`. Solo los pagos verificados generan una fecha. Supabase suma uno, seis o doce meses de calendario a la fecha del abono (`paid_on`) y ajusta al último día del mes si ese día no existe.
+La columna generada `renewal_on` solo tiene valor para pagos verificados. Desde `start_subscription_on_payment_confirmation`, una nueva verificación fija `period_started_on` con la fecha civil del servidor en Bolivia, sin cambiar `paid_on`. El vencimiento suma uno, seis o doce meses a ese inicio y ajusta al último día del mes si corresponde. Los abonos ya verificados conservan su vencimiento histórico. La migración requiere PostgreSQL 17 o posterior y reescribe la tabla de abonos. Aplicar y validar primero en un entorno aislado; coordinar el reemplazo del panel con la migración y no procesar verificaciones durante el corte, para que un panel antiguo no contraste la fecha nueva con la regla anterior.
 
 En ambos paneles se muestra el resultado de la última verificación del comercio, ordenada por `reviewed_at` y después por `id` en caso de empate. No se acumulan días de ciclos anteriores. Antes de confirmar, el panel muestra la nueva fecha y avisa si adelanta el vencimiento. Los pagos anteriores conservan su propia fecha. Un rechazo no sustituye la renovación vigente y los comercios sin pagos verificados siguen sin fecha registrada.
 

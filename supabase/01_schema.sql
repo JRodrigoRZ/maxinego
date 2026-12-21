@@ -1284,17 +1284,21 @@ CREATE TABLE public.subscription_payments (
   reported_at timestamptz NOT NULL DEFAULT now(),
   reviewed_by uuid,
   reviewed_at timestamptz,
+  period_started_on date,
   bank_confirmed boolean NOT NULL DEFAULT false,
   rejection_reason text,
   renewal_on date GENERATED ALWAYS AS (
     CASE WHEN status = 'verified' THEN
-      (paid_on + CASE cycle
+      (COALESCE(period_started_on, paid_on) + CASE cycle
         WHEN 'mensual' THEN interval '1 month'
         WHEN 'semestral' THEN interval '6 months'
         WHEN 'anual' THEN interval '12 months'
       END)::date
     END
   ) STORED,
+  CONSTRAINT subscription_period_start_valid CHECK (
+    period_started_on IS NULL OR (status = 'verified' AND isfinite(period_started_on))
+  ),
   CONSTRAINT subscription_decision CHECK (
     (status='pending' AND reviewed_by IS NULL AND reviewed_at IS NULL AND NOT bank_confirmed AND rejection_reason IS NULL)
     OR (reviewed_by IS NOT NULL AND reviewed_by <> reported_by AND reviewed_at IS NOT NULL AND (
@@ -1335,6 +1339,7 @@ BEGIN
   IF TG_OP = 'INSERT' THEN
     SELECT s.plan_id INTO NEW.plan_id FROM public.stores s WHERE s.id=NEW.tenant_id;
     NEW.reference := btrim(NEW.reference);
+    NEW.period_started_on := NULL;
     IF NEW.paid_on > (now() AT TIME ZONE 'America/La_Paz')::date THEN
       RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='PAYMENT_DATE_IN_FUTURE';
     END IF;
@@ -1342,6 +1347,11 @@ BEGIN
     NEW.reviewed_by := auth.uid();
     NEW.reviewed_at := clock_timestamp();
     NEW.rejection_reason := nullif(btrim(NEW.rejection_reason), '');
+    IF OLD.status = 'pending' AND NEW.status = 'verified' THEN
+      NEW.period_started_on := (NEW.reviewed_at AT TIME ZONE 'America/La_Paz')::date;
+    ELSE
+      NEW.period_started_on := OLD.period_started_on;
+    END IF;
   END IF;
   RETURN NEW;
 END

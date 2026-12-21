@@ -14,6 +14,7 @@ export interface SubscriptionPayment {
   status: 'pending' | 'verified' | 'rejected';
   reported_at: string;
   reviewed_at: string | null;
+  period_started_on: string | null;
   renewal_on: string | null;
   rejection_reason: string | null;
 }
@@ -27,15 +28,15 @@ export interface PaymentInput {
 
 export type Review = { status: 'verified'; bankConfirmed: boolean } | { status: 'rejected'; reason: string };
 
-const fields = 'id,tenant_id,plan_id,cycle,amount,paid_on,reference,status,reported_at,reviewed_at,renewal_on,rejection_reason';
+const fields = 'id,tenant_id,plan_id,cycle,amount,paid_on,reference,status,reported_at,reviewed_at,period_started_on,renewal_on,rejection_reason';
 const table = 'subscription_payments';
 const uncertain = 'No se pudo confirmar la operación. Actualiza el historial antes de volver a intentarlo.';
 
 // Solo para anticipar el resultado antes de confirmar. La fecha persistida viene de Supabase.
-export function renewalPreview(paidOn: string, cycle: PlanBillingCycle) {
+export function renewalPreview(startOn: string, cycle: PlanBillingCycle) {
   const months = { mensual: 1, semestral: 6, anual: 12 }[cycle];
-  if (!validBookingDate(paidOn) || !months) throw new Error('Fecha o ciclo no válido.');
-  const [year, month, day] = paidOn.split('-').map(Number);
+  if (!validBookingDate(startOn) || !months) throw new Error('Fecha o ciclo no válido.');
+  const [year, month, day] = startOn.split('-').map(Number);
   const lastDay = new Date(Date.UTC(year, month + months, 0));
   lastDay.setUTCDate(Math.min(day, lastDay.getUTCDate()));
   return lastDay.toISOString().slice(0, 10);
@@ -117,7 +118,8 @@ export async function reportPayment(tenantId: string, input: PaymentInput) {
   if (error?.code === '23505') throw new Error('Esta referencia ya está pendiente o verificada. Revisa el historial.');
   if (error || !data || !data.id || data.tenant_id !== tenantId || data.status !== 'pending'
     || data.paid_on !== payload.paid_on || data.reference !== payload.reference
-    || data.amount !== payload.amount || data.cycle !== payload.cycle) throw new Error(uncertain);
+    || data.amount !== payload.amount || data.cycle !== payload.cycle
+    || data.period_started_on !== null || data.renewal_on !== null) throw new Error(uncertain);
   return data as SubscriptionPayment;
 }
 
@@ -134,7 +136,15 @@ export async function reviewPayment(payment: SubscriptionPayment, decision: Revi
   if (error?.code === '23505') throw new Error('La referencia ya se verificó. Revisa el movimiento antes de continuar.');
   if (error?.code === 'PGRST116') throw new Error('El reporte dejó de estar pendiente o no tienes acceso. Actualiza la lista.');
   if (error || !data || data.id !== payment.id || data.tenant_id !== payment.tenant_id
-    || (verified ? data.renewal_on !== renewalPreview(payment.paid_on, payment.cycle) : data.renewal_on !== null)
-    || data.status !== decision.status || !data.reviewed_at || data.rejection_reason !== reason) throw new Error(uncertain);
+    || data.status !== decision.status || data.paid_on !== payment.paid_on || data.cycle !== payment.cycle
+    || !data.reviewed_at || !Number.isFinite(Date.parse(data.reviewed_at))
+    || data.rejection_reason !== reason) throw new Error(uncertain);
+  if (verified) {
+    const confirmedOn = bookingClock(Date.parse(data.reviewed_at)).today;
+    if (data.period_started_on !== confirmedOn
+      || data.renewal_on !== renewalPreview(confirmedOn, payment.cycle)) throw new Error(uncertain);
+  } else if (data.period_started_on !== null || data.renewal_on !== null) {
+    throw new Error(uncertain);
+  }
   return data as SubscriptionPayment;
 }

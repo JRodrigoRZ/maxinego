@@ -19,7 +19,7 @@ const store = {
 const verified: SubscriptionPayment = {
   id: 'p1', tenant_id: id, plan_id: 'pro', cycle: 'mensual', paid_on: '2026-02-10',
   amount: 99, reference: 'REF-1', reported_at: '2026-02-10T14:00:00Z',
-  reviewed_at: '2026-02-11T01:00:00Z', renewal_on: '2026-03-10', status: 'verified', rejection_reason: null,
+  reviewed_at: '2026-02-11T01:00:00Z', period_started_on: null, renewal_on: '2026-03-10', status: 'verified', rejection_reason: null,
 };
 
 test('La vigencia cambia tras el día de renovación en Bolivia', () => {

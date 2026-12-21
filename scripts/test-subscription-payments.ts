@@ -11,7 +11,7 @@ const form = { amount: '49,50', paidOn: '2024-02-29', reference: ' ABC-123 ', cy
 const payload = { tenant_id: 'store', amount: 49.5, paid_on: form.paidOn, reference: 'ABC-123', cycle: form.cycle };
 const row: SubscriptionPayment = {
   ...payload, id: 'p1', plan_id: 'basic', status: 'pending', renewal_on: null, rejection_reason: null,
-  reported_at: '2024-03-01T12:00:00Z', reviewed_at: null,
+  reported_at: '2024-03-01T12:00:00Z', reviewed_at: null, period_started_on: null,
 };
 
 test('El comercio solo puede enviar los datos del abono', async t => {
@@ -54,9 +54,9 @@ test('Revisión bancaria sobre un único pendiente y detección de decisiones si
     const verifying = body.status === 'verified';
     assert.deepEqual(body, { status: body.status, bank_confirmed: verifying, rejection_reason: verifying ? null : rejected.reason });
     assert.ok(query.get('select')?.split(',').includes('renewal_on'));
-    if (calls === 4) return Response.json({ ...row, ...body, reviewed_at: '2024-03-02T12:00:00Z' });
+    if (calls === 4) return Response.json({ ...row, ...body, reviewed_at: '2024-03-02T03:59:59.999Z', period_started_on: '2024-02-29', renewal_on: '2024-03-29' });
     if (calls > 4) return Response.json({ code: 'PGRST116' }, { status: 406 });
-    return Response.json({ ...row, ...body, renewal_on: verifying ? '2024-03-29' : null, reviewed_at: '2024-03-02T12:00:00Z' });
+    return Response.json({ ...row, ...body, period_started_on: verifying ? '2024-03-01' : null, renewal_on: verifying ? '2024-04-01' : null, reviewed_at: '2024-03-02T03:59:59.999Z' });
   });
   await assert.rejects(api.reviewPayment(row, { ...checked, bankConfirmed: false }), /banco/);
   await assert.rejects(api.reviewPayment(row, { ...rejected, reason: ' ' }), /motivo/);
@@ -64,7 +64,9 @@ test('Revisión bancaria sobre un único pendiente y detección de decisiones si
   assert.deepEqual(await api.listPayments('store'), [row]);
   const result = await api.reviewPayment(row, checked);
   assert.equal(result.status, 'verified');
-  assert.equal(result.renewal_on, '2024-03-29');
+  assert.equal(result.paid_on, '2024-02-29');
+  assert.equal(result.period_started_on, '2024-03-01'); // En Bolivia todavía es el día anterior al UTC.
+  assert.equal(result.renewal_on, '2024-04-01');
   await assert.rejects(api.reviewPayment(result, rejected), /revisado/);
   assert.equal((await api.reviewPayment(row, rejected)).rejection_reason, rejected.reason);
   await assert.rejects(api.reviewPayment(row, checked), /confirmar/);
@@ -111,7 +113,7 @@ test('La renovación se obtiene de pagos verificados de cada comercio, sin depen
   assert.doesNotMatch(html, /2030|2031|2032/);
 });
 
-test('Vista previa desde la fecha del abono, incluidos fines de mes y años bisiestos', async () => {
+test('Vista previa desde el inicio del período, incluidos fines de mes y años bisiestos', async () => {
   const { renewalPreview } = await import('../src/lib/subscriptionPayments');
   assert.equal(renewalPreview('2024-01-31', 'mensual'), '2024-02-29');
   assert.equal(renewalPreview('2025-01-31', 'mensual'), '2025-02-28');

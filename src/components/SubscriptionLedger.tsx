@@ -67,6 +67,7 @@ export function PaymentRefresh({ ledger }: { ledger: Ledger }) {
 }
 
 function Decision({ payment, ledger }: { payment: SubscriptionPayment; ledger: Ledger }) {
+  const { today } = useBookingClock();
   const [mode, setMode] = useState<'verified' | 'rejected' | null>(null);
   const [checked, setChecked] = useState(false);
   const [reason, setReason] = useState('');
@@ -95,16 +96,15 @@ function Decision({ payment, ledger }: { payment: SubscriptionPayment; ledger: L
   );
   const approving = mode === 'verified';
   const previous = ledger.renewals.get(payment.tenant_id)?.renewal_on;
-  const next = approving ? renewalPreview(payment.paid_on, payment.cycle) : null;
+  const next = approving ? renewalPreview(today, payment.cycle) : null;
   return (
     <form onSubmit={submit} className="space-y-3 border-t border-slate-700 pt-3">
       {next && (
         <div className="rounded-lg bg-slate-800 p-3 text-sm text-slate-100">
-          <p>Nueva renovación el <strong>{day(next)}</strong> · Ciclo {payment.cycle} desde el pago del {day(payment.paid_on)}.</p>
+          <p>Si confirmás hoy, el período empieza el <strong>{day(today)}</strong> y vence el <strong>{day(next)}</strong>. La fecha definitiva se registra al confirmar (hora de Bolivia).</p>
           {previous && next < previous && (
-            <p role="alert" className="mt-1 text-amber-300">Esta fecha acorta la vigencia actual, que termina el {day(previous)}.</p>
+            <p role="alert" className="mt-1 text-amber-300">Confirmar hoy adelantaría el vencimiento vigente, que termina el {day(previous)}.</p>
           )}
-          {next < bookingClock().today && <p className="mt-1 text-amber-300">La fecha calculada ya pasó.</p>}
         </div>
       )}
       {approving ? (
@@ -154,6 +154,7 @@ export function PaymentHistory({ ledger, tenantId, review = false }: {
             <p>Pago del {day(row.paid_on)} · Plan {row.plan_id.toUpperCase()} · Ciclo {row.cycle}</p>
             <p className="break-all">Referencia bancaria <strong className="font-mono">{row.reference}</strong></p>
             {row.reviewed_at && <p className="opacity-80">Revisión del {day(bookingClock(Date.parse(row.reviewed_at)).today)}</p>}
+            {row.period_started_on && <p>Período pagado desde el <time dateTime={row.period_started_on}>{day(row.period_started_on)}</time></p>}
             {row.status === 'verified' && row.renewal_on && (
               <p className="font-semibold">Renovación registrada para el <time dateTime={row.renewal_on}>{day(row.renewal_on)}</time></p>
             )}

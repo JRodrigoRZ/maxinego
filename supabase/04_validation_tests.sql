@@ -58,6 +58,11 @@ WITH tablas AS (
         AND a.atttypid='date'::regtype AND a.attgenerated='s' AND NOT a.attisdropped
         AND has_column_privilege('authenticated',a.attrelid,'renewal_on','SELECT')
         AND NOT has_column_privilege('authenticated',a.attrelid,'renewal_on','INSERT,UPDATE'))),
+    ('inicio de período asignado por la verificación', 1, (SELECT count(*) FROM pg_attribute a
+      WHERE a.attrelid=to_regclass('public.subscription_payments') AND a.attname='period_started_on'
+        AND a.atttypid='date'::regtype AND NOT a.attisdropped
+        AND has_column_privilege('authenticated',a.attrelid,'period_started_on','SELECT')
+        AND NOT has_column_privilege('authenticated',a.attrelid,'period_started_on','INSERT,UPDATE'))),
     ('políticas de pagos', 3, (SELECT count(*) FROM reglas WHERE schemaname='public'
       AND tablename='subscription_payments' AND policyname IN ('subscription_read','subscription_report','subscription_review'))),
     ('auditoría de pagos', 1, (SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
