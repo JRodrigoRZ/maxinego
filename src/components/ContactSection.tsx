@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import { trackCommercialEvent } from '../lib/commercialTrackingService';
 
+import { inquiryMessageLines, OFFER_NAMES, OFFER_PERIODS, OFFER_PLANS, OFFER_PRICES, parsePeriod, parsePlan, periodLabel, type InquiryChoice } from '../lib/commercialInquiry';
+
 interface ContactFormData {
   businessName: string;
   personName: string;
@@ -40,7 +42,8 @@ interface FormErrors {
 // Número oficial de WhatsApp de Maxinego para recibir solicitudes
 const MAXINEGO_OFFICIAL_WHATSAPP = '59163527099';
 
-export const ContactSection: React.FC = () => {
+type Props = { choice: InquiryChoice; onChoiceChange: (choice: InquiryChoice) => void };
+export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
   const [formData, setFormData] = useState<ContactFormData>({
     businessName: '',
     personName: '',
@@ -62,6 +65,11 @@ export const ContactSection: React.FC = () => {
     mediaQuery.addEventListener('change', listener);
     return () => mediaQuery.removeEventListener('change', listener);
   }, []);
+
+  useEffect(() => {
+    setLastGeneratedUrl('');
+    setIsSubmitted(false);
+  }, [choice.plan, choice.period, formData]);
 
   const validate = (): boolean => {
     const newErrors: FormErrors = {};
@@ -122,6 +130,7 @@ export const ContactSection: React.FC = () => {
     // Construcción estructurada del mensaje según especificación
     const messageLines = [
       '¡Hola MAXINEGO! Quiero solicitar información para crear mi tienda online.',
+      ...inquiryMessageLines(choice),
       '',
       '📌 *Datos del negocio:*',
       `• *Nombre del negocio:* ${formData.businessName.trim()}`,
@@ -149,7 +158,7 @@ export const ContactSection: React.FC = () => {
     {
       icon: Eye,
       title: 'Más visibilidad',
-      description: 'Catálogo digital disponible 24/7 para que clientes de tu ciudad te descubran.',
+      description: 'Tus clientes pueden consultar tu catálogo incluso fuera del horario de atención de tu negocio.',
       accent: 'from-blue-500 to-cyan-400',
     },
     {
@@ -390,7 +399,7 @@ export const ContactSection: React.FC = () => {
                   Solicita información
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Completá tus datos y abrí WhatsApp. Revisá el mensaje preparado y envialo para que podamos responderte.
+                  Recibimos consultas de alta por WhatsApp las 24 horas, todos los días. Completá tus datos, revisá el mensaje preparado y envialo desde WhatsApp.
                 </p>
               </div>
 
@@ -426,9 +435,36 @@ export const ContactSection: React.FC = () => {
                 </div>
               )}
 
-              {/* Formulario Estrictamente de 5 Campos */}
+              {/* Formulario de consulta */}
               <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5" noValidate aria-label="Formulario para solicitar información comercial">
                 
+                <fieldset className="min-w-0 space-y-2.5 rounded-xl border border-slate-200 p-3.5 dark:border-[#263657]">
+                  <legend className="px-1 text-sm font-bold text-slate-800 dark:text-slate-100">Tu consulta de alta</legend>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">Podés ajustar tu elección o consultar sin haber elegido un plan.</p>
+                  <div className="grid gap-2.5 min-[380px]:grid-cols-2">
+                    <label className="min-w-0 space-y-1 text-sm font-semibold text-slate-700 dark:text-slate-200" htmlFor="inquiry-plan">
+                      <span>Plan</span>
+                      <select id="inquiry-plan" name="inquiry-plan" value={choice.plan}
+                        onChange={e => onChoiceChange({ ...choice, plan: parsePlan(e.target.value) })}
+                        className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-base dark:border-slate-700 dark:bg-[#0b1224] sm:text-sm">
+                        <option value="">A definir</option>
+                        {OFFER_PLANS.map(plan => <option key={plan} value={plan}>MaxiNego {OFFER_NAMES[plan]}</option>)}
+                      </select>
+                    </label>
+                    <label className="min-w-0 space-y-1 text-sm font-semibold text-slate-700 dark:text-slate-200" htmlFor="inquiry-period">
+                      <span>Período</span>
+                      <select id="inquiry-period" name="inquiry-period" value={choice.period}
+                        onChange={e => onChoiceChange({ ...choice, period: parsePeriod(e.target.value) })}
+                        className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-base dark:border-slate-700 dark:bg-[#0b1224] sm:text-sm">
+                        <option value="">A definir</option>
+                        {OFFER_PERIODS.map(period => <option key={period} value={period}>{periodLabel(period)}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <p className="text-sm font-semibold text-blue-800 dark:text-blue-200" aria-live="polite">
+                    {choice.plan && choice.period ? `Importe del período: Bs ${OFFER_PRICES[choice.plan][choice.period]}. No se realiza ningún cobro.` : ''}
+                  </p>
+                </fieldset>
                 {/* 1. Nombre del negocio * */}
                 <div className="space-y-1.5">
                   <label

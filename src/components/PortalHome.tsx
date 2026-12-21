@@ -24,6 +24,7 @@ import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { getPublicStores } from '../lib/multiTenantService';
 import { Store, StoreType } from '../types';
+import { loadInquiryChoice, saveInquiryChoice, type InquiryChoice } from '../lib/commercialInquiry';
 import { ContactSection } from './ContactSection';
 import { DashboardShowcaseSection } from './landing/DashboardShowcaseSection';
 import { ThreeStepsDemoSection } from './landing/ThreeStepsDemoSection';
@@ -465,7 +466,20 @@ export const PortalHome: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [landingMotionPaused, setLandingMotionPaused] = useState(false);
   const reduceLandingMotion = useMotionPreference();
-  const [rubroFiltro, setRubroFiltro] = useState<'todos' | 'restaurante' | 'moda' | 'servicios' | 'general'>('todos');
+  const [inquiryChoice, setInquiryChoice] = useState(loadInquiryChoice);
+  const updateInquiryChoice = (choice: InquiryChoice) => {
+    setInquiryChoice(choice);
+    // Do not let an old shared-link selection override edits on refresh.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('plan') || url.searchParams.has('periodo')) {
+      url.searchParams.delete('plan');
+      url.searchParams.delete('periodo');
+      window.history.replaceState(window.history.state, '', url);
+    }
+  };
+  useEffect(() => {
+    saveInquiryChoice(inquiryChoice);
+  }, [inquiryChoice]);
   useEffect(() => {
     let mounted = true;
     setIsLoading(true);
@@ -547,7 +561,6 @@ export const PortalHome: React.FC = () => {
   const [isHeroTransitioning, setIsHeroTransitioning] = useState<boolean>(false);
   const [isHeroPaused, setIsHeroPaused] = useState<boolean>(false);
   const [mockupHighlightZone, setMockupHighlightZone] = useState<'brand' | 'whatsapp' | 'commission' | null>(null);
-  const [addedMockupIds, setAddedMockupIds] = useState<Record<string, boolean>>({});
 
   // Transición suave entre comercios cada 4.5 segundos (con pausa al ocultar pestaña para optimizar CPU y batería)
   useEffect(() => {
@@ -587,21 +600,13 @@ export const PortalHome: React.FC = () => {
   const currentHeroStore = heroStoreList[heroIndex % heroStoreList.length];
   const heroShowcase = useMemo(() => getHeroStoreShowcase(currentHeroStore), [currentHeroStore]);
 
-  const handleMockupAddToCart = (productId: string) => {
-    setAddedMockupIds((prev) => ({ ...prev, [productId]: true }));
-    setTimeout(() => {
-      setAddedMockupIds((prev) => ({ ...prev, [productId]: false }));
-    }, 1500);
-  };
-
-
-
   const handleCreateStore = (origin: string = 'hero_cta') => {
     trackCommercialEvent('click_crear_mi_tienda', { origin });
-    const contactSection = document.getElementById('contacto');
+    const contactSection = document.getElementById('formulario-contacto');
     if (contactSection) {
-      contactSection.scrollIntoView({ behavior: 'smooth' });
-      window.history.replaceState(null, '', '#contacto');
+      contactSection.focus({ preventScroll: true });
+      contactSection.scrollIntoView({ behavior: reduceLandingMotion ? 'instant' : 'smooth', block: 'start' });
+      window.history.replaceState(window.history.state, '', '#formulario-contacto');
     } else if (user) {
       if (profile === 'store_admin' && user.tenantId) {
         navigate(`/admin/${user.tenantId}`);
@@ -612,28 +617,6 @@ export const PortalHome: React.FC = () => {
       navigate('/login');
     }
   };
-
-  const comerciosFiltrados = useMemo(() => {
-    if (rubroFiltro === 'todos') return stores;
-    return stores.filter((store: Store) => {
-      const type = (store.store_type || '').toLowerCase();
-      const slug = (store.slug || '').toLowerCase();
-      const name = (store.name || '').toLowerCase();
-      if (rubroFiltro === 'restaurante') {
-        return type === 'restaurante' || type.includes('gastro') || slug.includes('restaurante') || name.includes('roma') || name.includes('trattoria');
-      }
-      if (rubroFiltro === 'moda') {
-        return type === 'moda' || type.includes('boutique') || slug.includes('moda') || name.includes('milano') || name.includes('boutique');
-      }
-      if (rubroFiltro === 'servicios') {
-        return type === 'servicios' || type.includes('spa') || slug.includes('servicio') || name.includes('zenit') || name.includes('spa');
-      }
-      if (rubroFiltro === 'general') {
-        return type === 'retail' || type === 'supermercado' || type === 'general' || slug.includes('super') || name.includes('super');
-      }
-      return true;
-    });
-  }, [stores, rubroFiltro]);
 
   return (
     <main id="main-content" tabIndex={-1} className="w-full space-y-8 sm:space-y-16 lg:space-y-20 focus:outline-none">
@@ -1051,7 +1034,7 @@ export const PortalHome: React.FC = () => {
                           title="Abrir tienda completa"
                           className="p-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-200/90 shadow-2xs transition-all cursor-pointer shrink-0 hidden sm:flex items-center gap-1 text-[11px] font-semibold dark:bg-[#121B30] dark:hover:bg-[#182440] dark:text-slate-200 dark:hover:text-white dark:border-slate-700/70"
                         >
-                          <span>Ver tienda</span>
+                          <span>{heroShowcase.isDemo ? 'Ver demos' : 'Ver tienda'}</span>
                           <ExternalLink className="w-3 h-3" />
                         </button>
                       )}
@@ -1082,7 +1065,6 @@ export const PortalHome: React.FC = () => {
                   >
                     {heroShowcase.products.map((product) => {
                       const Icon = product.icon;
-                      const isAdded = !!addedMockupIds[product.id];
 
                       return (
                         <div
@@ -1115,17 +1097,7 @@ export const PortalHome: React.FC = () => {
                               </span>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => handleMockupAddToCart(product.id)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all cursor-pointer active:scale-95 shadow-xs min-h-[32px] flex items-center justify-center gap-1 ${
-                              isAdded
-                                ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 font-bold shadow-[0_2px_8px_rgba(16,185,129,0.3)]'
-                                : 'bg-[#1769FF] hover:bg-[#0f5adb] text-white dark:bg-blue-600 dark:hover:bg-blue-500 dark:text-white shadow-[0_2px_8px_rgba(37,99,235,0.25)]'
-                            }`}
-                          >
-                            {isAdded ? '✓ Agregado' : '+ Agregar'}
-                          </button>
+
                         </div>
                       );
                     })}
@@ -1151,7 +1123,7 @@ export const PortalHome: React.FC = () => {
                       </div>
                       <div className="text-left min-w-0">
                         <p className="text-[11px] sm:text-xs font-bold text-emerald-950 dark:text-emerald-200 truncate">
-                          Pedido listo para WhatsApp
+                          Ejemplo de pedido por WhatsApp
                         </p>
                         <p className="text-[10px] sm:text-[11px] text-emerald-700 dark:text-emerald-300 font-medium truncate">
                           {heroShowcase.cartDefaultCount} productos • Total {heroShowcase.cartDefaultTotal}
@@ -1168,11 +1140,13 @@ export const PortalHome: React.FC = () => {
                             origin: 'hero_mockup',
                           });
                           navigate(`/tienda/${heroShowcase.slug}`);
+                        } else {
+                          window.location.hash = 'asi-se-ve-tu-tienda';
                         }
                       }}
                       className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm shadow-emerald-600/25 flex items-center gap-1.5 shrink-0 transition cursor-pointer active:scale-95 min-h-[32px] dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 dark:shadow-emerald-500/30"
                     >
-                      <span>Ver tienda</span>
+                      <span>{heroShowcase.isDemo ? 'Ver demos' : 'Ver tienda'}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -1242,7 +1216,7 @@ export const PortalHome: React.FC = () => {
                   </p>
                   <div className="flex items-center gap-1.5 mt-1 text-[10px] text-[#1769FF] dark:text-cyan-400 font-semibold">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-                    <span>Disponible en tu panel</span>
+                    <span>Exclusivo del plan Pro</span>
                   </div>
                 </div>
               </div>
@@ -1275,7 +1249,7 @@ export const PortalHome: React.FC = () => {
       {/* MÓDULO 6: PLANES, PRECIOS Y COMPARACIÓN COMERCIAL                          */}
       {/* MAXINEGO BASIC y PRO: duraciones, precios y ahorros oficiales              */}
       {/* ========================================================================= */}
-      <PlanesPreciosSection />
+      <PlanesPreciosSection choice={inquiryChoice} onChoiceChange={updateInquiryChoice} />
 
       {/* Divisor Visual Sutil */}
       <div className="hidden sm:block w-full h-px bg-slate-200/70 dark:bg-[#16223b]" />
@@ -1283,7 +1257,7 @@ export const PortalHome: React.FC = () => {
       {/* ========================================================================= */}
       {/* BLOQUE 4: COMERCIOS EN MAXINEGO                                           */}
       {/* Vitrina unificada de comercios: mantiene todos los comercios reales,       */}
-      {/* categorías, filtros y enlaces, eliminando listados duplicados.            */}
+      {/* enlaces y movimiento, sin filtros por rubro.            */}
       {/* ========================================================================= */}
       <section
         id="carrusel-comercios"
@@ -1306,7 +1280,7 @@ export const PortalHome: React.FC = () => {
 
           <div className="flex items-center gap-1.5 self-start sm:self-auto">
           <span className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50 self-start sm:self-auto shadow-2xs shrink-0">
-            {stores.length} {stores.length === 1 ? 'comercio activo' : 'comercios activos'}
+            {isLoading ? 'Cargando comercios…' : `${stores.length} ${stores.length === 1 ? 'comercio activo' : 'comercios activos'}`}
           </span>
             {!reduceLandingMotion && (
               <MotionToggle
@@ -1317,34 +1291,6 @@ export const PortalHome: React.FC = () => {
               />
             )}
           </div>
-        </div>
-
-        {/* Filtros de Rubro */}
-        <div className="flex w-full items-center gap-2 overflow-x-auto pb-1">
-          {[
-            { id: 'todos', label: 'Todos los comercios' },
-            { id: 'restaurante', label: 'Gastronomía & Restaurante' },
-            { id: 'moda', label: 'Moda & Boutique' },
-            { id: 'servicios', label: 'Servicios Profesionales' },
-            { id: 'general', label: 'Comercio General' },
-          ].map((filtro) => {
-            const isActive = rubroFiltro === filtro.id;
-            return (
-              <button
-                key={filtro.id}
-                type="button"
-                onClick={() => setRubroFiltro(filtro.id as typeof rubroFiltro)}
-                aria-pressed={isActive}
-                className={`shrink-0 whitespace-nowrap min-h-11 md:min-h-0 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-1.5 ${
-                  isActive
-                    ? 'bg-slate-900 text-white dark:bg-blue-600 dark:text-white border-slate-900 dark:border-blue-500 shadow-xs'
-                    : 'bg-white dark:bg-[#0d162b] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#1c2a47] hover:bg-slate-100 dark:hover:bg-[#132042] hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <span>{filtro.label}</span>
-              </button>
-            );
-          })}
         </div>
 
         {/* Listado de Tarjetas de Comercios */}
@@ -1372,26 +1318,9 @@ export const PortalHome: React.FC = () => {
               <span>Crear mi tienda</span>
             </button>
           </div>
-        ) : comerciosFiltrados.length === 0 ? (
-          <div className="p-12 text-center rounded-2xl bg-white dark:bg-[#0d162b] border border-slate-200 dark:border-[#1c2a47] space-y-3">
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-              No se encontraron comercios registrados en esta categoría.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                trackCommercialEvent('click_explorar_tiendas', { origin: 'vitrina_filtered_empty' });
-                setRubroFiltro('todos');
-              }}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition cursor-pointer shadow-xs"
-            >
-              Ver todos los comercios
-            </button>
-          </div>
         ) : (
-          <React.Fragment key={rubroFiltro}>
             <StoreDirectoryRail<Store>
-              stores={comerciosFiltrados}
+              stores={stores}
               paused={landingMotionPaused}
               category={store => getCardMetadata(store).cat}
               logo={store => <StoreCardLogo store={store} />}
@@ -1406,7 +1335,6 @@ export const PortalHome: React.FC = () => {
                 navigate(`/tienda/${store.slug}`);
               }}
             />
-          </React.Fragment>
         )}
       </section>
 
@@ -1415,7 +1343,7 @@ export const PortalHome: React.FC = () => {
 
       {/* ========================================================================= */}
       {/* BLOQUE 5: PREGUNTAS FRECUENTES (FAQ)                                      */}
-      {/* Conserva todas las 6 preguntas y respuestas originales                    */}
+      {/* Preguntas comerciales y condiciones de activación                        */}
       {/* ========================================================================= */}
       <section id="faq" className="w-full space-y-3 md:space-y-8 scroll-mt-20">
         <div className="max-w-2xl space-y-2">
@@ -1456,7 +1384,12 @@ export const PortalHome: React.FC = () => {
             },
             {
               q: '¿Cómo puedo solicitar la creación de mi tienda en MAXINEGO?',
-              a: 'Puedes solicitarla fácilmente utilizando el botón "Crear mi tienda". Solo necesitas tener listos los datos básicos de tu comercio (nombre, rubro, logotipo si lo tienes, número de WhatsApp para pedidos y tu lista inicial de artículos con precios). Nuestro equipo te asiste en la activación de tu vitrina digital.',
+              a: 'Abrí el formulario de alta, completá los datos de tu negocio y prepará una consulta por WhatsApp. Podés escribirnos las 24 horas, todos los días.',
+            },
+            {
+              q: '¿Cómo pago y cuándo se activa mi tienda?',
+              a: 'Pagás por transferencia bancaria y presentás el comprobante. MaxiNego verifica el abono en hasta 24 horas desde que recibe un comprobante legible. Si falta información o el pago no se puede confirmar, te avisamos. Una vez verificado, Administración confirma el pago por WhatsApp o correo electrónico e informa el inicio y el vencimiento del período. El período empieza el día de la confirmación, no el día de la transferencia. En el alta inicial, tu tienda queda en línea cuando Administración confirma el pago.',
+              legal: true,
             },
           ].map((faq, index) => {
             const isOpen = openFaqIndex === index;
@@ -1492,6 +1425,9 @@ export const PortalHome: React.FC = () => {
                 {isOpen && (
                   <div className="px-5 pb-5 sm:px-6 sm:pb-6 pt-0 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-100 dark:border-[#16223b] mt-1 pt-3">
                     {faq.a}
+                    {faq.legal && (
+                      <> Consultá los <a className="underline underline-offset-2" href="/terminos-y-condiciones">Términos y Condiciones</a>.</>
+                    )}
                   </div>
                 )}
               </div>
@@ -1507,7 +1443,7 @@ export const PortalHome: React.FC = () => {
       {/* BLOQUE 6: CIERRE COMERCIAL Y CONTACTO                                     */}
       {/* Formulario íntegro de contacto con WhatsApp oficial y llamada clara a la acción */}
       {/* ========================================================================= */}
-      <ContactSection />
+      <ContactSection choice={inquiryChoice} onChoiceChange={updateInquiryChoice} />
     </main>
   );
 };

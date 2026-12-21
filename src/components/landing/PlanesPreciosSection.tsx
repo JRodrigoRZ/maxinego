@@ -11,6 +11,7 @@ import {
   Check,
 } from 'lucide-react';
 import { trackCommercialEvent } from '../../lib/commercialTrackingService';
+import { OFFER_NAMES, OFFER_PERIODS, OFFER_PRICES, periodLabel, type InquiryChoice, type OfferPeriod, type OfferPlan } from '../../lib/commercialInquiry';
 import { AgenteMaxAvatar } from '../common/AgenteMaxAvatar';
 import './proPlanFeature.css';
 
@@ -26,7 +27,10 @@ import './proPlanFeature.css';
  * - Microinteracciones, elevación suave al hover y halos ambientales vivos.
  * - Cero datos inventados; importes oficiales exactos en Bolivianos (Bs).
  */
-export const PlanesPreciosSection: React.FC = () => {
+type Props = { choice: InquiryChoice; onChoiceChange: (choice: InquiryChoice) => void };
+const selectionHref = (plan: OfferPlan, period: OfferPeriod) => `/?plan=${plan}&periodo=${period}#formulario-contacto`;
+
+export const PlanesPreciosSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
   const [isVisible, setIsVisible] = useState<boolean>(false);
   const [hoveredPlan, setHoveredPlan] = useState<'basic' | 'pro' | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -57,21 +61,47 @@ export const PlanesPreciosSection: React.FC = () => {
     return () => observer.disconnect();
   }, []);
 
-  const handleContactScroll = (e: React.MouseEvent, plan: 'basic' | 'pro') => {
+  const handleContactScroll = (e: React.MouseEvent<HTMLAnchorElement>, plan: OfferPlan, period: OfferPeriod) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const form = document.getElementById('formulario-contacto');
+    if (!form) return;
     e.preventDefault();
-
-    // Registrar clic en "Solicitar información" distinguiendo el plan de origen
+    onChoiceChange({ plan, period });
     trackCommercialEvent('click_solicitar_informacion', {
       origin: plan === 'basic' ? 'planes_basic' : 'planes_pro',
       planId: plan,
     });
-
-    const contactSection = document.getElementById('contacto');
-    if (contactSection) {
-      contactSection.scrollIntoView({ behavior: 'smooth' });
-      window.history.replaceState(null, '', '#contacto');
-    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete('plan');
+    url.searchParams.delete('periodo');
+    url.hash = 'formulario-contacto';
+    window.history.replaceState(window.history.state, '', url);
+    form.focus({ preventScroll: true });
+    form.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
   };
+
+  const offerOptions = (plan: OfferPlan) => (
+    <div className="space-y-2" aria-label={`Períodos del plan ${OFFER_NAMES[plan]}`}>
+      <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Elegí un período para consultar</p>
+      {OFFER_PERIODS.map(period => {
+        const selected = choice.plan === plan && choice.period === period;
+        return (
+          <a key={period} href={selectionHref(plan, period)} onClick={e => handleContactScroll(e, plan, period)}
+            aria-label={`Consultar MaxiNego ${OFFER_NAMES[plan]} por ${periodLabel(period)}, Bs ${OFFER_PRICES[plan][period]}`}
+            className={`group/opt flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${selected ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50' : 'border-slate-200 bg-slate-50 hover:border-blue-400 dark:border-slate-800 dark:bg-[#070e1d] dark:hover:border-blue-600'}`}>
+            <span className="min-w-0">
+              <span className="block font-extrabold text-[#14213D] dark:text-white">{periodLabel(period)} · Bs {OFFER_PRICES[plan][period]}</span>
+              {period !== 1 && <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{period === 6 ? '1 mes bonificado' : '2 meses bonificados'}</span>}
+            </span>
+            <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-blue-700 dark:text-blue-300">
+              {selected ? 'Elegido' : 'Consultar'}
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+          </a>
+        );
+      })}
+    </div>
+  );
 
   return (
     <section
@@ -100,7 +130,7 @@ export const PlanesPreciosSection: React.FC = () => {
         </div>
 
         <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black text-[#14213D] dark:text-white tracking-tight leading-tight">
-          Elige el plan ideal para tu negocio
+          Elegí el plan ideal para tu negocio
         </h2>
 
         <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -185,49 +215,15 @@ export const PlanesPreciosSection: React.FC = () => {
               </p>
             </div>
 
-            {/* OPCIONES POR PERÍODO Y BENEFICIOS DE AHORRO */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-                <span>Opciones por período:</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-extrabold normal-case">
-                  Ahorro garantizado
-                </span>
-              </div>
-
-              {/* Opción 6 meses — Bs 245 */}
-              <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-[#070e1d] border border-slate-200/90 dark:border-[#192744] hover:border-blue-300 dark:hover:border-blue-700 transition-all flex items-center justify-between gap-3 shadow-2xs group/opt">
-                <div className="space-y-1 min-w-0">
-                  <div className="text-sm sm:text-base font-extrabold text-[#14213D] dark:text-white flex items-center gap-2">
-                    <span>6 meses — Bs 245</span>
-                  </div>
-                  <div className="text-xs font-semibold text-blue-600 dark:text-cyan-400 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                    <span>6 meses, pagas 5</span>
-                  </div>
-                </div>
-
-                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/80 shadow-2xs shrink-0 group-hover/opt:scale-105 transition-transform">
-                  Ahorra Bs 49
-                </span>
-              </div>
-
-              {/* Opción 12 meses — Bs 490 */}
-              <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-[#070e1d] border border-slate-200/90 dark:border-[#192744] hover:border-blue-300 dark:hover:border-blue-700 transition-all flex items-center justify-between gap-3 shadow-2xs group/opt">
-                <div className="space-y-1 min-w-0">
-                  <div className="text-sm sm:text-base font-extrabold text-[#14213D] dark:text-white flex items-center gap-2">
-                    <span>12 meses — Bs 490</span>
-                  </div>
-                  <div className="text-xs font-semibold text-blue-600 dark:text-cyan-400 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                    <span>12 meses, pagas 10</span>
-                  </div>
-                </div>
-
-                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/80 shadow-2xs shrink-0 group-hover/opt:scale-105 transition-transform">
-                  Ahorra Bs 98
-                </span>
-              </div>
+            <div className="space-y-1 text-sm text-slate-700 dark:text-slate-200">
+              <p className="font-bold">Qué incluye Basic</p>
+              <ul className="list-disc space-y-1 pl-5">
+                <li>Tienda con enlace propio, catálogo y hasta 3 fotos por producto.</li>
+                <li>Pedidos por WhatsApp, sin comisión de MaxiNego por venta.</li>
+                <li>Banners y plantillas incluidas según tu rubro.</li>
+              </ul>
             </div>
+            {offerOptions('basic')}
 
             {/* BANNER DE AHORRO MÁXIMO DESTACADO */}
             <div className="hidden md:flex p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-blue-50 via-emerald-50/60 to-blue-50 dark:from-[#0a1933] dark:via-[#09241e] dark:to-[#0a1933] border border-blue-200/80 dark:border-blue-800/60 items-center justify-between gap-3 shadow-xs">
@@ -251,17 +247,7 @@ export const PlanesPreciosSection: React.FC = () => {
             </div>
           </div>
 
-          {/* ACCIÓN COMERCIAL VINCULADA AL FORMULARIO OFICIAL */}
-          <div className="pt-6 mt-6 border-t border-slate-100 dark:border-[#172542] relative z-10">
-            <a
-              href="#contacto"
-              onClick={(e) => handleContactScroll(e, 'basic')}
-              className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-[#1769FF] text-white font-black text-xs sm:text-sm transition-all duration-200 shadow-md hover:shadow-lg active:scale-[0.98] cursor-pointer group/btn focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/40"
-            >
-              <span>Consultar MAXINEGO BASIC</span>
-              <ArrowRight className="w-4 h-4 text-slate-300 group-hover/btn:text-white transition-transform group-hover/btn:translate-x-1" />
-            </a>
-          </div>
+
         </div>
 
         {/* ======================================================================= */}
@@ -324,49 +310,21 @@ export const PlanesPreciosSection: React.FC = () => {
               </p>
             </div>
 
-            {/* OPCIONES POR PERÍODO Y BENEFICIOS DE AHORRO */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-                <span>Opciones por período:</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-extrabold normal-case">
-                  Ahorro garantizado
-                </span>
-              </div>
-
-              {/* Opción 6 meses — Bs 495 */}
-              <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-[#070e1d] border border-slate-200/90 dark:border-[#192744] hover:border-purple-300 dark:hover:border-purple-700 transition-all flex items-center justify-between gap-3 shadow-2xs group/opt">
-                <div className="space-y-1 min-w-0">
-                  <div className="text-sm sm:text-base font-extrabold text-[#14213D] dark:text-white flex items-center gap-2">
-                    <span>6 meses — Bs 495</span>
-                  </div>
-                  <div className="text-xs font-semibold text-[#7C3AED] dark:text-purple-300 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#7C3AED]" />
-                    <span>6 meses, pagas 5</span>
-                  </div>
-                </div>
-
-                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/80 shadow-2xs shrink-0 group-hover/opt:scale-105 transition-transform">
-                  Ahorra Bs 99
-                </span>
-              </div>
-
-              {/* Opción 12 meses — Bs 990 */}
-              <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-[#070e1d] border border-slate-200/90 dark:border-[#192744] hover:border-purple-300 dark:hover:border-purple-700 transition-all flex items-center justify-between gap-3 shadow-2xs group/opt">
-                <div className="space-y-1 min-w-0">
-                  <div className="text-sm sm:text-base font-extrabold text-[#14213D] dark:text-white flex items-center gap-2">
-                    <span>12 meses — Bs 990</span>
-                  </div>
-                  <div className="text-xs font-semibold text-[#7C3AED] dark:text-purple-300 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#7C3AED]" />
-                    <span>12 meses, pagas 10</span>
-                  </div>
-                </div>
-
-                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/80 shadow-2xs shrink-0 group-hover/opt:scale-105 transition-transform">
-                  Ahorra Bs 198
-                </span>
+            <div className="space-y-1 text-sm text-slate-700 dark:text-slate-200">
+              <p className="font-bold">Todo lo de Basic, más:</p>
+              <ul className="list-disc space-y-1 pl-5">
+                <li>Colores de marca y plantillas adicionales según tu rubro.</li>
+                <li>Estados de tu tienda con fotos y videos.</li>
+              </ul>
+            </div>
+            <div className="flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 dark:border-[#3a3b6c] dark:bg-[#111e3b]">
+              <span aria-hidden="true"><AgenteMaxAvatar className="h-9 w-9" showStatusDot={false} /></span>
+              <div>
+                <p className="text-sm font-extrabold text-indigo-950 dark:text-indigo-100">Agente Max en tu tienda</p>
+                <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-200">Exclusivo del plan Pro en todos los períodos</p>
               </div>
             </div>
+            {offerOptions('pro')}
 
             <div className="rounded-xl border border-purple-200/80 bg-purple-50/90 px-3.5 py-3 dark:border-purple-700/60 dark:bg-[#21133a]">
               <p className="text-xs font-bold text-purple-900 dark:text-purple-200">Beneficio al contratar 12 meses</p>
@@ -375,23 +333,10 @@ export const PlanesPreciosSection: React.FC = () => {
               </p>
             </div>
 
-            <div className="flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 dark:border-[#3a3b6c] dark:bg-[#111e3b]">
-              <span aria-hidden="true"><AgenteMaxAvatar className="h-9 w-9" showStatusDot={false} /></span>
-              <p className="text-sm font-extrabold text-indigo-950 dark:text-indigo-100">Agente Max en tu tienda</p>
-            </div>
+
           </div>
 
-          {/* ACCIÓN COMERCIAL VINCULADA AL FORMULARIO OFICIAL */}
-          <div className="pt-6 mt-6 border-t border-slate-100 dark:border-[#172542] relative z-10">
-            <a
-              href="#contacto"
-              onClick={(e) => handleContactScroll(e, 'pro')}
-              className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-[#7C3AED] hover:from-blue-500 hover:via-indigo-500 hover:to-purple-600 text-white font-black text-xs sm:text-sm transition-all duration-200 shadow-lg hover:shadow-xl hover:shadow-purple-500/25 active:scale-[0.98] cursor-pointer group/btn focus:outline-none focus-visible:ring-4 focus-visible:ring-purple-500/40"
-            >
-              <span>Consultar MAXINEGO PRO</span>
-              <ArrowRight className="w-4 h-4 text-purple-200 group-hover/btn:text-white transition-transform group-hover/btn:translate-x-1" />
-            </a>
-          </div>
+
         </div>
 
       </div>
