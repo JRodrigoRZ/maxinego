@@ -158,6 +158,10 @@
       "destination": "/demos/trama-urbana/index.html"
     },
     {
+      "source": "/demos/petalo-de-barrio",
+      "destination": "/demos/petalo-de-barrio/index.html"
+    },
+    {
       "source": "/tienda/:slug",
       "destination": "/api/store-page?slug=:slug"
     },

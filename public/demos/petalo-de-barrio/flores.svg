@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 480" role="img">
+<defs>
+<linearGradient id="paper" x2="1" y2="1"><stop stop-color="#fff0d0"/><stop offset="1" stop-color="#d3a985"/></linearGradient>
+<g id="blossom"><path d="M0-20C9-40 31-29 30-13 48-15 55 10 36 16 47 32 24 45 10 30 0 49-23 41-24 23-46 26-52 4-33-7-41-24-17-38-4-20Z" fill="currentColor"/><path d="M0-13c20-12 31 12 13 23 6 16-17 24-24 8-21 1-25-22-8-26 3-8 10-11 19-5Z" fill="#fff2dd" opacity=".39"/><circle cx="1" cy="4" r="9" fill="#e9b754"/><circle cx="-2" cy="3" r="3" fill="#885327"/></g>
+<g id="leaf"><path d="M0 0c-1-28 27-54 55-55C58-22 26 7 0 0Z" fill="currentColor"/><path d="m2-1 42-42" stroke="#f1e2bb" stroke-width="2" opacity=".5"/></g></defs>
+<ellipse cx="250" cy="443" rx="134" ry="21" fill="#42212e" opacity=".2"/>
+<g fill="none" stroke="#527359" stroke-width="5" stroke-linecap="round"><path d="M242 400 116 117m137 286-58-329m54 321 58-322m-53 327 130-294m-132 291-13-239m25 241 111-231m-120 232-119-219m117 223 21-172"/></g>
+<g style="color:#658a66"><use href="#leaf" transform="translate(141 181) rotate(242)"/><use href="#leaf" transform="translate(343 184) rotate(-2) scale(1.35)"/><use href="#leaf" transform="translate(160 243) rotate(225) scale(1.2)"/><use href="#leaf" transform="translate(301 217) rotate(21)"/><use href="#leaf" transform="translate(208 185) rotate(205) scale(.85)"/><use href="#leaf" transform="translate(264 193) rotate(-57) scale(.8)"/></g>
+<use href="#blossom" transform="translate(119 121) rotate(-25) scale(1.04)" style="color:#ac4d6b"/><use href="#blossom" transform="translate(189 81) scale(1.06)" style="color:#e28392"/><use href="#blossom" transform="translate(303 85) rotate(22) scale(.98)" style="color:#f0b1a4"/><use href="#blossom" transform="translate(373 121) scale(1.07)" style="color:#c45f7b"/><use href="#blossom" transform="translate(232 143) rotate(40) scale(1.24)" style="color:#e998a5"/><use href="#blossom" transform="translate(326 155) rotate(28) scale(.91)" style="color:#eb8e9c"/><use href="#blossom" transform="translate(149 184) scale(.79)" style="color:#efb7a6"/>
+<path d="M78 216 245 427l180-216-94 25-76-19-71 18Z" fill="url(#paper)" stroke="#8e5e54" stroke-width="3"/>
+<path d="M77 218 204 296l46 130-93-87Z" fill="#e1b496" opacity=".85"/><path d="M420 215 282 298l-34 129 80-89Z" fill="#f6ddba"/>
+<path d="m226 354 48-9 7 19-54 8Z" fill="#b46b78"/><path d="M249 359c-52-27-63-5-43 13 9 9 29 1 43-13 42-34 64-22 51-2-9 14-30 9-51 2l-29 47m29-47 37 42" fill="none" stroke="#a64e6d" stroke-width="8" stroke-linecap="round"/>
+</svg>
