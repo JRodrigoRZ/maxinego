@@ -1,4 +1,4 @@
--- Comparación de solo lectura con la estructura tras protect_agenda.
+-- Comparación de solo lectura con la estructura tras promotion_percentage_limit.
 -- Cero filas = controles satisfechos. No se leen registros comerciales ni se invoca ninguna RPC.
 WITH tablas AS (
   SELECT oid, relname, relrowsecurity, relforcerowsecurity
@@ -16,7 +16,11 @@ WITH tablas AS (
     ('columnas', 132, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped)),
     ('columnas no nulas', 102, (SELECT count(*) FROM pg_attribute WHERE attrelid IN (SELECT oid FROM tablas) AND attnum > 0 AND NOT attisdropped AND attnotnull)),
     ('tipos enumerados', 6, (SELECT count(*) FROM pg_type WHERE typnamespace='public'::regnamespace AND typtype='e')),
-    ('restricciones PK/FK/UNIQUE/CHECK', 52, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
+    ('restricciones PK/FK/UNIQUE/CHECK', 53, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype IN ('p','f','u','c'))),
+    ('descuentos positivos y porcentaje limitado', 2, (SELECT count(*) FROM pg_constraint
+      WHERE conrelid='public.promotions'::regclass AND contype='c' AND convalidated
+        AND ((conname='promotions_discount_value_check' AND pg_get_constraintdef(oid) LIKE '%discount_value > %0%')
+          OR (conname='promotions_percentage_limit' AND pg_get_constraintdef(oid) LIKE '%percentage%discount_value <= %100%')))),
     ('claves foráneas', 17, (SELECT count(*) FROM pg_constraint WHERE conrelid IN (SELECT oid FROM tablas) AND contype='f')),
     ('protección de categorías con productos', 1, (
       SELECT count(*) FROM pg_constraint c

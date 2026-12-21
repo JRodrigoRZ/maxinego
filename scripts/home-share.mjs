@@ -38,6 +38,7 @@ export function renderHomeShareHtml(shell) {
   return shell.replace(socialBlock, '').replace(topMetadata, metadata.join('\n    '));
 }
 
+/** @returns {import('vite').Plugin} */
 export function homeSharePlugin() {
   return {
     name: 'maxinego-home-share',

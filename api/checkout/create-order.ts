@@ -1,6 +1,6 @@
 import { deliveryTerms, matchesQuote, promoTerms, type OrderQuote } from '../../src/lib/orderQuote.js';
 import { deliveryQuote, readShipping, shippingError } from '../../src/lib/shipping.js';
-import { cartAmounts, couponDiscount, productPricing, unitWithExtras } from '../../src/lib/productPricing.js';
+import { cartAmounts, couponDiscount, discountError, extraName, extrasError, productPricing, unitWithExtras } from '../../src/lib/productPricing.js';
 import { verifyBuyer } from '../../src/server/buyerSession.js';
 import { promotionPeriod } from '../../src/lib/promotionDates.js';
 import { createClient } from '@supabase/supabase-js';
@@ -395,39 +395,17 @@ export default async function handler(req: any, res: any) {
       }
 
       const canonicalModifierMap = new Map<string, ConfirmedCheckoutModifier>();
-      let modifierConfigurationInvalid = false;
-      const rawModifiers = Array.isArray(attributes.modifiers) ? attributes.modifiers : [];
-      for (const rawModifier of rawModifiers) {
-        if (
-          !rawModifier ||
-          typeof rawModifier !== 'object' ||
-          typeof (rawModifier as any).name !== 'string' ||
-          !(rawModifier as any).name ||
-          typeof (rawModifier as any).price !== 'number' ||
-          !Number.isFinite((rawModifier as any).price) ||
-          (rawModifier as any).price < 0
-        ) {
-          modifierConfigurationInvalid = true;
-          continue;
+      if (requestedModifiers.length > 0) {
+        if (extrasError(attributes.modifiers)) {
+          return res.status(409).json({
+            success: false,
+            error: 'El comercio debe revisar los extras de este producto. Puedes quitar los extras y volver a intentarlo.',
+          });
         }
-
-        const name = (rawModifier as any).name as string;
-        if (canonicalModifierMap.has(name)) {
-          modifierConfigurationInvalid = true;
-          continue;
+        for (const option of (attributes.modifiers ?? []) as ConfirmedCheckoutModifier[]) {
+          const name = extraName(option.name);
+          canonicalModifierMap.set(name, { name, price: Number(option.price.toFixed(2)) });
         }
-        canonicalModifierMap.set(name, {
-          name,
-          price: Number(((rawModifier as any).price as number).toFixed(2)),
-        });
-      }
-
-      if (requestedModifiers.length > 0 && modifierConfigurationInvalid) {
-        console.error('[CentralBo Checkout API] Configuración ambigua o inválida de extras:', pid);
-        return res.status(500).json({
-          success: false,
-          error: 'No se pudo verificar la configuración de extras del producto.',
-        });
       }
 
       const selectedModifiers: ConfirmedCheckoutModifier[] = [];
@@ -435,7 +413,7 @@ export default async function handler(req: any, res: any) {
       for (const requestedModifier of requestedModifiers) {
         const name =
           requestedModifier && typeof requestedModifier === 'object'
-            ? requestedModifier.name
+            ? extraName(requestedModifier.name)
             : null;
         if (typeof name !== 'string' || !name || requestedModifierNames.has(name)) {
           return res.status(400).json({
@@ -564,6 +542,9 @@ export default async function handler(req: any, res: any) {
         return res.status(400).json({
           success: false, error: 'El cupón solo se aplica a artículos sin oferta.',
         });
+      }
+      if (discountError(promoData.discount_type, Number(promoData.discount_value))) {
+        return res.status(409).json({ success: false, error: 'El descuento de este cupón no es válido. Revisa el carrito.' });
       }
       discountAmount = couponDiscount(eligible, promoData.discount_type, Number(promoData.discount_value));
       promoRecord = promoData;

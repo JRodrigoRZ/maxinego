@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Store, StoreProfileSettings } from '../src/types';
 import { whatsappNumber } from '../src/lib/orderContact';
-import { tirceContact } from '../src/components/publicStore/tirce/model';
+import { tirceContact, tirceContactSource } from '../src/components/publicStore/tirce/model';
 
 const samples = [
   ['71234567', '59171234567'], ['+591 7123-4567', '59171234567'],
@@ -41,4 +41,16 @@ test('La cabecera y los pedidos generan el mismo enlace sin cambiar el perfil', 
     }
     assert.equal(profile.whatsapp, whatsapp);
   }
+});
+
+test('Tirce conserva el indicador internacional para reserva e historial y excluye el ejemplo', () => {
+  for (const [raw, expected] of [
+    ['+47 12 34 56', '47123456'], ['0047 12 34 56', '47123456'],
+    ['71234567', '59171234567'], ['+59170000000',''], ['70000000',''], ['',''],
+  ]) {
+    const original = tirceContactSource(raw);
+    assert.equal(tirceContact(original), expected);
+    assert.equal(whatsappNumber(original), expected);
+  }
+  assert.equal(tirceContactSource('70000000', '+47 12 34 56'), '+47 12 34 56');
 });

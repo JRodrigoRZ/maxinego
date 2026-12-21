@@ -48,11 +48,17 @@ export function tirceHours(schedule: ProfessionalItem['schedule']) {
 }
 
 // Tirce's seed profile contains an example phone. Don't send visitors there.
-export function tirceContact(...numbers: (string | null | undefined)[]) {
+// Conservar + o 00 hasta que cada vista cree su enlace.
+export function tirceContactSource(...numbers: (string | null | undefined)[]) {
   for (const number of numbers) {
+    if (!number) continue;
     const digits = whatsappNumber(number);
     if (!digits || digits === '59170000000') continue;
-    if (!digits.startsWith('591') || /^591[67]\d{7}$/.test(digits)) return digits;
+    if (!digits.startsWith('591') || /^591[67]\d{7}$/.test(digits)) return number.trim();
   }
   return '';
+}
+
+export function tirceContact(...numbers: (string | null | undefined)[]) {
+  return whatsappNumber(tirceContactSource(...numbers));
 }

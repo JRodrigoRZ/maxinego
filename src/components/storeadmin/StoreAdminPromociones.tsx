@@ -1,3 +1,4 @@
+import { discountError } from '../../lib/productPricing';
 import { CatalogNotice, deletionStatus, useCatalogList } from '../CatalogRead';
 import { defaultPromotionDates } from '../../lib/promotionDates';
 import React, { useState } from 'react';
@@ -62,6 +63,8 @@ const PromotionsPanel: React.FC<StoreAdminPromocionesProps> = ({ store }) => {
     e.preventDefault();
     const cleanCode = newCode.trim().toUpperCase().replace(/\s+/g, '');
     if (!cleanCode || isSubmitting || !coupons.ready) return;
+    const invalid = discountError(discountType, discountValue);
+    if (invalid) { setError(invalid); return; }
 
     setIsSubmitting(true);
     setError(null);
@@ -258,11 +261,13 @@ const PromotionsPanel: React.FC<StoreAdminPromocionesProps> = ({ store }) => {
 
             <div>
               <label className="block text-xs font-medium text-[#52627A] dark:text-slate-300 mb-1">
-                Valor del Descuento ({discountType === 'percentage' ? '%' : 'Bs'}) *
+                {discountType === 'percentage' ? 'Descuento en % (máximo 100)' : 'Descuento fijo en Bs'} *
               </label>
               <input
                 type="number"
-                min="1"
+                min="0.01"
+                step="0.01"
+                max={discountType === 'percentage' ? 100 : undefined}
                 required
                 disabled={isSubmitting || !coupons.ready}
                 value={discountValue}

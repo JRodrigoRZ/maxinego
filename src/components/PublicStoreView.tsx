@@ -94,7 +94,7 @@ import { isSushiBill, SushiBillStorefront } from './publicStore/sushibill/SushiB
 import { resolveStoreTemplate } from './publicStore/storeTemplateSystem';
 import { StoreModelHeroShowcase } from './publicStore/StoreModelHeroShowcase';
 import { TirceStorefront } from './publicStore/tirce/TirceStorefront';
-import { isTirceServiceBookable, isTirceStorefront, listTirceServices, tirceContact } from './publicStore/tirce/model';
+import { isTirceServiceBookable, isTirceStorefront, listTirceServices, tirceContactSource } from './publicStore/tirce/model';
 import { RouteSkeleton } from './RouteSkeleton';
 
 const StoreStoryViewerModal = React.lazy(() => import('./publicStore/StoreStoryViewerModal').then(m => ({ default: m.StoreStoryViewerModal })));
@@ -604,7 +604,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       serviceIds: tirceServices.filter(service => staffForService(service, [person]).length).map(service => service.id),
     }));
     const bookableServices = tirceServices.filter((service) => isTirceServiceBookable(service, tirceProfessionals));
-    const whatsapp = tirceContact(profile.whatsapp, profile.phone);
+    const whatsapp = tirceContactSource(profile.whatsapp, profile.phone);
     const color = '#1e3f2c';
     return (
       <>

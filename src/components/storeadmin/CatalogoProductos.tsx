@@ -1,7 +1,7 @@
 import { CatalogNotice, deletionStatus, useCatalogList } from '../CatalogRead';
 import { assignmentChanges, fitsService, staffForService, type AssignmentChange } from '../../lib/serviceAssignments';
 import { useAgendaList, AgendaReadNotice } from './AgendaRead';
-import { productPricing } from '../../lib/productPricing';
+import { extraName, extrasError, productPricing } from '../../lib/productPricing';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Package,
@@ -269,6 +269,10 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
   const [newColorHex, setNewColorHex] = useState<string>('#000000');
   const [newModifierName, setNewModifierName] = useState<string>('');
   const [newModifierPrice, setNewModifierPrice] = useState<string>('');
+  const extras: { name: string; price: number }[] = currentProduct?.attributes?.modifiers ?? [];
+  const savedExtrasError = store.store_type === 'restaurante' ? extrasError(extras) : null;
+  const candidateExtra = { name: extraName(newModifierName), price: Number(newModifierPrice) };
+  const extraWarning = savedExtrasError || (candidateExtra.name ? extrasError([...extras, candidateExtra]) : null);
   const [newComboItemInput, setNewComboItemInput] = useState<string>('');
 
   // Filtrado de productos
@@ -396,6 +400,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentProduct || isSaving || locked) return;
+    if (savedExtrasError) return;
 
     // 1. Validación runtime estricta de Nombre
     if (
@@ -487,13 +492,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
       }
     } else if (store.store_type === 'restaurante') {
       if (Array.isArray(baseAttributes.modifiers)) {
-        cleanAttributes.modifiers = baseAttributes.modifiers
-          .filter((m: any) => m && typeof m === 'object' && typeof m.name === 'string' && m.name.trim())
-          .map((m: any) => ({
-            name: String(m.name).trim().slice(0, 100),
-            price: typeof m.price === 'number' && Number.isFinite(m.price) ? Math.max(0, m.price) : 0,
-          }))
-          .slice(0, 30);
+        cleanAttributes.modifiers = extras.map(m => ({ name: extraName(m.name), price: m.price }));
       }
       cleanAttributes.is_combo = Boolean(baseAttributes.is_combo);
       if (Array.isArray(baseAttributes.combo_items)) {
@@ -902,6 +901,11 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                   {store.store_type === 'restaurante' && product.attributes?.modifiers && (
                     <div className="text-[11px] text-[#52627A] dark:text-slate-400 bg-[#F8FAFC] dark:bg-slate-900/60 p-2 rounded-lg border border-[#DEE7F2] dark:border-slate-800">
                       <span className="font-semibold text-[#14213D] dark:text-slate-300 block">Modificadores/Extras:</span>
+                      {extrasError(product.attributes.modifiers) && (
+                        <span className="block font-semibold text-amber-800 dark:text-amber-300">
+                          {extrasError(product.attributes.modifiers)}
+                        </span>
+                      )}
                       <span>
                         {product.attributes.modifiers.length > 0
                           ? product.attributes.modifiers.map((m: any) => `${m.name} (+Bs ${m.price})`).join(', ')
@@ -1342,15 +1346,26 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                   {/* Modificadores / Extras */}
                   <div>
                     <label className="block text-xs font-medium text-[#52627A] dark:text-slate-300 mb-1.5">
-                      Modificadores y Extras (Opcionales con costo adicional)
+                      Modificadores y extras (hasta 30, con nombres únicos)
                     </label>
                     <div className="space-y-1.5 mb-2.5">
-                      {((currentProduct.attributes?.modifiers as Array<{ name: string; price: number }>) || []).map((mod, idx) => (
+                      {extraWarning && <p role="alert" className="mb-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+                        {extraWarning}
+                      </p>}
+                      {extras.map((mod, idx) => (
                         <div
                           key={idx}
                           className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-[#DEE7F2] dark:border-slate-700 text-xs shadow-2xs"
                         >
-                          <span className="text-[#14213D] dark:text-white font-medium">{mod.name}</span>
+                          <input type="text" aria-label={'Nombre del extra ' + (idx + 1)} maxLength={100}
+                            className="min-w-0 flex-1 rounded-md border border-slate-300 bg-transparent p-1 text-[#14213D] dark:text-white"
+                            value={mod.name}
+                            onChange={e => setCurrentProduct({
+                              ...currentProduct,
+                              attributes: { ...currentProduct.attributes,
+                                modifiers: extras.map((item, i) => i === idx ? { ...item, name: e.target.value } : item),
+                              },
+                            })} />
                           <div className="flex items-center gap-3">
                             <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                               {mod.price > 0 ? `+Bs ${mod.price.toFixed(2)}` : 'Gratis / Sin costo'}
@@ -1379,6 +1394,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                     <div className="flex gap-2">
                       <input
                         type="text"
+                        maxLength={100}
                         value={newModifierName}
                         onChange={(e) => setNewModifierName(e.target.value)}
                         placeholder="Nombre extra (Ej: Doble Queso, Salsa BBQ)"
@@ -1395,23 +1411,15 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                       />
                       <button
                         type="button"
+                        disabled={!candidateExtra.name || !!extraWarning}
                         onClick={() => {
-                          if (newModifierName.trim()) {
-                            const curMods = (currentProduct.attributes?.modifiers as Array<{ name: string; price: number }>) || [];
-                            if (curMods.length < 30) {
-                              const parsedPrice = Number(newModifierPrice);
-                              const cleanPrice = !isNaN(parsedPrice) && parsedPrice >= 0 ? parsedPrice : 0;
-                              setCurrentProduct({
-                                ...currentProduct,
-                                attributes: {
-                                  ...currentProduct.attributes,
-                                  modifiers: [...curMods, { name: newModifierName.trim(), price: cleanPrice }],
-                                },
-                              });
-                              setNewModifierName('');
-                              setNewModifierPrice('');
-                            }
-                          }
+                          if (!candidateExtra.name || extraWarning) return;
+                          setCurrentProduct({
+                            ...currentProduct,
+                            attributes: { ...currentProduct.attributes, modifiers: [...extras, candidateExtra] },
+                          });
+                          setNewModifierName('');
+                          setNewModifierPrice('');
                         }}
                         className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer flex items-center gap-1 whitespace-nowrap shadow-2xs"
                       >
@@ -2069,7 +2077,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSaving || (isService && !staff.ready)}
+                  disabled={isSaving || !!savedExtrasError || (isService && !staff.ready)}
                   className="px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition shadow-2xs"
                 >
                   {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

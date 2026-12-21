@@ -2320,22 +2320,23 @@ export const PortalHome: React.FC = () => {
             </button>
           </div>
         ) : (
-          <StoreDirectoryRail
-            key={rubroFiltro}
-            stores={comerciosFiltrados}
-            category={store => getCardMetadata(store).cat}
-            logo={store => <StoreCardLogo store={store} />}
-            onOpen={(store, event) => {
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented || !store.slug) return;
-              event.preventDefault();
-              trackCommercialEvent('click_ver_tienda_catalogo', {
-                storeSlug: store.slug,
-                storeName: store.name,
-                origin: 'vitrina_card',
-              });
-              navigate(`/tienda/${store.slug}`);
-            }}
-          />
+          <React.Fragment key={rubroFiltro}>
+            <StoreDirectoryRail<Store>
+              stores={comerciosFiltrados}
+              category={store => getCardMetadata(store).cat}
+              logo={store => <StoreCardLogo store={store} />}
+              onOpen={(store, event) => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented || !store.slug) return;
+                event.preventDefault();
+                trackCommercialEvent('click_ver_tienda_catalogo', {
+                  storeSlug: store.slug,
+                  storeName: store.name,
+                  origin: 'vitrina_card',
+                });
+                navigate(`/tienda/${store.slug}`);
+              }}
+            />
+          </React.Fragment>
         )}
       </section>
 

@@ -1,3 +1,4 @@
+import { discountError, extraName, extrasError } from './productPricing';
 import type { AssignmentChange } from './serviceAssignments';
 import { DEFAULT_STORE_SHIPPING, readShipping, shippingSettingsError } from './shipping';
 import { retireProductPhotos } from './productImages';
@@ -189,7 +190,7 @@ export function sanitizeProductItem(item: any, tenantId: string): Product | null
     cleanAttrs.modifiers = rawAttrs.modifiers
       .filter((m: any) => m && typeof m === 'object' && typeof m.name === 'string')
       .map((m: any) => ({
-        name: String(m.name).slice(0, 100),
+        name: extraName(m.name),
         price: typeof m.price === 'number' && Number.isFinite(m.price) ? Math.max(0, m.price) : 0,
       }))
       .slice(0, 30);
@@ -4426,6 +4427,8 @@ export async function createStoreProduct(
     return { success: false, error: 'Identificador de comercio (tenantId) no válido.' };
   }
 
+  const invalidExtras = extrasError(productInput.attributes?.modifiers);
+  if (invalidExtras) return { success: false, error: invalidExtras };
   const trimmedName = typeof productInput.name === 'string' ? productInput.name.trim().slice(0, 150) : '';
   if (!trimmedName) {
     return { success: false, error: 'El nombre del producto es obligatorio.' };
@@ -4618,6 +4621,8 @@ export async function updateStoreProduct(
         : 'activo';
   }
 
+  const invalidExtras = extrasError(updates.attributes?.modifiers);
+  if (invalidExtras) return { success: false, error: invalidExtras };
   if (updates.attributes !== undefined && typeof updates.attributes === 'object') {
     const cleanAttrs =
       sanitizeProductItem(
@@ -5042,9 +5047,8 @@ export async function createStorePromotion(
   }
 
   const numDiscount = Number(promoData.discountValue);
-  if (!Number.isFinite(numDiscount) || numDiscount <= 0) {
-    return { success: false, error: 'El valor de descuento debe ser un número positivo.' };
-  }
+  const invalidDiscount = discountError(promoData.discountType, numDiscount);
+  if (invalidDiscount) return { success: false, error: invalidDiscount };
 
   const numMinPurchase = Number(promoData.minPurchase || 0);
   if (!Number.isFinite(numMinPurchase) || numMinPurchase < 0) {
@@ -5133,16 +5137,24 @@ export async function updateStorePromotion(
     dbUpdates.code = cleanCode;
   }
 
-  if (updates.discountType !== undefined) {
-    dbUpdates.discount_type = updates.discountType === 'fixed' ? 'fixed' : 'percentage';
-  }
-
-  if (updates.discountValue !== undefined) {
-    const val = Number(updates.discountValue);
-    if (!Number.isFinite(val) || val <= 0) {
-      return { success: false, error: 'El valor de descuento debe ser un número positivo.' };
+  if (updates.discountType !== undefined || updates.discountValue !== undefined) {
+    let type = updates.discountType;
+    let amount = updates.discountValue;
+    if (type === undefined || amount === undefined) {
+      try {
+        const { data, error } = await supabase.from('promotions')
+          .select('discount_type,discount_value').eq('tenant_id', tenantId).eq('id', promoId).single();
+        if (error || !data) throw new Error();
+        if (type === undefined) type = data.discount_type;
+        if (amount === undefined) amount = Number(data.discount_value);
+      } catch {
+        return { success: false, error: 'No se pudo verificar el descuento actual. Actualiza los cupones.' };
+      }
     }
-    dbUpdates.discount_value = val;
+    const invalid = discountError(type ?? '', Number(amount));
+    if (invalid) return { success: false, error: invalid };
+    if (updates.discountType !== undefined) dbUpdates.discount_type = type;
+    if (updates.discountValue !== undefined) dbUpdates.discount_value = Number(amount);
   }
 
   if (updates.startDate !== undefined) {

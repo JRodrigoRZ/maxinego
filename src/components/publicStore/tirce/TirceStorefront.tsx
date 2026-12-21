@@ -2,7 +2,7 @@ import { productPricing } from '../../../lib/productPricing';
 import { useEffect } from 'react';
 import { ArrowDown, ArrowUpRight, CalendarDays, Check, Clock3 } from 'lucide-react';
 import type { Product, ProfessionalItem } from '../../../types';
-import { isTirceServiceBookable, tirceHours, tircePrice } from './model';
+import { isTirceServiceBookable, tirceContact, tirceHours, tircePrice } from './model';
 import hero from './tirce-hero.webp';
 import './tirce.css';
 
@@ -17,6 +17,7 @@ interface Props {
 }
 
 export function TirceStorefront({ tenantId, services, professionals, whatsapp, onBook, onHistory, onViewPanel }: Props) {
+  const contact = tirceContact(whatsapp);
   const activeProfessionals = professionals.filter((p) => p.tenant_id === tenantId && p.isActive &&
     services.some((service) => p.serviceIds?.includes(service.id)));
   const lead = services.find((service) => isTirceServiceBookable(service, activeProfessionals));
@@ -118,7 +119,7 @@ export function TirceStorefront({ tenantId, services, professionals, whatsapp, o
               {hours.map((hour) => <p key={hour}>{hour}</p>)}
             </div>;
           })}</div>
-          {whatsapp && <a className="tirce-footer-contact" href={'https://wa.me/' + whatsapp} target="_blank" rel="noreferrer">WhatsApp de Tirce <ArrowUpRight size={16} aria-hidden="true" /></a>}
+          {contact && <a className="tirce-footer-contact" href={'https://wa.me/' + contact} target="_blank" rel="noreferrer">WhatsApp de Tirce <ArrowUpRight size={16} aria-hidden="true" /></a>}
         </div>
       </footer>
     </article>

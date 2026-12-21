@@ -193,6 +193,9 @@ CREATE TABLE public.promotions (
   CONSTRAINT chk_promotions_dates CHECK ((end_date >= start_date)),
   CONSTRAINT promotions_discount_type_check CHECK (((discount_type)::text = ANY ((ARRAY['percentage'::character varying, 'fixed'::character varying])::text[]))),
   CONSTRAINT promotions_discount_value_check CHECK ((discount_value > (0)::numeric)),
+  CONSTRAINT promotions_percentage_limit CHECK (
+    discount_value <> 'NaN'::numeric AND (discount_type <> 'percentage' OR discount_value <= 100)
+  ),
   CONSTRAINT promotions_min_purchase_check CHECK ((min_purchase >= (0)::numeric)),
   CONSTRAINT promotions_pkey PRIMARY KEY (id),
   CONSTRAINT uq_promotions_tenant_code UNIQUE (tenant_id, code)
