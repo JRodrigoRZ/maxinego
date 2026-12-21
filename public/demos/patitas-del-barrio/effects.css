@@ -1,0 +1,7 @@
+body[data-demo=patitas]{isolation:isolate}
+body[data-demo=patitas]::before{content:"";position:fixed;inset:-7%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 16% 14%,#2bff4f23,transparent 48%),radial-gradient(ellipse at 82% 12%,#00b3ff28,transparent 50%),radial-gradient(ellipse at 25% 81%,#7a5cff36,transparent 52%),radial-gradient(ellipse at 88% 76%,#ff5aa035,transparent 52%);animation:patitas-mesh 4.8s ease-in-out 1 both}
+#promo{position:relative;isolation:isolate;overflow:hidden;background:#e2f3b4}
+#promo::before{content:"";position:absolute;inset:-80% -5%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 33% 21%,#80c877a9,transparent 58%),radial-gradient(ellipse at 66% 76%,#a083e66f,transparent 52%);filter:blur(15px);transform:rotate(-9deg);animation:patitas-aurora 4.7s ease-in-out 1 both}
+@keyframes patitas-mesh{0%{transform:translate(-1%,-1%)}55%{transform:translate(4%,1%) rotate(3deg)}100%{transform:translate(1%,2%) rotate(-1deg)}}
+@keyframes patitas-aurora{0%{transform:translate(-6%,0) rotate(-10deg)}52%{transform:translate(4%,4%) rotate(-5deg)}100%{transform:translate(1%,-2%) rotate(-9deg)}}
+@media(prefers-reduced-motion:reduce){body[data-demo=patitas]::before,#promo::before{animation:none}}

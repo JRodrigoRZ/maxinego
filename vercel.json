@@ -178,6 +178,18 @@
       "destination": "/demos/banda-verde/index.html"
     },
     {
+      "source": "/demos/la-yapa",
+      "destination": "/demos/la-yapa/index.html"
+    },
+    {
+      "source": "/demos/patitas-del-barrio",
+      "destination": "/demos/patitas-del-barrio/index.html"
+    },
+    {
+      "source": "/demos/kilometro-cero",
+      "destination": "/demos/kilometro-cero/index.html"
+    },
+    {
       "source": "/tienda/:slug",
       "destination": "/api/store-page?slug=:slug"
     },
