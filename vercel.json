@@ -166,6 +166,10 @@
       "destination": "/demos/perno-y-plomo/index.html"
     },
     {
+      "source": "/demos/miga-de-fiesta",
+      "destination": "/demos/miga-de-fiesta/index.html"
+    },
+    {
       "source": "/tienda/:slug",
       "destination": "/api/store-page?slug=:slug"
     },
