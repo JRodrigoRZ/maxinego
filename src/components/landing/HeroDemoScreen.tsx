@@ -1,16 +1,53 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, Lock } from 'lucide-react';
 import { DEMO_STOREFRONTS } from './demoStorefronts';
+import './heroDemoScreen.css';
 
 const total = DEMO_STOREFRONTS.length;
 const controls = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500 dark:text-slate-200 dark:hover:bg-slate-800';
+
+type Pending = { index: number; phase: 'loading' | 'fading'; manual: boolean };
+type Screen = { index: number; pending: Pending | null; failed: number[]; announcement: string };
+
+const complete = (screen: Screen, target: number): Screen => {
+  const pending = screen.pending;
+  if (!pending || pending.index !== target) return screen;
+  return {
+    ...screen,
+    index: target,
+    pending: null,
+    announcement: pending.manual ? `${DEMO_STOREFRONTS[target][1]}, demo ${target + 1} de ${total}` : '',
+  };
+};
+
+const fail = (screen: Screen, target: number): Screen => {
+  if (screen.pending?.index !== target || screen.pending.phase !== 'loading') return screen;
+  return {
+    ...screen,
+    pending: null,
+    failed: [...screen.failed, target],
+    announcement: screen.pending.manual ? 'Esta captura no está disponible. Podés pasar a otra demo.' : '',
+  };
+};
+
+const queue = (screen: Screen, offset: number, manual: boolean): Screen => {
+  if (screen.pending) return screen;
+  // If one capture fails, keep the current one and skip the unavailable file.
+  for (let step = 1; step < total; step++) {
+    const next = (screen.index + offset * step + total) % total;
+    if (!screen.failed.includes(next)) {
+      return { ...screen, pending: { index: next, phase: 'loading', manual } };
+    }
+  }
+  return screen;
+};
 
 export function HeroDemoScreen({ paused, reduced }: { paused: boolean; reduced: boolean }) {
   const region = useRef<HTMLElement>(null);
   const holdUntil = useRef(0);
   const [inView, setInView] = useState(false);
-  const [index, setIndex] = useState(0);
-  const [announcement, setAnnouncement] = useState('');
+  const [screen, setScreen] = useState<Screen>({ index: 0, pending: null, failed: [], announcement: '' });
+  const { index, pending, announcement } = screen;
   const [slug, name] = DEMO_STOREFRONTS[index];
   const url = `/demos/${slug}`;
 
@@ -29,17 +66,43 @@ export function HeroDemoScreen({ paused, reduced }: { paused: boolean; reduced: 
       const el = region.current;
       if (document.hidden || performance.now() < holdUntil.current ||
         el?.matches(':focus-within, :active') || (canHover.matches && el?.matches(':hover'))) return;
-      setIndex(value => (value + 1) % total);
+      setScreen(value => queue(value, 1, false));
     }, 4500);
     return () => window.clearInterval(timer);
   }, [paused, reduced, inView]);
 
+  useEffect(() => {
+    if (!pending) return;
+    if (pending.phase === 'fading' && reduced) {
+      setScreen(value => complete(value, pending.index));
+      return;
+    }
+    // Ensure a stalled image or a suspended animation cannot lock the controls.
+    const timeout = window.setTimeout(() => {
+      if (pending.phase === 'loading') setScreen(value => fail(value, pending.index));
+      else setScreen(value => complete(value, pending.index));
+    }, pending.phase === 'loading' ? 8000 : 680);
+    return () => window.clearTimeout(timeout);
+  }, [pending, reduced]);
+
   const hold = () => { holdUntil.current = performance.now() + 6000; };
   const move = (offset: number) => {
     hold();
-    const next = (index + offset + total) % total;
-    setIndex(next);
-    setAnnouncement(`${DEMO_STOREFRONTS[next][1]}, demo ${next + 1} de ${total}`);
+    setScreen(value => queue(value, offset, true));
+  };
+
+  const reveal = async (image: HTMLImageElement, target: number) => {
+    try {
+      await image.decode();
+    } catch {
+      setScreen(value => fail(value, target));
+      return;
+    }
+    setScreen(value => {
+      if (value.pending?.index !== target || value.pending.phase !== 'loading') return value;
+      if (reduced) return complete(value, target);
+      return { ...value, pending: { ...value.pending, phase: 'fading' } };
+    });
   };
 
   return (
@@ -62,10 +125,26 @@ export function HeroDemoScreen({ paused, reduced }: { paused: boolean; reduced: 
           Ir al control de movimiento de la portada
         </a>
       )}
-      <div data-hero-capture={slug} aria-live="off" className="relative aspect-[52/33] w-full overflow-hidden bg-slate-950">
-        <img key={slug} src={`/assets/demo-screens/${slug}.webp`}
-          alt={`Captura de la página de inicio de ${name}`} width={832} height={528}
-          loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+      <div data-hero-capture={slug} aria-live="off" className="relative aspect-[52/33] w-full overflow-hidden bg-[#101d32]">
+        {/* Reuse the already decoded incoming node as the next base. Leave the
+            current image opaque underneath for the entire crossfade. */}
+        {(pending ? [index, pending.index] : [index]).map(captureIndex => {
+          const [captureSlug, captureName] = DEMO_STOREFRONTS[captureIndex];
+          const incoming = captureIndex !== index;
+          return (
+            <img key={captureSlug} src={`/assets/demo-screens/${captureSlug}.webp`}
+              alt={incoming ? '' : `Captura de la página de inicio de ${captureName}`}
+              aria-hidden={incoming || undefined} width={832} height={528}
+              loading={incoming ? 'eager' : 'lazy'} decoding="async"
+              data-hero-capture-layer={incoming ? pending?.phase : 'visible'}
+              className="hero-demo-screen__capture absolute inset-0 h-full w-full object-cover"
+              onLoad={incoming ? event => { void reveal(event.currentTarget, captureIndex); } : undefined}
+              onError={incoming ? () => setScreen(value => fail(value, captureIndex)) : undefined}
+              onAnimationEnd={incoming && pending?.phase === 'fading'
+                ? () => setScreen(value => complete(value, captureIndex)) : undefined}
+            />
+          );
+        })}
       </div>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 px-3 py-1 text-xs text-slate-700 dark:text-slate-200">
         <span className="flex min-w-0 flex-1 items-center gap-1.5"><strong className="truncate font-semibold">{name}</strong><span className="shrink-0 text-slate-500 dark:text-slate-400">{index + 1}/{total}</span></span>
@@ -73,8 +152,8 @@ export function HeroDemoScreen({ paused, reduced }: { paused: boolean; reduced: 
           Abrir demo <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
         <div className="flex shrink-0 items-center">
-          <button type="button" aria-label="Demo anterior" className={controls} onClick={() => move(-1)}><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
-          <button type="button" aria-label="Demo siguiente" className={controls} onClick={() => move(1)}><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
+          <button type="button" aria-label="Demo anterior" aria-disabled={!!pending} className={controls} onClick={() => move(-1)}><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
+          <button type="button" aria-label="Demo siguiente" aria-disabled={!!pending} className={controls} onClick={() => move(1)}><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
         </div>
         <span className="sr-only" role="status">{announcement}</span>
       </div>

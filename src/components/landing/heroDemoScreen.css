@@ -1,0 +1,19 @@
+.hero-demo-screen__capture[data-hero-capture-layer="loading"] {
+  opacity: 0;
+}
+
+.hero-demo-screen__capture[data-hero-capture-layer="fading"] {
+  animation: hero-demo-capture-fade-in 460ms cubic-bezier(.34, 0, .22, 1) both;
+}
+
+@keyframes hero-demo-capture-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-demo-screen__capture[data-hero-capture-layer="fading"] {
+    animation: none;
+    opacity: 1;
+  }
+}
