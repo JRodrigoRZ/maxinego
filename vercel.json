@@ -142,6 +142,14 @@
   ],
   "rewrites": [
     {
+      "source": "/demos",
+      "destination": "/demos/index.html"
+    },
+    {
+      "source": "/demos/la-plancha",
+      "destination": "/demos/la-plancha/index.html"
+    },
+    {
       "source": "/tienda/:slug",
       "destination": "/api/store-page?slug=:slug"
     },

@@ -1,0 +1,30 @@
+<!doctype html><html lang="es-BO"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="Demo interactiva de MaxiNego: elegí una burger, personalizá y probá el carrito sin hacer un pedido real."><title>La Plancha Burger · Demo MaxiNego</title><link rel="stylesheet" href="/demos/la-plancha/style.css"></head>
+<body>
+  <div class="notice"><a href="/demos">Todas las demos</a><strong>DEMO MAXINEGO</strong><span>Tienda ficticia · Sin pedidos reales</span><button id="open-panel" class="panel-trigger">Probar panel de comercio</button></div>
+  <header class="header"><div class="wrap head"><a class="brand" href="#inicio"><span class="brandmark" aria-hidden="true">LP</span><span>LA PLANCHA<small>BURGER CLUB</small></span></a><nav aria-label="Principal"><a href="#menu">Menú</a><button class="cart-open" id="open-cart">Carrito <b id="cart-count">0</b></button></nav></div></header>
+  <main id="inicio"><section class="hero"><div class="wrap hero-layout"><div class="hero-copy"><p class="eyebrow">HAMBURGUESAS A LA PLANCHA</p><h1>Bien dorada.<br><em>Sin vueltas.</em></h1><p class="lead">Bordes crocantes, queso derretido y salsa de la casa. Elegí tu burger y armala a tu gusto.</p><a class="pill cta" href="#menu">Ver el menú</a><p class="hero-note">Vitrina de ejemplo · Precios en bolivianos</p></div><div class="hero-art"><span class="stamp" aria-hidden="true">DOBLE<br>SMASH</span><img src="/demos/la-plancha/burger.svg" width="620" height="500" alt="Ilustración de una hamburguesa doble con queso sobre papel a cuadros"></div></div></section>
+  <div class="wrap showroom">
+    <section class="updates" id="updates-section" aria-labelledby="updates-title">
+      <div><p class="eyebrow">DEL PANEL A TU VITRINA</p><h2 id="updates-title">Estados de la tienda</h2></div>
+      <div id="stories" class="story-list" aria-label="Abrir estados de ejemplo">
+        <button type="button" data-story="0"><span class="story-ring"><img src="/demos/la-plancha/burger.svg" alt="" width="74" height="74"></span><strong>Recién salido</strong><small>Foto</small></button>
+        <button type="button" data-story="1"><span class="story-ring video-ring"><img src="/demos/la-plancha/video-portada.webp" alt="" width="74" height="74"></span><strong>En la plancha</strong><small>Video · 6 s</small></button>
+      </div>
+    </section>
+    <section class="banner-area" aria-label="Banners de la tienda" id="banner-section">
+      <div id="banner-slide" class="banner-slide" aria-live="polite"></div>
+      <div class="banner-controls"><button type="button" id="banner-prev" aria-label="Banner anterior">‹</button><span id="banner-count">1 / 2</span><button type="button" id="banner-next" aria-label="Banner siguiente">›</button></div>
+    </section>
+  </div>
+  <section id="menu" class="menu wrap"><div class="menu-head"><div><p class="eyebrow">LA CARTA</p><h2>Elegí tu antojo.</h2></div><p>Personalizá tu pedido y mirá el total al instante.</p></div><div class="filters" id="filters" aria-label="Filtrar menú"><button aria-pressed="true" data-filter="Todo">Todo</button><button aria-pressed="false" data-filter="Burgers">Burgers</button><button aria-pressed="false" data-filter="Combos">Combos</button><button aria-pressed="false" data-filter="Extras">Extras</button></div><div class="grid" id="products"></div></section>
+  <section class="wrap local" aria-label="Ubicación y redes">
+    <article id="location-section" class="local-card"><p class="eyebrow">PUNTO DE RETIRO</p><h2>Encontrá tu tienda.</h2><p id="location-label">Santa Cruz de la Sierra · Punto de retiro de ejemplo</p><p class="subtle">Ubicación ficticia, sin indicaciones de ruta.</p><button id="open-map" class="secondary">Ver mapa ilustrado</button></article>
+    <article id="social-section" class="local-card"><p class="eyebrow">CONTACTO Y REDES</p><h2>Seguí la plancha.</h2><p>Así se muestran las redes de un comercio. Acá son previsualizaciones, no perfiles reales.</p><div id="socials" class="socials"><button data-social="Instagram">Instagram</button><button data-social="Facebook">Facebook</button><button data-social="TikTok">TikTok</button><button data-social="YouTube">YouTube</button></div></article>
+  </section>
+  <section class="how"><div class="wrap"><h2>Así se prueba</h2><p>Elegí una burger, sumale un extra y revisá el carrito. Podés simular retiro o delivery. No te pedimos datos y nada sale de esta página.</p></div></section></main>
+  <footer><div class="wrap foot"><div><strong>La Plancha Burger</strong><p>Marca y precios ficticios.</p></div><a href="/">MaxiNego · Crea tu tienda</a></div></footer>
+  <button id="assistant-button" class="assistant-button" type="button"><span aria-hidden="true">M</span> Agente Max <small>DEMO</small></button>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="drawer" aria-labelledby="dialog-title"><div id="dialog-body"></div></dialog>
+  <script type="module" src="/demos/la-plancha/app.mjs"></script>
+</body></html>

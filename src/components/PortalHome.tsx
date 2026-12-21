@@ -1114,6 +1114,12 @@ export const PortalHome: React.FC = () => {
                 <Compass className="w-4 h-4 text-[#1769FF] dark:text-cyan-400 transition-transform duration-300 group-hover:rotate-45 shrink-0" />
                 <span>Explorar tiendas</span>
               </button>
+              <a
+                href="/demos"
+                className="inline-flex items-center justify-center rounded-xl px-4 py-3.5 text-sm sm:text-base font-semibold text-[#14213D] hover:text-[#1769FF] underline underline-offset-4 min-h-[48px] dark:text-slate-200 dark:hover:text-cyan-400"
+              >
+                Ver demos
+              </a>
             </div>
 
             {/* 5. Pilares de valor comercial interactivos con el mockup */}
