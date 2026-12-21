@@ -367,7 +367,11 @@ export const ContactSection: React.FC = () => {
           {/* ----------------------------------------------------------------------- */}
           <div className="lg:col-span-6 xl:col-span-6">
             <div
-              className={`relative rounded-3xl p-6 sm:p-8 lg:p-10 transition-all duration-300 backdrop-blur-xl border ${
+              id="formulario-contacto"
+              tabIndex={-1}
+              role="region"
+              aria-labelledby="formulario-contacto-titulo"
+              className={`relative scroll-mt-20 rounded-3xl p-6 sm:p-8 lg:p-10 transition-all duration-300 backdrop-blur-xl border ${
                 activeField
                   ? 'border-blue-500/40 dark:border-blue-400/40 shadow-2xl shadow-blue-500/10'
                   : 'border-slate-200/90 dark:border-blue-500/20 shadow-xl shadow-slate-900/5 dark:shadow-blue-950/50'
@@ -382,7 +386,7 @@ export const ContactSection: React.FC = () => {
                   <MessageCircle className="w-3.5 h-3.5" />
                   <span>Contacto Directo</span>
                 </div>
-                <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                <h3 id="formulario-contacto-titulo" className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
                   Solicita información
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">

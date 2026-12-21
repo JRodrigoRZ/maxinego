@@ -10,8 +10,23 @@ test('Las demos tienen rutas independientes y una entrada en la portada', () => 
     { source: '/demos', destination: '/demos/index.html' },
     { source: '/demos/la-plancha', destination: '/demos/la-plancha/index.html' },
   ]);
-  assert.match(read('src/components/PortalHome.tsx'), /href="\/demos"[\s\S]{0,450}Ver demos/);
+  const home = read('src/components/PortalHome.tsx');
+  const heroActions = home.split('hero-anim-item-4 flex')[1].split('Pilares de valor comercial')[0];
+  const demoLinks = [...heroActions.matchAll(/<a\s+href="\/demos"[^>]*>[\s\S]*?<\/a>/g)];
+  assert.equal(demoLinks.length, 1);
+  assert.match(demoLinks[0][0], /<span>Ver demos<\/span>/);
+  assert.doesNotMatch(heroActions, /Explorar tiendas/);
+  assert.match(heroActions, /<span>Crear mi tienda<\/span>/);
   assert.ok(read('vite.config.ts').includes(String.raw`navigateFallbackDenylist: [/^\/demos(?:[/?]|$)/]`));
+});
+test('El botón al final de Demos aterriza en el formulario, no al inicio de la sección', () => {
+  const footer = read('public/demos/index.html').split('<footer')[1];
+  assert.match(footer, /href="\/#formulario-contacto">Creá tu tienda en MaxiNego/);
+  const section = read('src/components/ContactSection.tsx');
+  assert.match(section, /id="contacto"/);
+  assert.match(section, /id="formulario-contacto"\s+tabIndex=\{-1\}[\s\S]*?Solicita información[\s\S]*?<form onSubmit=\{handleSubmit\}/);
+  const home = read('src/components/PortalHome.tsx');
+  assert.match(home, /hash === 'formulario-contacto'[\s\S]{0,250}scrollIntoView/);
 });
 test('La vitrina ficticia solo usa sus archivos y no abre servicios externos', () => {
   const files = ['index.html', 'app.mjs', 'model.mjs'];

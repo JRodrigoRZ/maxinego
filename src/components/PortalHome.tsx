@@ -846,9 +846,15 @@ export const PortalHome: React.FC = () => {
       if (hash) {
         const el = document.getElementById(hash);
         if (el) {
-          setTimeout(() => {
-            el.scrollIntoView({ behavior: 'smooth' });
-          }, 150);
+          if (hash === 'formulario-contacto') {
+            // The home route is lazy; focus and jump after its form has mounted.
+            el.focus({ preventScroll: true });
+            el.scrollIntoView({ behavior: 'instant', block: 'start' });
+          } else {
+            setTimeout(() => {
+              el.scrollIntoView({ behavior: 'smooth' });
+            }, 150);
+          }
         }
       }
     };
@@ -857,14 +863,6 @@ export const PortalHome: React.FC = () => {
     window.addEventListener('hashchange', handleHashNavigation);
     return () => window.removeEventListener('hashchange', handleHashNavigation);
   }, []);
-
-  const handleScrollToStores = (origin: string = 'hero_secundario') => {
-    trackCommercialEvent('click_explorar_tiendas', { origin });
-    const section = document.getElementById('carrusel-comercios') || document.getElementById('descubre-tiendas');
-    if (section) {
-      section.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
 
   // Estado y rotación del Mockup del Hero
   const heroStoreList = useMemo(() => {
@@ -1106,19 +1104,12 @@ export const PortalHome: React.FC = () => {
                 <span className="hero-cta-sheen-sweep absolute inset-y-0 w-16 bg-gradient-to-r from-transparent via-white/30 to-transparent pointer-events-none" />
               </button>
 
-              <button
-                type="button"
-                onClick={handleScrollToStores}
+              <a
+                href="/demos"
                 className="group inline-flex items-center justify-center gap-2 px-6 py-3.5 sm:py-4 rounded-xl bg-white hover:bg-slate-50 text-[#14213D] hover:text-[#1769FF] text-sm sm:text-base font-semibold border border-slate-200/90 hover:border-slate-300 shadow-xs backdrop-blur-md transition-all duration-200 cursor-pointer min-h-[48px] dark:bg-slate-900/70 dark:hover:bg-slate-800/90 dark:text-slate-200 dark:hover:text-white dark:border-slate-700/80 dark:hover:border-slate-500/80"
               >
                 <Compass className="w-4 h-4 text-[#1769FF] dark:text-cyan-400 transition-transform duration-300 group-hover:rotate-45 shrink-0" />
-                <span>Explorar tiendas</span>
-              </button>
-              <a
-                href="/demos"
-                className="inline-flex items-center justify-center rounded-xl px-4 py-3.5 text-sm sm:text-base font-semibold text-[#14213D] hover:text-[#1769FF] underline underline-offset-4 min-h-[48px] dark:text-slate-200 dark:hover:text-cyan-400"
-              >
-                Ver demos
+                <span>Ver demos</span>
               </a>
             </div>
 
