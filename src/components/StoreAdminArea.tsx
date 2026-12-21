@@ -569,9 +569,9 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               </div>
             </details>
 
-            {user.id && user.profile === 'store_admin' && user.tenantId === currentStore.id && (
+            {user.id && (user.profile === 'superadmin' || (user.profile === 'store_admin' && user.tenantId === currentStore.id)) && (
               <><StoreAlertSound key={'sound/' + user.id + '/' + currentStore.id} tenantId={currentStore.id} agenda={hasAgenda} />
-                {import.meta.env.VITE_PANEL_PUSH_UI === '1' && currentStore.slug === PANEL_PUSH_PILOT_SLUG && <StoreWebPush key={'push/' + user.id + '/' + currentStore.id} tenantId={currentStore.id} />}</>
+                {currentStore.slug === PANEL_PUSH_PILOT_SLUG && <StoreWebPush key={'push/' + user.id + '/' + currentStore.id} tenantId={currentStore.id} configured={import.meta.env.VITE_PANEL_PUSH_UI === '1'} />}</>
             )}
             <ThemeToggle />
           </div>

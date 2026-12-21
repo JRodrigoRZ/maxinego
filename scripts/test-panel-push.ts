@@ -84,3 +84,63 @@ test('the API rejects another tenant before any database or push call', async ()
     }
   }
 });
+
+test('SuperAdmin opts in on own existing role; former global role and outsiders cannot subscribe', async () => {
+  const pilot = '1d4b2121-1111-4111-8111-111111111113';
+  const globalId = '1d4b2121-1111-4111-8111-111111111114';
+  const globalMembership = '1d4b2121-1111-4111-8111-111111111115';
+  const outsider = '1d4b2121-1111-4111-8111-111111111116';
+  const config = {
+    PANEL_PUSH_ENABLED: '1', PANEL_PUSH_PILOT_TENANT_ID: pilot,
+    PANEL_PUSH_SUPABASE_URL: 'http://127.0.0.1:4597', PANEL_PUSH_SERVICE_ROLE_KEY: 'synthetic',
+    PANEL_PUSH_PUBLIC_KEY: Buffer.alloc(65, 1).toString('base64url'),
+    PANEL_PUSH_PRIVATE_KEY: Buffer.alloc(32, 1).toString('base64url'),
+    PANEL_PUSH_CONTACT: 'mailto:lab@example.com', PANEL_PUSH_DISPATCH_TOKEN: 'synthetic-value-for-local-test-only',
+    SUPERADMIN_AUTH_USER_ID: globalId,
+  };
+  const previous = Object.fromEntries(Object.keys(config).map(key => [key, process.env[key]]));
+  Object.assign(process.env, config);
+  const saved: any[] = [];
+  const original = globalThis.fetch;
+  let active = true;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.origin !== config.PANEL_PUSH_SUPABASE_URL) throw new Error('network not allowed');
+    if (url.pathname.endsWith('/user')) return Response.json({ id: new Headers(init?.headers).get('authorization')?.endsWith('global') ? globalId : outsider });
+    if (url.pathname.endsWith('/stores')) return Response.json([{ id: pilot }]);
+    if (url.pathname.endsWith('/store_users')) {
+      const isGlobalRole = url.searchParams.get('role') === 'eq.superadmin' && url.searchParams.get('user_id') === 'eq.' + globalId;
+      return Response.json(active && isGlobalRole ? [{ tenant_id: globalMembership }] : []);
+    }
+    if (url.pathname.endsWith('/panel_push_subscriptions') && init?.method === 'POST') {
+      saved.push(JSON.parse(String(init.body)));
+      return new Response(null, { status: 201 });
+    }
+    throw new Error(url.pathname);
+  };
+  const responseCode = async (token: string) => {
+    let status = 0;
+    const response = { setHeader() {}, status(code: number) { status = code; return this; }, end() {}, json() {} };
+    await handler({ method: 'POST', headers: { authorization: 'Bearer ' + token }, body: {
+      action: 'enable', tenant: pilot, endpoint: 'https://fcm.googleapis.com/fcm/send/browser-fixture',
+      p256dh: Buffer.alloc(65, 1).toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url'),
+    } }, response);
+    return status;
+  };
+  try {
+    assert.equal(await responseCode('global'), 200);
+    assert.equal(saved[0].tenant_id, pilot);
+    assert.equal(saved[0].member_tenant_id, globalMembership);
+    assert.equal(saved[0].user_id, globalId);
+    assert.equal(await responseCode('outsider'), 403);
+    active = false;
+    assert.equal(await responseCode('global'), 403);
+    assert.equal(saved.length, 1);
+  } finally {
+    globalThis.fetch = original;
+    for (const [key,value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});

@@ -43,8 +43,24 @@ export default async function handler(req: any, res: any) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).end();
   if (body.action !== 'dispatch' && body.tenant !== pilotTenant) return res.status(403).end();
   const db = createClient(url, role, { auth: { persistSession: false, autoRefreshToken: false } });
-  const membership = (tenant: string, user: string) => db.from('store_users').select('id')
-    .eq('tenant_id', tenant).eq('user_id', user).eq('is_active', true).in('role', ['admin','staff']).maybeSingle();
+  // The browser can only subscribe its own authenticated account. A global
+  // administrator uses their existing active role, never a merchant's identity.
+  async function verifiedMembership(tenant: string, user: string, requiredTenant?: string) {
+    const allowedGlobal = user === process.env.SUPERADMIN_AUTH_USER_ID?.trim().toLowerCase();
+    if (allowedGlobal) {
+      let query = db.from('store_users').select('tenant_id').eq('user_id', user)
+        .eq('is_active', true).eq('role', 'superadmin');
+      if (requiredTenant) query = query.eq('tenant_id', requiredTenant);
+      const global = await query.order('tenant_id').limit(1).maybeSingle();
+      if (global.error) throw global.error;
+      if (global.data) return global.data.tenant_id as string;
+    }
+    if (requiredTenant && requiredTenant !== tenant) return null;
+    const scoped = await db.from('store_users').select('tenant_id').eq('tenant_id', tenant)
+      .eq('user_id', user).eq('is_active', true).in('role', ['admin','staff']).maybeSingle();
+    if (scoped.error) throw scoped.error;
+    return scoped.data?.tenant_id as string | undefined;
+  }
   const finish = async (id: string) => {
     const result = await db.from('panel_push_jobs').delete().eq('id', id);
     if (result.error) throw result.error;
@@ -65,14 +81,13 @@ export default async function handler(req: any, res: any) {
       // Bounded concurrency; the lease prevents overlapping workers claiming the same jobs.
       for (let i = 0; i < jobs.data.length; i += 10) {
         await Promise.all(jobs.data.slice(i, i + 10).map(async (job: any) => {
-          const row = await db.from('panel_push_subscriptions').select('id,tenant_id,user_id,endpoint,p256dh,auth_secret')
+          const row = await db.from('panel_push_subscriptions').select('id,tenant_id,user_id,member_tenant_id,endpoint,p256dh,auth_secret')
             .eq('id', job.subscription_id).eq('tenant_id', pilotTenant).maybeSingle();
           if (row.error) throw row.error;
           const s = row.data;
           if (!s || s.tenant_id !== pilotTenant) return finish(job.id);
-          const access = await membership(s.tenant_id, s.user_id);
-          if (access.error) throw access.error;
-          if (!access.data || !allowedEndpoint(s.endpoint)) return finish(job.id);
+          const access = await verifiedMembership(s.tenant_id, s.user_id, s.member_tenant_id);
+          if (!access || !allowedEndpoint(s.endpoint)) return finish(job.id);
           try {
             await sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_secret } },
               JSON.stringify({ kind: job.kind, tenant: s.tenant_id, tag: job.id }), {
@@ -98,18 +113,15 @@ export default async function handler(req: any, res: any) {
     if (!['status', 'enable', 'disable'].includes(body.action)) return res.status(400).end();
     const user = auth?.data.user?.id;
     if (!user) return res.status(401).end();
-    if (body.action !== 'disable') {
-      const access = await membership(body.tenant, user);
-      if (access.error) throw access.error;
-      if (!access.data) return res.status(403).end();
-    }
+    const memberTenant = body.action === 'disable' ? null : await verifiedMembership(body.tenant, user);
+    if (body.action !== 'disable' && !memberTenant) return res.status(403).end();
     if (body.action === 'status' && body.endpoint == null) return res.status(200).json({ enabled: false, publicKey });
     if (!allowedEndpoint(body.endpoint)) return res.status(400).end();
     const records = db.from('panel_push_subscriptions');
     if (body.action === 'enable') {
       if (!validKey(body.p256dh, 65) || !validKey(body.auth, 16)) return res.status(400).end();
       const result = await records.upsert({
-        tenant_id: body.tenant, user_id: user, endpoint: body.endpoint, p256dh: body.p256dh, auth_secret: body.auth,
+        tenant_id: body.tenant, user_id: user, member_tenant_id: memberTenant, endpoint: body.endpoint, p256dh: body.p256dh, auth_secret: body.auth,
       }, { onConflict: 'tenant_id,user_id,endpoint' });
       if (result.error) throw result.error;
       return res.status(200).json({ enabled: true, publicKey });

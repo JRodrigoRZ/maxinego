@@ -18,8 +18,10 @@ async function request(tenant: string, action: string, subscription: PushSubscri
 
 const browserSupportsPush = () => window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
-export const StoreWebPush: FC<{ tenantId: string }> = ({ tenantId }) => {
-  const initial = browserSupportsPush()
+export const StoreWebPush: FC<{ tenantId: string; configured: boolean }> = ({ tenantId, configured }) => {
+  const initial = !configured
+    ? 'Web Push todavía no está habilitado en el servidor para el Laboratorio.'
+    : browserSupportsPush()
     ? 'Comprobando Web Push…'
     : 'Web Push no está disponible en este navegador. En iPhone, abrí el panel desde su ícono en la pantalla de inicio.';
   const [status, setStatus] = useState<PushStatus | null>(null);
@@ -29,7 +31,7 @@ export const StoreWebPush: FC<{ tenantId: string }> = ({ tenantId }) => {
   const registration = useRef<ServiceWorkerRegistration | null>(null);
 
   useEffect(() => {
-    if (!browserSupportsPush()) return;
+    if (!configured || !browserSupportsPush()) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
       controller.abort();
@@ -53,7 +55,7 @@ export const StoreWebPush: FC<{ tenantId: string }> = ({ tenantId }) => {
       } finally { clearTimeout(timeout); }
     })();
     return () => { clearTimeout(timeout); controller.abort(); };
-  }, [tenantId]);
+  }, [configured, tenantId]);
 
   async function toggle() {
     const ready = registration.current;

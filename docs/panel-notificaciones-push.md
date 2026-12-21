@@ -73,3 +73,13 @@ Después desplegar y dejar el envío apagado hasta aprobar una prueba con una
 cuenta y un dispositivo de ese Laboratorio. Para parar envíos, desactivar
 el despachador; para retirar los disparadores, usar una reversión revisada.
 No se necesita cambiar la campana que ya está en producción.
+
+### Desde SuperAdmin
+Elegí el comercio en **Comercios → Administrar**. La campana solo lee avisos
+del comercio seleccionado en esa pestaña. Web Push conserva el límite del
+Laboratorio. Su suscripción pertenece a la cuenta que inició sesión y al
+dispositivo que aceptó el permiso; no puede activarse a nombre del comerciante.
+Cuando se use el perfil global, el servidor exige su cuenta configurada y su
+rol activo tanto al registrar como al enviar. La segunda migración guarda
+el vínculo con el rol existente y nunca asigna permisos de comercio nuevos.
+El servicio todavía requiere activación explícita en el servidor.
