@@ -150,6 +150,10 @@
       "destination": "/demos/la-plancha/index.html"
     },
     {
+      "source": "/demos/filo-norte",
+      "destination": "/demos/filo-norte/index.html"
+    },
+    {
       "source": "/tienda/:slug",
       "destination": "/api/store-page?slug=:slug"
     },
