@@ -126,7 +126,7 @@ export const Header: React.FC<HeaderProps> = ({ pwaStatus, onInstallClick }) => 
           </button>
 
           {/* Navegación Pública Principal (Desktop) */}
-          <nav className="hidden md:flex items-center gap-1 text-sm">
+          <nav className="hidden lg:flex items-center gap-1 text-sm">
             <button
               type="button"
               onClick={handleGoHome}
@@ -158,7 +158,7 @@ export const Header: React.FC<HeaderProps> = ({ pwaStatus, onInstallClick }) => 
         </div>
 
         {/* Acciones del Header (Desktop): Crear mi tienda + Acceso para comercios + Selector de tema */}
-        <div className="hidden sm:flex items-center gap-2 lg:gap-3">
+        <div className="hidden lg:flex items-center gap-3">
           {/* Botón PWA si está disponible */}
           {pwaStatus.isInstallable && (
             <button
@@ -225,7 +225,7 @@ export const Header: React.FC<HeaderProps> = ({ pwaStatus, onInstallClick }) => 
         </div>
 
         {/* Controles en Pantallas Móviles */}
-        <div className="flex sm:hidden items-center gap-1.5">
+        <div className="flex lg:hidden items-center gap-1.5">
           {/* Selector de tema en móvil (discreto) */}
           <ThemeToggle />
 
@@ -243,7 +243,7 @@ export const Header: React.FC<HeaderProps> = ({ pwaStatus, onInstallClick }) => 
 
       {/* Menú Desplegable Móvil */}
       {mobileMenuOpen && (
-        <div className="sm:hidden border-b border-slate-200 dark:border-[#1c2a47] bg-white dark:bg-[#0b1224] px-4 pt-3 pb-5 space-y-4 shadow-lg">
+        <div className="lg:hidden border-b border-slate-200 dark:border-[#1c2a47] bg-white dark:bg-[#0b1224] px-4 pt-3 pb-5 space-y-4 shadow-lg">
           {/* Enlaces de Navegación Pública */}
           <div className="space-y-1">
             <button
