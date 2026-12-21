@@ -9,7 +9,6 @@ import {
   Compass,
   ChevronDown,
   HelpCircle,
-  Zap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
@@ -318,10 +317,6 @@ export const PortalHome: React.FC = () => {
             }
           }
 
-          @keyframes floatSlow {
-            0%, 100% {
-              transform: translateY(0px);
-            }
             50% {
               transform: translateY(-8px);
             }
@@ -512,44 +507,6 @@ export const PortalHome: React.FC = () => {
             <div className="absolute -inset-4 bg-gradient-to-tr from-blue-400/15 via-indigo-400/10 to-violet-400/15 dark:from-cyan-500/20 dark:via-blue-600/25 dark:to-purple-600/20 rounded-3xl blur-2xl pointer-events-none opacity-70 dark:opacity-80" />
 
             {/* ================================================================= */}
-            {/* BADGE FLOTANTE 1 (Superior Derecho): Notificación WhatsApp        */}
-            {/* ================================================================= */}
-            <div className="absolute -top-4 -right-2 sm:-top-5 sm:-right-4 z-20 hidden md:flex bg-white/95 dark:bg-[#0D1527]/95 backdrop-blur-xl border border-emerald-200/90 dark:border-emerald-500/30 rounded-2xl p-2.5 sm:p-3 shadow-[0_10px_25px_rgba(16,185,129,0.12)] dark:shadow-[0_16px_35px_rgba(0,0,0,0.7),0_0_15px_rgba(16,185,129,0.15)] items-center gap-3 animate-[floatSlow_6s_ease-in-out_infinite]">
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400 flex items-center justify-center border border-emerald-200 dark:border-emerald-500/40 shrink-0 shadow-xs">
-                <MessageCircle className="w-5 h-5" />
-              </div>
-              <div className="text-left min-w-0 pr-1">
-                <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                  <span>Pedidos en tiempo real</span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
-                </div>
-                <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                  Directo a tu WhatsApp
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Notificación instantánea
-                </div>
-              </div>
-            </div>
-
-            {/* ================================================================= */}
-            {/* BADGE FLOTANTE 2 (Lateral Izquierdo): 0% Comisiones              */}
-            {/* ================================================================= */}
-            <div className="absolute top-1/3 -left-3 sm:-left-5 z-20 hidden md:flex bg-white/95 dark:bg-[#0D1527]/95 backdrop-blur-xl border border-blue-200/90 dark:border-cyan-500/30 rounded-2xl p-2.5 sm:p-3 shadow-[0_10px_25px_rgba(20,33,61,0.08)] dark:shadow-[0_16px_35px_rgba(0,0,0,0.7),0_0_15px_rgba(6,182,212,0.15)] items-center gap-2.5 animate-[floatSlow_7s_ease-in-out_infinite_1s]">
-              <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#1769FF] border border-blue-200 dark:bg-cyan-500/20 dark:text-cyan-400 dark:border-cyan-500/40 flex items-center justify-center shrink-0">
-                <Zap className="w-4 h-4" />
-              </div>
-              <div className="text-left">
-                <div className="text-xs font-bold text-[#14213D] dark:text-white leading-tight">
-                  0% Comisiones
-                </div>
-                <div className="text-[10px] text-[#1769FF] dark:text-cyan-300 font-medium">
-                  100% de tus ventas es tuyo
-                </div>
-              </div>
-            </div>
-
-            {/* ================================================================= */}
             {/* HARDWARE MOCKUP: Computadora Portátil / Laptop                     */}
             {/* ================================================================= */}
             <div className="relative">
@@ -568,7 +525,7 @@ export const PortalHome: React.FC = () => {
               </div>
 
               {/* ================================================================= */}
-              {/* BADGE FLOTANTE 3 (Inferior Derecho): Agente Max Asistente IA     */}
+              {/* Agente Max, separado de los controles de las demos     */}
               {/* ================================================================= */}
               <div className="absolute -bottom-6 -right-2 sm:-bottom-7 sm:-right-4 z-20 hidden md:flex bg-white/95 dark:bg-[#0D1527]/95 backdrop-blur-xl border border-blue-100 dark:border-blue-500/30 rounded-2xl p-3 sm:p-3.5 shadow-[0_16px_35px_rgba(20,33,61,0.12)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.7),0_0_20px_rgba(59,130,246,0.2)] flex items-center gap-3 sm:gap-3.5 max-w-[280px] sm:max-w-xs animate-[floatSlow_8s_ease-in-out_infinite_2s]">
                 <AgenteMaxAvatar className="w-11 h-11 sm:w-12 sm:h-12" />
