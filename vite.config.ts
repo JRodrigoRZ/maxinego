@@ -83,6 +83,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          importScripts: ["/panel-push-sw.js"],
           // Demos y páginas legales se sirven como documentos, no como tiendas de la SPA.
           navigateFallbackDenylist: [/^\/demos(?:[/?]|$)/, /^\/(?:terminos-y-condiciones|privacidad)\/?(?:\?|$)/],
           // Solo el arranque y los iconos. Las pantallas diferidas se guardan al visitarlas.

@@ -1,6 +1,6 @@
 # Avisos del panel: sonido y Web Push
 
-Estado: piloto local del sonido; Web Push en diseño. No desplegar ambos juntos.
+Estado: sonido en producción; Web Push en rama piloto, deshabilitado por defecto.
 El sonido se habilita por clic en cada sesión de una pestaña enfocada. Solo lee
 identificadores y fechas de eventos recientes del comercio autenticado; un ciclo
 agrupa por tipo y un evento ya reproducido no repite en esa sesión. No cambia
@@ -30,3 +30,29 @@ pedidos y citas nuevos, y que al abrir no se reproduzcan pendientes previos.
    cerrado en Windows/Android y PWA instalada en iPhone; probar permisos
    rechazados, instalación, reintento, revocación y sin acceso entre comercios.
    No habilitar permisos, migraciones ni envíos reales hasta verificar este flujo.
+
+## Rama piloto
+- Dos controles sin dependencia: campana del panel (pestaña visible y enfocada) y
+  Web Push por comercio, cuenta y navegador. Ambos comienzan apagados. Tocar el
+  control Web Push es lo único que solicita permiso. Desactivar este comercio
+  conserva las preferencias de otros comercios del mismo navegador.
+- En un dispositivo compartido, desactivá Web Push antes de dejarlo. Cerrar
+  sesión no equivale a desuscribirse; los avisos son genéricos y al abrirlos
+  el panel vuelve a exigir la sesión y la membresía.
+- La rama no configura ni invoca el despachador. Configurar **solo para el
+  entorno aislado** `VITE_PANEL_PUSH_UI=1`, `PANEL_PUSH_ENABLED=1`,
+  `PANEL_PUSH_SUPABASE_URL`, `PANEL_PUSH_SERVICE_ROLE_KEY`,
+  `PANEL_PUSH_PUBLIC_KEY`, `PANEL_PUSH_PRIVATE_KEY`, `PANEL_PUSH_CONTACT`
+  y `PANEL_PUSH_DISPATCH_TOKEN`. Las claves privadas no van en el cliente.
+  Usar el mismo proyecto de pruebas para la autenticación del navegador y de
+  la API; establecer explícitamente VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY
+  del proyecto de pruebas. Nunca probar con el fallback de producción.
+- Después de revisar y aplicar la migración en la base aislada, programar un
+  POST autenticado a `/api/notifications/panel`, cuerpo
+  `{"action":"dispatch"}`, usando el token exclusivo del despachador.
+  Una notificación visible se agrupa por su identificador; el envío HTTP se
+  puede reintentar, por lo que no se garantiza entrega exactamente una vez.
+- Antes de habilitar esto en producción falta comprobar la entrega real en
+  segundo plano y el retorno al panel en dispositivos compatibles, con cuentas
+  sintéticas. El sonido que emite el sistema por una notificación Web Push
+  depende de sus ajustes, no de la campana del panel.

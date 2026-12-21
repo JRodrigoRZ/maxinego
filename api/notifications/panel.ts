@@ -1,0 +1,117 @@
+import { createClient } from '@supabase/supabase-js';
+import { sendNotification } from 'web-push';
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const validKey = (value: unknown, bytes: number): value is string =>
+  typeof value === 'string' && /^[\w-]+$/.test(value) && Buffer.from(value, 'base64url').length === bytes;
+
+export function allowedEndpoint(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 2048) return false;
+  try {
+    const url = new URL(value);
+    if (url.href !== value || url.protocol !== 'https:' || url.port || url.username || url.password || url.hash) return false;
+    const host = url.hostname;
+    return url.pathname.length > 1 && (
+      host === 'fcm.googleapis.com' || host === 'updates.push.services.mozilla.com' ||
+      host === 'web.push.apple.com' || host.endsWith('.push.apple.com') ||
+      host === 'notify.windows.com' || host.endsWith('.notify.windows.com')
+    );
+  } catch { return false; }
+}
+
+export default async function handler(req: any, res: any) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Vary', 'Authorization');
+  const url = process.env.PANEL_PUSH_SUPABASE_URL;
+  const role = process.env.PANEL_PUSH_SERVICE_ROLE_KEY;
+  const publicKey = process.env.PANEL_PUSH_PUBLIC_KEY;
+  const privateKey = process.env.PANEL_PUSH_PRIVATE_KEY;
+  const subject = process.env.PANEL_PUSH_CONTACT;
+  const dispatchToken = process.env.PANEL_PUSH_DISPATCH_TOKEN;
+  // No production-project fallback. Environments without all configuration are inert.
+  if (process.env.PANEL_PUSH_ENABLED !== '1' || !url || !role || !validKey(publicKey, 65) ||
+      !validKey(privateKey, 32) || !subject?.startsWith('mailto:') || !dispatchToken || dispatchToken.length < 32) {
+    return res.status(503).json({ error: 'Web Push todavía no está habilitado.' });
+  }
+  if (req.method !== 'POST') return res.status(405).end();
+  const token = typeof req.headers?.authorization === 'string' ? /^Bearer ([^\s]+)$/.exec(req.headers.authorization)?.[1] : null;
+  if (!token) return res.status(401).end();
+  const db = createClient(url, role, { auth: { persistSession: false, autoRefreshToken: false } });
+  const membership = (tenant: string, user: string) => db.from('store_users').select('id')
+    .eq('tenant_id', tenant).eq('user_id', user).eq('is_active', true).in('role', ['admin','staff']).maybeSingle();
+  const finish = async (id: string) => {
+    const result = await db.from('panel_push_jobs').delete().eq('id', id);
+    if (result.error) throw result.error;
+  };
+  try {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).end();
+    if (body.action === 'dispatch') {
+      if (token !== dispatchToken) return res.status(403).end();
+      const jobs = await db.rpc('claim_panel_push');
+      if (jobs.error) throw jobs.error;
+      // Bounded concurrency; the lease prevents overlapping workers claiming the same jobs.
+      for (let i = 0; i < jobs.data.length; i += 10) {
+        await Promise.all(jobs.data.slice(i, i + 10).map(async (job: any) => {
+          const row = await db.from('panel_push_subscriptions').select('id,tenant_id,user_id,endpoint,p256dh,auth_secret')
+            .eq('id', job.subscription_id).maybeSingle();
+          if (row.error) throw row.error;
+          const s = row.data;
+          if (!s) return finish(job.id);
+          const access = await membership(s.tenant_id, s.user_id);
+          if (access.error) throw access.error;
+          if (!access.data || !allowedEndpoint(s.endpoint)) return finish(job.id);
+          try {
+            await sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_secret } },
+              JSON.stringify({ kind: job.kind, tenant: s.tenant_id, tag: job.id }), {
+                vapidDetails: { subject, publicKey, privateKey }, TTL: 120, timeout: 4500,
+                topic: job.id.replaceAll('-', ''),
+              });
+          } catch (error) {
+            const status = (error as { statusCode?: number })?.statusCode;
+            if (status === 404 || status === 410) {
+              const deletion = await db.from('panel_push_subscriptions').delete().eq('endpoint', s.endpoint);
+              if (deletion.error) throw deletion.error;
+              return;
+            }
+            if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) return finish(job.id);
+            return; // Timeout/transient error: retry once the lease expires.
+          }
+          await finish(job.id);
+        }));
+      }
+      return res.status(200).json({ processed: jobs.data.length });
+    }
+
+    if (!['status', 'enable', 'disable'].includes(body.action) || typeof body.tenant !== 'string' || !uuid.test(body.tenant)) return res.status(400).end();
+    const auth = await db.auth.getUser(token);
+    if (auth.error || !auth.data.user) return res.status(401).end();
+    const user = auth.data.user.id;
+    if (body.action !== 'disable') {
+      const access = await membership(body.tenant, user);
+      if (access.error) throw access.error;
+      if (!access.data) return res.status(403).end();
+    }
+    if (body.action === 'status' && body.endpoint == null) return res.status(200).json({ enabled: false, publicKey });
+    if (!allowedEndpoint(body.endpoint)) return res.status(400).end();
+    const records = db.from('panel_push_subscriptions');
+    if (body.action === 'enable') {
+      if (!validKey(body.p256dh, 65) || !validKey(body.auth, 16)) return res.status(400).end();
+      const result = await records.upsert({
+        tenant_id: body.tenant, user_id: user, endpoint: body.endpoint, p256dh: body.p256dh, auth_secret: body.auth,
+      }, { onConflict: 'tenant_id,user_id,endpoint' });
+      if (result.error) throw result.error;
+      return res.status(200).json({ enabled: true, publicKey });
+    }
+    if (body.action === 'disable') {
+      const result = await records.delete().eq('tenant_id', body.tenant).eq('user_id', user).eq('endpoint', body.endpoint);
+      if (result.error) throw result.error;
+      return res.status(200).json({ enabled: false, publicKey });
+    }
+    const result = await records.select('id').eq('tenant_id', body.tenant).eq('user_id', user).eq('endpoint', body.endpoint).maybeSingle();
+    if (result.error) throw result.error;
+    return res.status(200).json({ enabled: !!result.data, publicKey });
+  } catch {
+    return res.status(503).json({ error: 'No se pudo comprobar Web Push. Volvé a intentar.' });
+  }
+}
