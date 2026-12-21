@@ -5,7 +5,7 @@ import { pendingOrder } from '../src/lib/orderAttempt';
 const tenant = '11111111-1111-4111-8111-111111111111';
 const version = '2026-11-10T12:00:00Z';
 const qr = { qrSimple: true, qrImageUrl: 'https://store.invalid/current', cashOnDelivery: false, bankTransfer: false };
-const store = { id: tenant, updated_at: version, status: 'activo', store_type: 'general', name: 'Ejemplo',
+const store = { id: tenant, updated_at: version, status: 'activo', plan_id: 'pro', store_type: 'general', name: 'Ejemplo',
   payment_settings: qr, scheduled_orders: {}, profile: {} };
 
 process.env.VITE_SUPABASE_URL = 'https://store.invalid';

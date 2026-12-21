@@ -321,7 +321,7 @@ export const PlanesPreciosSection: React.FC<Props> = ({ choice, onChoiceChange }
               <span aria-hidden="true"><AgenteMaxAvatar className="h-9 w-9" showStatusDot={false} /></span>
               <div>
                 <p className="text-sm font-extrabold text-indigo-950 dark:text-indigo-100">Agente Max en tu tienda</p>
-                <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-200">Exclusivo del plan Pro en todos los períodos</p>
+                <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-200">Para nuevas tiendas, exclusivo de Pro en todos los períodos</p>
               </div>
             </div>
             {offerOptions('pro')}

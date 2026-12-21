@@ -89,6 +89,7 @@ import { PriceDisplay } from './common/PriceDisplay';
 import { StorePWAInstallButton } from './publicStore/StorePWAInstallButton';
 import { StoreHighlights } from './publicStore/StoreHighlights';
 import { PublicStorePromotions } from './publicStore/PublicStorePromotions';
+import { canUseAgenteMax, canUseAgenteMaxPro } from '../lib/agenteMaxAccess';
 import { ChatWidget } from './chat/ChatWidget';
 import { isSushiBill, SushiBillStorefront } from './publicStore/sushibill/SushiBillStorefront';
 import { resolveStoreTemplate } from './publicStore/storeTemplateSystem';
@@ -114,6 +115,20 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
 
   // Estados de datos de la tienda
   const [store, setStore] = useState<Store | null>(null);
+  const [legacyChatStoreId, setLegacyChatStoreId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!store || canUseAgenteMaxPro(store)) return;
+    let cancelled = false;
+    void canUseAgenteMax(store).then(allowed => {
+      if (!cancelled) setLegacyChatStoreId(allowed ? store.id : null);
+    });
+    return () => { cancelled = true; };
+  }, [store]);
+  const showAgenteMax = !!store && (
+    canUseAgenteMaxPro(store) ||
+    ((store.status === 'activo' || store.status === 'prueba') && legacyChatStoreId === store.id)
+  );
+
   const [profile, setProfile] = useState<StoreProfileSettings | null>(null);
   const [appearance, setAppearance] = useState<StoreAppearanceSettings | null>(null);
 
@@ -1345,7 +1360,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       </React.Suspense>
 
       {/* CHATBOT DE ATENCIÓN INTELIGENTE (GOOGLE GEMINI + SUPABASE) */}
-      {store && (
+      {store && showAgenteMax && (
         <ChatWidget
           storeId={store.id}
           storeName={profile?.name || store.name}

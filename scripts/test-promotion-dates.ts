@@ -33,7 +33,7 @@ test('Catálogo, chat y cupón coinciden al cambiar de año, sin conexiones exte
     }
     assert.equal(url.host, 'promos.invalid');
     if (url.pathname.endsWith('/stores')) return Response.json([{
-      id: tenantId, status: 'activo', store_type: 'general', name: 'Ejemplo',
+      id: tenantId, status: 'activo', plan_id: 'pro', store_type: 'general', name: 'Ejemplo',
     }]);
     if (url.pathname.endsWith('/promotions')) {
       const q = url.searchParams;

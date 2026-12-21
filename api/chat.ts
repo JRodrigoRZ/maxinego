@@ -1,3 +1,4 @@
+import { canUseAgenteMax } from '../src/lib/agenteMaxAccess.js';
 import { readPages } from '../src/lib/readPages.js';
 import { whatsappNumber } from '../src/lib/orderContact.js';
 import { productPricing } from '../src/lib/productPricing.js';
@@ -121,7 +122,7 @@ export default async function handler(req: any, res: any) {
     // 2. Consultar información de la tienda en Supabase
     let storeQuery = supabase
       .from('stores')
-      .select('id, name, slug, store_type, status, logo_url, profile, appearance, schedule, shipping, vertical_config');
+      .select('id, name, slug, store_type, status, plan_id, logo_url, profile, appearance, schedule, shipping, vertical_config');
 
     if (isValidUUID(storeIdentifier)) {
       storeQuery = storeQuery.eq('id', storeIdentifier.trim());
@@ -143,6 +144,13 @@ export default async function handler(req: any, res: any) {
       return res.status(403).json({
         success: false,
         error: 'La tienda se encuentra temporalmente inactiva o deshabilitada.',
+      });
+    }
+
+    if (!(await canUseAgenteMax(store))) {
+      return res.status(403).json({
+        success: false,
+        error: 'Agente Max no está habilitado para esta tienda.',
       });
     }
 

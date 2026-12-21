@@ -1216,7 +1216,7 @@ export const PortalHome: React.FC = () => {
                   </p>
                   <div className="flex items-center gap-1.5 mt-1 text-[10px] text-[#1769FF] dark:text-cyan-400 font-semibold">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-                    <span>Exclusivo del plan Pro</span>
+                    <span>En nuevas tiendas, exclusivo de Pro</span>
                   </div>
                 </div>
               </div>

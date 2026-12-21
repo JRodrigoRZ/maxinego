@@ -143,7 +143,7 @@ export const AgenteMaxShowcaseSection: React.FC = () => {
           Conoce a Agente Max
         </h2>
         <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-          Si lo habilitás en tu tienda Pro, Agente Max acompaña a tus clientes y les ayuda a consultar productos, precios, promociones, horarios y métodos de envío.
+          Cuando está habilitado, Agente Max acompaña a tus clientes y les ayuda a consultar productos, precios, promociones, horarios y métodos de envío.
         </p>
       </div>
 
@@ -184,7 +184,7 @@ export const AgenteMaxShowcaseSection: React.FC = () => {
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
               </span>
               <span className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-cyan-300">
-                Exclusivo del plan Pro
+                Para nuevas tiendas, exclusivo de Pro
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
