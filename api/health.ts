@@ -16,6 +16,11 @@ export default async function handler(
   _req: VercelRequest,
   res: VercelResponse
 ): Promise<void> {
+  if (_req.query?.route === 'panel-push') {
+    const { default: panelPush } = await import('../src/server/panelPush.js');
+    await panelPush(_req, res);
+    return;
+  }
   const supabaseUrl =
     process.env.VITE_SUPABASE_URL ||
     process.env.SUPABASE_URL ||

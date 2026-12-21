@@ -198,6 +198,10 @@
       "destination": "/api/store-page?slug=:slug"
     },
     {
+      "source": "/api/notifications/panel",
+      "destination": "/api/health?route=panel-push"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },
