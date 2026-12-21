@@ -9,12 +9,23 @@ const SUSHIBILL_SHARE = {
   imageAlt: 'SushiBill: ilustración de un roll con el texto Sushi a tu gusto.',
 } as const;
 
+const TIRCE_SHARE = {
+  storeId: '9e371582-a1a4-4bcf-bc8a-f389906c51a8',
+  slug: 'tirce',
+  title: 'Tirce | Valoración y seguimiento nutricional',
+  description: 'Conocé la consulta nutricional de Tirce con Jacqueline Gutiérrez Quiroga y solicitá tu cita en MaxiNego.',
+  imageUrl: `${PLATFORM_ORIGIN}/assets/share/tirce-v1.jpg`,
+  imageAlt: 'Tirce: Tu consulta nutricional. Imagen de una manzana verde con hojas y una cinta métrica.',
+} as const;
+
+const STORE_SOCIAL_CARDS = [SUSHIBILL_SHARE, TIRCE_SHARE] as const;
+
 export interface StoreSeoMetadata {
   title: string;
   description: string;
   canonicalUrl: string;
   imageUrl: string | null;
-  socialCard?: typeof SUSHIBILL_SHARE;
+  socialCard?: (typeof STORE_SOCIAL_CARDS)[number];
 }
 
 export type StoreSeoFailureKind = 'not_found' | 'query_error';
@@ -122,14 +133,16 @@ export async function fetchPublicStoreSeoMetadata(
   const description =
     nonEmptyString(profile.description) || `Tienda oficial de ${name} en MAXINEGO`;
 
+  const socialCard = STORE_SOCIAL_CARDS.find(card =>
+    row.id === card.storeId && resolvedSlug === card.slug && slug === resolvedSlug
+  );
+
   return {
     title: `${name} — MAXINEGO`,
     description,
     canonicalUrl: `${PLATFORM_ORIGIN}/tienda/${encodeURIComponent(resolvedSlug)}`,
     imageUrl: normalizeStoreImageUrl(row.logo_url),
-    ...(row.id === SUSHIBILL_SHARE.storeId && resolvedSlug === SUSHIBILL_SHARE.slug && slug === resolvedSlug
-      ? { socialCard: SUSHIBILL_SHARE }
-      : {}),
+    ...(socialCard ? { socialCard } : {}),
   };
 }
 
