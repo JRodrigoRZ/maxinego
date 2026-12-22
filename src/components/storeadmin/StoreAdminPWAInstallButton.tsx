@@ -100,7 +100,7 @@ export const StoreAdminPWAInstallButton: React.FC<StoreAdminPWAInstallButtonProp
             onClick={() => setShowIOSModal(false)}
           >
             <div
-              className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-6 text-slate-100 shadow-2xl space-y-4"
+              className="w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-6 text-slate-100 shadow-2xl space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
@@ -192,7 +192,7 @@ export const StoreAdminPWAInstallButton: React.FC<StoreAdminPWAInstallButtonProp
           onClick={() => setShowHelpModal(false)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-6 text-slate-100 shadow-2xl space-y-4"
+            className="w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-6 text-slate-100 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
@@ -219,7 +219,7 @@ export const StoreAdminPWAInstallButton: React.FC<StoreAdminPWAInstallButtonProp
               </p>
             </div>
 
-            <div className="flex items-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center gap-2 pt-2">
               <button
                 onClick={handleOpenNewTab}
                 className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition cursor-pointer"

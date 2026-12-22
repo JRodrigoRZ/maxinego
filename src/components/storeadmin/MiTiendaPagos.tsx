@@ -227,7 +227,7 @@ const SettingsEditor: React.FC<MiTiendaPagosProps> = ({ store }) => {
 
 
       {/* Contacto de la tienda */}
-      <div className="p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-500/40 space-y-3 shadow-2xs">
+      <div className="p-3 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-500/40 space-y-3 shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -265,7 +265,7 @@ const SettingsEditor: React.FC<MiTiendaPagosProps> = ({ store }) => {
 
       {/* MÉTODOS DE PAGO CONFIGURABLES */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#52627A] dark:text-slate-400">
             Métodos Configurables por el Comercio
           </h3>
@@ -275,18 +275,18 @@ const SettingsEditor: React.FC<MiTiendaPagosProps> = ({ store }) => {
         </div>
 
         {/* 1. QR SIMPLE */}
-        <div className={`p-4 sm:p-5 rounded-2xl border transition shadow-2xs ${
+        <div className={`p-3 sm:p-5 rounded-2xl border transition shadow-2xs ${
           settings.qrSimple
             ? 'bg-white dark:bg-slate-900/90 border-[#1769FF]/50 dark:border-indigo-500/50'
             : 'bg-[#F8FAFC] dark:bg-slate-950/60 border-[#DEE7F2] dark:border-slate-800 opacity-80'
         }`}>
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
+          <div className="flex items-start justify-between gap-2 sm:gap-4">
+            <div className="min-w-0 flex items-start gap-2 sm:gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#1769FF] dark:bg-indigo-500/10 dark:text-indigo-400 border border-[#DEE7F2] dark:border-indigo-500/20 flex items-center justify-center shrink-0">
                 <QrCode className="w-5 h-5" />
               </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <h4 className="text-sm font-bold text-[#14213D] dark:text-white">Cobro con QR Simple</h4>
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                     settings.qrSimple
@@ -302,31 +302,31 @@ const SettingsEditor: React.FC<MiTiendaPagosProps> = ({ store }) => {
               </div>
             </div>
 
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <label className="relative inline-flex min-h-11 items-center cursor-pointer shrink-0">
               <input
                 type="checkbox"
                 checked={settings.qrSimple}
                 onChange={(e) => setSettings({ ...settings, qrSimple: e.target.checked })}
                 className="sr-only peer"
               />
-              <div className="w-11 h-6 bg-slate-200 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#1769FF] dark:peer-checked:bg-indigo-600"></div>
+              <div className="w-11 h-6 bg-slate-200 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-1/2 after:-translate-y-1/2 after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#1769FF] dark:peer-checked:bg-indigo-600"></div>
             </label>
           </div>
         </div>
 
         {/* 2. TRANSFERENCIA BANCARIA */}
-        <div className={`p-4 sm:p-5 rounded-2xl border transition space-y-3 shadow-2xs ${
+        <div className={`p-3 sm:p-5 rounded-2xl border transition space-y-3 shadow-2xs ${
           settings.bankTransfer
             ? 'bg-white dark:bg-slate-900/90 border-cyan-500/40 dark:border-cyan-500/50'
             : 'bg-[#F8FAFC] dark:bg-slate-950/60 border-[#DEE7F2] dark:border-slate-800 opacity-80'
         }`}>
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
+          <div className="flex items-start justify-between gap-2 sm:gap-4">
+            <div className="min-w-0 flex items-start gap-2 sm:gap-3">
               <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 dark:bg-cyan-500/10 dark:text-cyan-400 border border-cyan-200 dark:border-cyan-500/20 flex items-center justify-center shrink-0">
                 <Building2 className="w-5 h-5" />
               </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <h4 className="text-sm font-bold text-[#14213D] dark:text-white">Transferencia Bancaria</h4>
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                     settings.bankTransfer
@@ -342,14 +342,14 @@ const SettingsEditor: React.FC<MiTiendaPagosProps> = ({ store }) => {
               </div>
             </div>
 
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <label className="relative inline-flex min-h-11 items-center cursor-pointer shrink-0">
               <input
                 type="checkbox"
                 checked={settings.bankTransfer}
                 onChange={(e) => setSettings({ ...settings, bankTransfer: e.target.checked })}
                 className="sr-only peer"
               />
-              <div className="w-11 h-6 bg-slate-200 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-600"></div>
+              <div className="w-11 h-6 bg-slate-200 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-1/2 after:-translate-y-1/2 after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-600"></div>
             </label>
           </div>
 
@@ -414,17 +414,17 @@ const SettingsEditor: React.FC<MiTiendaPagosProps> = ({ store }) => {
         </div>
 
         {/* 3. EFECTIVO CONTRAENTREGA */}
-        <div className={`p-4 sm:p-5 rounded-2xl border transition shadow-2xs ${
+        <div className={`p-3 sm:p-5 rounded-2xl border transition shadow-2xs ${
           settings.cashOnDelivery
             ? 'bg-white dark:bg-slate-900/90 border-emerald-500/40 dark:border-emerald-500/50'
             : 'bg-[#F8FAFC] dark:bg-slate-950/60 border-[#DEE7F2] dark:border-slate-800 opacity-80'
         }`}>
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
+          <div className="flex items-start justify-between gap-2 sm:gap-4">
+            <div className="min-w-0 flex items-start gap-2 sm:gap-3">
               <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20 flex items-center justify-center shrink-0">
                 <Banknote className="w-5 h-5" />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h4 className="text-sm font-bold text-[#14213D] dark:text-white">Efectivo Contraentrega</h4>
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -445,14 +445,14 @@ const SettingsEditor: React.FC<MiTiendaPagosProps> = ({ store }) => {
               </div>
             </div>
 
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <label className="relative inline-flex min-h-11 items-center cursor-pointer shrink-0">
               <input
                 type="checkbox"
                 checked={settings.cashOnDelivery}
                 onChange={(e) => setSettings({ ...settings, cashOnDelivery: e.target.checked })}
                 className="sr-only peer"
               />
-              <div className="w-11 h-6 bg-slate-200 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+              <div className="w-11 h-6 bg-slate-200 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-1/2 after:-translate-y-1/2 after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
             </label>
           </div>
         </div>
@@ -461,10 +461,10 @@ const SettingsEditor: React.FC<MiTiendaPagosProps> = ({ store }) => {
       {/* ------------------------------------------------------------------ */}
       {/* SECCIÓN DEDICADA: CÓDIGO QR PARA PAGOS (MÓDULO 1) */}
       {/* ------------------------------------------------------------------ */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900/90 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-4">
+      <div className="p-3 sm:p-6 rounded-2xl bg-white dark:bg-slate-900/90 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-4">
         {/* Encabezado del apartado */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#DEE7F2] dark:border-slate-800">
-          <div className="flex items-start gap-3">
+          <div className="min-w-0 flex items-start gap-2 sm:gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#1769FF] dark:bg-indigo-500/10 dark:text-indigo-400 border border-[#DEE7F2] dark:border-indigo-500/20 flex items-center justify-center shrink-0">
               <QrCode className="w-5 h-5" />
             </div>

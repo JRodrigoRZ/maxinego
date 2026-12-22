@@ -492,3 +492,26 @@ html.dark .shadow-2xl {
 }
 
 
+
+/* Panel de comercio: controles táctiles y campos legibles, sin afectar vitrinas. */
+@media (max-width: 1023px) {
+  .merchant-toolbar > button,
+  .merchant-toolbar > div > button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 639px) {
+  .merchant-panel :where(
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [type="color"], [type="range"], .sr-only),
+    select:not(.sr-only),
+    textarea:not(.sr-only)
+  ) {
+    font-size: 16px;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+  }
+  .merchant-panel :where(main form, main fieldset) { min-width: 0; }
+  .merchant-panel :where(main button[type="submit"]) { min-height: 44px; }
+}

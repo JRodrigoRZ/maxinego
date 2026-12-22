@@ -406,7 +406,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
       )}
 
       {/* 1. Identidad del Comercio (Logo, Nombre, Descripción) */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-5 shadow-2xs">
+      <div className="p-3 sm:p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-5 shadow-2xs">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider">
             Identidad principal
@@ -685,7 +685,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
       </div>
 
       {/* 2. Ubicación y Canales de Contacto Directo */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
+      <div className="p-3 sm:p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
         <h3 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider">
           Ubicación y atención
         </h3>
@@ -706,7 +706,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
           </div>
 
           {/* Ubicación de mi comercio (Google Maps - Módulo 5) */}
-          <div className="sm:col-span-2 p-4 sm:p-5 rounded-2xl bg-[#F8FAFC] dark:bg-[#17243D]/60 border border-[#DEE7F2] dark:border-[#263653] space-y-4">
+          <div className="sm:col-span-2 p-4 sm:p-3 sm:p-5 rounded-2xl bg-[#F8FAFC] dark:bg-[#17243D]/60 border border-[#DEE7F2] dark:border-[#263653] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h4 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider flex flex-wrap items-center gap-2">
@@ -807,7 +807,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
 
             {/* Caso 2: Sin ubicación registrada y NO en modo edición */}
             {!isEditingLocation && !profile.location?.isConfigured && (
-              <div className="p-6 rounded-xl border border-dashed border-[#DEE7F2] dark:border-[#263653] text-center flex flex-col items-center justify-center space-y-2 bg-white/60 dark:bg-[#101B32]/40">
+              <div className="p-3 sm:p-6 rounded-xl border border-dashed border-[#DEE7F2] dark:border-[#263653] text-center flex flex-col items-center justify-center space-y-2 bg-white/60 dark:bg-[#101B32]/40">
                 <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] dark:bg-[#17243D] text-[#1769FF] dark:text-[#3B82F6] flex items-center justify-center">
                   <MapPin className="w-5 h-5" />
                 </div>

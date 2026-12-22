@@ -210,7 +210,7 @@ const PromotionsPanel: React.FC<StoreAdminPromocionesProps> = ({ store }) => {
       {isCreating && (
         <form
           onSubmit={handleCreatePromo}
-          className="p-5 rounded-2xl bg-white dark:bg-slate-950 border border-[#DEE7F2] dark:border-indigo-500/40 shadow-2xs space-y-4 animate-fadeIn"
+          className="p-3 sm:p-5 rounded-2xl bg-white dark:bg-slate-950 border border-[#DEE7F2] dark:border-indigo-500/40 shadow-2xs space-y-4 animate-fadeIn"
         >
           <div className="flex items-center justify-between pb-2 border-b border-[#DEE7F2] dark:border-slate-800">
             <h3 className="text-xs font-bold text-[#14213D] dark:text-white uppercase tracking-wider">

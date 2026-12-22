@@ -327,15 +327,15 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   ];
 
   const renderSidebarContent = () => (
-    <div className="flex flex-col h-full select-none bg-[#101B32]">
+    <div className="flex min-h-0 flex-col h-full select-none bg-[#101B32]">
       {/* Top: Identidad del Comercio */}
-      <div className="px-5 pt-6 pb-4 flex items-start justify-between">
-        <div>
+      <div className="px-4 pt-4 pb-3 sm:px-5 sm:pt-6 flex items-start justify-between gap-2">
+        <div className="min-w-0">
           <div className="w-11 h-11 rounded-2xl bg-[#3B82F6] text-white font-extrabold text-sm flex items-center justify-center flex-shrink-0 shadow-sm">
             {currentStore.name.slice(0, 2).toUpperCase()}
           </div>
           <div className="mt-3">
-            <h2 className="text-base font-bold text-[#F8FAFC] tracking-tight leading-tight">
+            <h2 className="text-base font-bold text-[#F8FAFC] tracking-tight leading-tight break-words">
               {currentStore.name}
             </h2>
             <p className="text-xs text-[#B8C6DA] font-medium mt-0.5">
@@ -348,7 +348,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-[#B8C6DA] hover:text-[#F8FAFC] hover:bg-[#17243D]"
+          className="lg:hidden min-h-11 min-w-11 flex shrink-0 items-center justify-center p-2 rounded-lg text-[#B8C6DA] hover:text-[#F8FAFC] hover:bg-[#17243D]"
           aria-label="Cerrar menú"
         >
           <X className="w-4 h-4" />
@@ -356,7 +356,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
       </div>
 
       {/* Navegación Principal Estructural */}
-      <nav aria-label="Panel del comercio" className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
+      <nav aria-label="Panel del comercio" className="flex-1 min-h-0 px-3 py-2 space-y-1 overflow-y-auto overscroll-contain">
         {navMenuItems.map((item) => {
           const Icon = item.icon;
 
@@ -366,7 +366,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
                 type="button"
                 onClick={item.onClick}
                 aria-current={item.isActive ? 'page' : undefined}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                className={`w-full flex min-h-11 items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   item.isActive
                     ? 'bg-[#3B82F6] text-white shadow-xs'
                     : 'text-[#B8C6DA] hover:text-[#F8FAFC] hover:bg-[#17243D]'
@@ -391,7 +391,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               window.open('https://wa.me/59163527099?text=Hola%2C%20necesito%20ayuda%20con%20mi%20panel%20de%20MAXINEGO', '_blank', 'noopener,noreferrer');
             }
           }}
-          className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-[#B8C6DA] hover:text-[#F8FAFC] hover:bg-[#17243D] transition cursor-pointer"
+          className="w-full flex min-h-11 items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-[#B8C6DA] hover:text-[#F8FAFC] hover:bg-[#17243D] transition cursor-pointer"
         >
           <HelpCircle className="w-4 h-4 text-[#B8C6DA]" />
           <span>Ayuda</span>
@@ -400,19 +400,18 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
       </div>
 
-      {/* Brand Footer estilo CentralBo / MAXINEGO */}
-      <div className="px-5 py-3 border-t border-[#263653]">
-        <p className="text-xs font-bold text-[#F8FAFC]">CentralBo</p>
-        <p className="text-[10px] text-[#B8C6DA]">Comercio Digital en Bolivia</p>
-        <p className="text-[9px] text-[#7E90B0] font-mono mt-0.5">v1.0.0</p>
+      {/* Identidad de MaxiNego, sin la denominación ni versión anteriores. */}
+      <div className="flex shrink-0 items-center gap-2 px-4 py-3 border-t border-[#263653] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <MaxiNegoLogo size={24} />
+        <span className="text-sm font-bold text-[#F8FAFC]">MaxiNego</span>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen flex w-full bg-[#F5F8FC] dark:bg-[#080F20] text-[#14213D] dark:text-[#F8FAFC] transition-colors">
+    <div className="merchant-panel min-h-dvh flex w-full min-w-0 bg-[#F5F8FC] dark:bg-[#080F20] text-[#14213D] dark:text-[#F8FAFC] transition-colors">
       {/* 1. SIDEBAR ESTRUCTURAL OSCURO (Desktop) */}
-      <aside className="w-60 flex-shrink-0 hidden lg:flex flex-col bg-[#101B32] border-r border-[#263653] text-[#B8C6DA] min-h-screen sticky top-0 h-screen">
+      <aside className="w-60 flex-shrink-0 hidden lg:flex flex-col bg-[#101B32] border-r border-[#263653] text-[#B8C6DA] h-dvh sticky top-0">
         {renderSidebarContent()}
       </aside>
 
@@ -426,15 +425,15 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
       </dialog>
 
       {/* 2. ÁREA PRINCIPAL ADMINISTRATIVA */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+      <div className="flex-1 flex flex-col min-w-0 min-h-dvh">
         {/* CABECERA ADMINISTRATIVA */}
-        <header className="min-h-14 sm:min-h-16 px-2 sm:px-5 lg:px-6 py-1.5 bg-white dark:bg-[#101B32] border-b border-[#DEE7F2] dark:border-[#263653] flex items-center justify-between gap-1.5 sm:gap-3 sticky top-0 z-20 shadow-2xs">
+        <header className="min-h-14 sm:min-h-16 px-2.5 sm:px-5 lg:px-6 py-1.5 bg-white dark:bg-[#101B32] border-b border-[#DEE7F2] dark:border-[#263653] flex flex-col items-stretch lg:flex-row lg:items-center justify-between gap-1.5 sm:gap-3 sticky top-0 z-20 shadow-2xs">
           {/* Lado izquierdo: Toggle móvil + Identidad del Comercio */}
-          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 lg:flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-xl min-w-10 min-h-11 text-[#475569] dark:text-[#B8C6DA] hover:bg-[#EEF4FF] dark:hover:bg-[#17243D] cursor-pointer"
+              className="lg:hidden p-2 rounded-xl min-w-11 min-h-11 shrink-0 text-[#475569] dark:text-[#B8C6DA] hover:bg-[#EEF4FF] dark:hover:bg-[#17243D] cursor-pointer"
               aria-label="Abrir menú"
               aria-haspopup="dialog"
               aria-expanded={mobileMenuOpen}
@@ -450,13 +449,13 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
             {/* Nombre y Badges Superiores */}
             <div className="min-w-0">
               <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2">
-                <h1 className="text-sm sm:text-base font-extrabold text-[#14213D] dark:text-[#F8FAFC] truncate">
+                <h1 title={currentStore.name} className="text-sm sm:text-base font-extrabold text-[#14213D] dark:text-[#F8FAFC] truncate">
                   {currentStore.name}
                 </h1>
-                <span className="w-fit text-[10px] font-semibold capitalize text-[#475569] dark:text-[#B8C6DA]">
+                <span className="w-fit text-xs sm:text-[10px] font-semibold capitalize text-[#475569] dark:text-[#B8C6DA]">
                   {currentStore.store_type}
                 </span>
-                <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#EEF4FF] text-[#475569] border border-[#DEE7F2] dark:bg-[#17243D] dark:text-[#B8C6DA] dark:border-[#263653]">
+                <span className="hidden sm:inline-block shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#EEF4FF] text-[#475569] border border-[#DEE7F2] dark:bg-[#17243D] dark:text-[#B8C6DA] dark:border-[#263653]">
                   Plan {planInfo.toUpperCase()}
                 </span>
               </div>
@@ -467,7 +466,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
           </div>
 
           {/* Lado derecho: Acciones de Cabecera (Instalar Panel, Ver Tienda, Salir, ThemeToggle) */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
+          <div className="merchant-toolbar flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-2 lg:shrink-0 lg:flex-nowrap border-t border-[#DEE7F2] pt-1 dark:border-[#263653] lg:border-0 lg:pt-0">
             {(user?.memberships?.length ?? 0) > 1 && (
               <button type="button" title="Cambiar de tienda" aria-label="Cambiar de tienda"
                 className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white"
@@ -495,17 +494,17 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               </button>
             )}
 
-            <details ref={accountMenu} className="relative"
+            <details ref={accountMenu} className="static lg:relative"
               onKeyDown={event => {
                 if (event.key === 'Escape' && accountMenu.current?.open) {
                   accountMenu.current.open = false;
                   accountMenu.current.querySelector('summary')?.focus();
                 }
               }}>
-              <summary aria-label="Opciones de cuenta" className="flex min-h-11 min-w-10 list-none cursor-pointer items-center justify-center rounded-xl border border-[#DEE7F2] bg-white hover:bg-[#EEF4FF] dark:border-[#263653] dark:bg-[#17243D] [&::-webkit-details-marker]:hidden">
+              <summary aria-label="Opciones de cuenta" className="flex min-h-11 min-w-11 list-none cursor-pointer items-center justify-center rounded-xl border border-[#DEE7F2] bg-white hover:bg-[#EEF4FF] dark:border-[#263653] dark:bg-[#17243D] [&::-webkit-details-marker]:hidden">
                 <Ellipsis aria-hidden="true" className="size-5" />
               </summary>
-              <div className="absolute right-0 top-full z-30 mt-1 grid w-44 rounded-xl border border-[#DEE7F2] bg-white p-1 shadow-lg dark:border-[#263653] dark:bg-[#101B32]">
+              <div className="absolute right-2 lg:right-0 top-full z-30 mt-1 grid w-44 rounded-xl border border-[#DEE7F2] bg-white p-1 shadow-lg dark:border-[#263653] dark:bg-[#101B32]">
                 <button type="button" id="btn-header-cambiar-password" className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-[#EEF4FF] dark:hover:bg-[#17243D]"
                   onClick={() => { if (accountMenu.current) accountMenu.current.open = false; setIsChangePasswordOpen(true); }}>
                   <Key aria-hidden="true" className="size-4" />Contraseña
@@ -527,10 +526,10 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
         </header>
 
         {/* CUERPO DEL PANEL ADMINISTRATIVO */}
-        <main className="flex-1 p-3 sm:p-4 lg:p-5 w-full max-w-6xl mx-auto space-y-3 sm:space-y-3.5">
+        <main className="flex-1 min-w-0 p-2.5 sm:p-4 lg:p-5 w-full max-w-6xl mx-auto space-y-3 sm:space-y-3.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {/* Banner de SuperAdmin cuando está administrando una tienda seleccionada */}
           {(onBack || user?.profile === 'superadmin') && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-[#EEF4FF] dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-[#14213D] dark:text-[#F8FAFC] text-xs shadow-2xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl bg-[#EEF4FF] dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-[#14213D] dark:text-[#F8FAFC] text-xs shadow-2xs">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[#1769FF] dark:text-[#3B82F6] flex-shrink-0" />
                 <span>
@@ -540,7 +539,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               <button
                 type="button"
                 onClick={onBack ? onBack : () => navigate('/superadmin')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1769FF] hover:bg-blue-700 dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] text-white text-xs font-semibold transition cursor-pointer shadow-xs whitespace-nowrap self-start sm:self-auto"
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-0 px-2.5 py-1 rounded-lg bg-[#1769FF] hover:bg-blue-700 dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] text-white text-xs font-semibold transition cursor-pointer shadow-xs whitespace-nowrap self-start sm:self-auto"
               >
                 <ArrowLeft className="w-3 h-3" />
                 <span>Cambiar de Tienda</span>
@@ -575,7 +574,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
           ) : (
             <div
               key={currentStore.id}
-              className="bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] rounded-3xl p-4 sm:p-5 lg:p-6 shadow-2xs transition-colors"
+              className="min-w-0 bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] rounded-2xl sm:rounded-3xl p-3 sm:p-5 lg:p-6 shadow-2xs transition-colors"
             >
               {/* MI TIENDA */}
               {activeTab === 'tienda_perfil' && <MiTiendaPerfil store={currentStore} />}

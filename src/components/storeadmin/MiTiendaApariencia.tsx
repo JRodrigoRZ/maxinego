@@ -902,7 +902,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
       <section hidden={appearanceView!=='brand'} aria-label="Marca y dominio" className="space-y-3">
       {/* Colores de marca (Exclusivo Plan Pro) */}
       <div
-        className={`p-5 rounded-2xl border space-y-4 relative overflow-hidden ${
+        className={`p-3 sm:p-5 rounded-2xl border space-y-4 relative overflow-hidden ${
           isPro
             ? 'bg-[#F8FAFC] dark:bg-slate-950/60 border-[#DEE7F2] dark:border-slate-800'
             : 'bg-[#F8FAFC]/70 dark:bg-slate-950/30 border-[#DEE7F2] dark:border-slate-800/60'
@@ -1037,7 +1037,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
 
       {/* 3. Dominio Propio (Exclusivo Plan Pro) */}
       <div
-        className={`p-5 rounded-2xl border space-y-4 ${
+        className={`p-3 sm:p-5 rounded-2xl border space-y-4 ${
           isPro
             ? 'bg-[#F8FAFC] dark:bg-slate-950/60 border-[#DEE7F2] dark:border-slate-800'
             : 'bg-[#F8FAFC]/70 dark:bg-slate-950/30 border-[#DEE7F2] dark:border-slate-800/60'

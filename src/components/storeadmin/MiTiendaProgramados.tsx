@@ -175,7 +175,7 @@ const SettingsEditor: React.FC<MiTiendaProgramadosProps> = ({ store }) => {
       )}
 
       {/* Activar / Desactivar Pedidos Programados */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
+      <div className="p-3 sm:p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider">

@@ -83,12 +83,12 @@ export const StoreWebPush: FC<{ tenantId: string; configured: boolean }> = ({ te
     } finally { setBusy(false); }
   }
 
-  return <div className="relative">
+  return <div className="static lg:relative">
     <button type="button" aria-label="Web Push" title="Web Push" aria-expanded={open} onClick={() => setOpen(!open)}
       className="inline-flex min-h-11 min-w-9 items-center justify-center rounded-xl border border-[#DEE7F2] bg-white text-[#173259] hover:bg-[#EEF4FF] dark:border-[#263653] dark:bg-[#17243D] dark:text-[#DFEAFC]">
       <Smartphone aria-hidden="true" className={status?.enabled ? 'size-4 text-blue-600 dark:text-blue-300' : 'size-4'} />
     </button>
-    {open && <div className="absolute right-0 top-full z-20 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-[#DEE7F2] bg-white p-3 text-[#173259] shadow-lg dark:border-[#263653] dark:bg-[#17243D] dark:text-[#DFEAFC]">
+    {open && <div className="absolute right-2 lg:right-0 top-full z-20 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-[#DEE7F2] bg-white p-3 text-[#173259] shadow-lg dark:border-[#263653] dark:bg-[#17243D] dark:text-[#DFEAFC]">
       <p className="text-sm font-semibold">Notificaciones Web Push</p>
       <p role="status" className="my-2 text-xs">{message}</p>
       {status && <button type="button" role="switch" aria-checked={status.enabled} aria-label="Web Push en este dispositivo"

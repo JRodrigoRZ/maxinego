@@ -179,7 +179,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
       )}
 
       {/* WhatsApp (Canal Crítico de Ventas en Bolivia) */}
-      <div className="p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 dark:bg-slate-950/60 dark:border-emerald-500/30 space-y-4 shadow-2xs">
+      <div className="p-3 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 dark:bg-slate-950/60 dark:border-emerald-500/30 space-y-4 shadow-2xs">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400 flex items-center justify-center">
@@ -240,7 +240,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
       </div>
 
       {/* Redes Sociales Principales */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-4 shadow-2xs">
+      <div className="p-3 sm:p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-4 shadow-2xs">
         <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider">
           Redes Sociales Oficiales
         </h3>

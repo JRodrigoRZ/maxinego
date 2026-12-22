@@ -149,7 +149,7 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
 
       <fieldset className="space-y-6 min-w-0" disabled={isSaving || isLoading || !!loadingError}>
       {/* 1. Modalidad y Costo de Envío */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
+      <div className="p-3 sm:p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider">
             1. Disponibilidad del Servicio de Entrega
@@ -288,7 +288,7 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
 
       {/* 2. Días y Horarios Disponibles para Envío */}
       {shipping.offersShipping && (
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
+        <div className="p-3 sm:p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
           <h3 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider flex items-center gap-2">
             <Calendar className="w-4 h-4 text-[#1769FF] dark:text-[#3B82F6]" />
             <span>2. Días y Horarios de Entrega</span>

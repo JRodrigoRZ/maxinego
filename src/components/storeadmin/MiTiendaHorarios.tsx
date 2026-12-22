@@ -237,7 +237,7 @@ export const MiTiendaHorarios: React.FC<MiTiendaHorariosProps> = ({ store }) => 
       </div>
 
       {/* Lista de Días (Lunes a Domingo con soporte para múltiples períodos) */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-3 shadow-2xs">
+      <div className="p-2.5 sm:p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-3 shadow-2xs">
         <h3 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider flex items-center gap-2">
           <Calendar className="w-4 h-4 text-[#1769FF] dark:text-[#3B82F6]" />
           <span>Configuración Semanal Detallada</span>
@@ -247,7 +247,7 @@ export const MiTiendaHorarios: React.FC<MiTiendaHorariosProps> = ({ store }) => 
           {schedule.map((day) => (
             <div
               key={day.dayOfWeek}
-              className={`p-3.5 rounded-xl border transition ${
+              className={`p-2.5 sm:p-3.5 min-w-0 rounded-xl border transition ${
                 day.isOpen
                   ? 'bg-[#F8FAFC] dark:bg-[#17243D] border-[#DEE7F2] dark:border-[#263653]'
                   : 'bg-[#F1F5F9]/60 dark:bg-[#0E1726]/60 border-[#DEE7F2] dark:border-[#1F2C45] opacity-60'
@@ -281,38 +281,40 @@ export const MiTiendaHorarios: React.FC<MiTiendaHorariosProps> = ({ store }) => 
 
                 {/* Períodos de atención */}
                 {day.isOpen && (
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="w-full min-w-0 flex flex-col sm:w-auto sm:flex-row sm:flex-wrap sm:items-center gap-2.5">
                     {day.periods.map((period, pIdx) => (
                       <div
                         key={pIdx}
-                        className="flex items-center gap-1.5 bg-white dark:bg-[#101B32] px-2.5 py-1 rounded-lg border border-[#DEE7F2] dark:border-[#263653] shadow-2xs"
+                        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:flex min-w-0 bg-white dark:bg-[#101B32] px-2 py-1 rounded-lg border border-[#DEE7F2] dark:border-[#263653] shadow-2xs"
                       >
-                        <span className="text-[10px] text-[#52627A] dark:text-[#B8C6DA] font-mono">
+                        <span className="col-start-1 row-start-1 text-xs sm:text-[10px] text-[#52627A] dark:text-[#B8C6DA] font-mono">
                           T{pIdx + 1}:
                         </span>
                         <input
                           type="time"
+                          aria-label={`${day.dayName}, turno ${pIdx + 1}, apertura`}
                           value={period.open}
                           onChange={(e) =>
                             handlePeriodChange(day.dayOfWeek, pIdx, 'open', e.target.value)
                           }
-                          className="px-1.5 py-0.5 rounded bg-[#F8FAFC] dark:bg-slate-900 text-[#14213D] dark:text-white text-xs font-mono border border-[#DEE7F2] dark:border-slate-700 focus:outline-none focus:border-[#1769FF]"
+                          className="w-full min-w-0 sm:w-auto min-h-11 sm:min-h-0 col-start-1 row-start-2 px-1 py-0.5 rounded bg-[#F8FAFC] dark:bg-slate-900 text-[#14213D] dark:text-white text-xs font-mono border border-[#DEE7F2] dark:border-slate-700 focus:outline-none focus:border-[#1769FF]"
                         />
-                        <span className="text-[#52627A] dark:text-slate-400 text-xs">-</span>
+                        <span className="col-start-2 row-start-2 text-[#52627A] dark:text-slate-400 text-xs">-</span>
                         <input
                           type="time"
+                          aria-label={`${day.dayName}, turno ${pIdx + 1}, cierre`}
                           value={period.close}
                           onChange={(e) =>
                             handlePeriodChange(day.dayOfWeek, pIdx, 'close', e.target.value)
                           }
-                          className="px-1.5 py-0.5 rounded bg-[#F8FAFC] dark:bg-slate-900 text-[#14213D] dark:text-white text-xs font-mono border border-[#DEE7F2] dark:border-slate-700 focus:outline-none focus:border-[#1769FF]"
+                          className="w-full min-w-0 sm:w-auto min-h-11 sm:min-h-0 col-start-3 row-start-2 px-1 py-0.5 rounded bg-[#F8FAFC] dark:bg-slate-900 text-[#14213D] dark:text-white text-xs font-mono border border-[#DEE7F2] dark:border-slate-700 focus:outline-none focus:border-[#1769FF]"
                         />
 
                         {day.periods.length > 1 && (
                           <button
                             type="button"
                             onClick={() => handleRemovePeriod(day.dayOfWeek, pIdx)}
-                            className="text-[#94A3B8] hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 p-0.5 transition cursor-pointer"
+                            className="col-start-3 row-start-1 justify-self-end min-h-9 min-w-9 inline-flex items-center justify-center sm:min-h-0 sm:min-w-0 text-[#94A3B8] hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 p-0.5 transition cursor-pointer"
                             title="Eliminar turno"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -324,7 +326,7 @@ export const MiTiendaHorarios: React.FC<MiTiendaHorariosProps> = ({ store }) => 
                     <button
                       type="button"
                       onClick={() => handleAddPeriod(day.dayOfWeek)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EEF4FF] hover:bg-[#DEE7F2] border border-[#DEE7F2] dark:bg-[#17243D] dark:hover:bg-[#1E2D4A] dark:border-[#263653] text-[#1769FF] dark:text-[#3B82F6] text-[11px] font-semibold transition cursor-pointer"
+                      className="inline-flex min-h-11 sm:min-h-0 justify-center items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EEF4FF] hover:bg-[#DEE7F2] border border-[#DEE7F2] dark:bg-[#17243D] dark:hover:bg-[#1E2D4A] dark:border-[#263653] text-[#1769FF] dark:text-[#3B82F6] text-[11px] font-semibold transition cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
                       <span>Agregar Turno</span>
