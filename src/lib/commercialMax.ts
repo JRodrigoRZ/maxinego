@@ -1,5 +1,5 @@
-import { OFFER_NAMES, OFFER_PRICES, OFFER_PERIODS, periodLabel, type OfferPlan, type OfferPeriod } from './commercialInquiry';
-import { DEMO_STOREFRONTS } from '../components/landing/demoStorefronts';
+import { OFFER_NAMES, OFFER_PRICES, OFFER_PERIODS, periodLabel, type OfferPlan, type OfferPeriod } from './commercialInquiry.js';
+import { DEMO_STOREFRONTS } from '../components/landing/demoStorefronts.js';
 
 type Demo = typeof DEMO_STOREFRONTS[number];
 export type MaxContext = { plan?: OfferPlan; period?: OfferPeriod; demo?: string };
