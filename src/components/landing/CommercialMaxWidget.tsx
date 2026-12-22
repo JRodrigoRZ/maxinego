@@ -5,12 +5,41 @@ import { AgenteMaxAvatar } from '../common/AgenteMaxAvatar';
 import { commercialMaxReply, MAX_GREETING, MAX_SUGGESTIONS, type MaxContext, type MaxReply } from '../../lib/commercialMax';
 import { maxPrivateMessage, privateMaxReply, sanitizeMaxContext, type MaxAiContext } from '../../lib/commercialMaxAi';
 import type { InquiryChoice } from '../../lib/commercialInquiry';
+import './commercialMaxWidget.css';
 
 type Message = { role: 'visitor'; text: string } | { role: 'max'; reply: MaxReply };
-type Props = { onOpenForm: (choice?: InquiryChoice) => void };
+type Props = { onOpenForm: (choice?: InquiryChoice) => void; motionPaused?: boolean };
 const initial = (): Message[] => [{role:'max',reply:{text:MAX_GREETING,context:{},suggestions:MAX_SUGGESTIONS}}];
 
-export function CommercialMaxWidget({onOpenForm}: Props) {
+export function CommercialMaxWidget({onOpenForm,motionPaused=false}: Props) {
+  const [revealed,setRevealed] = useState(false);
+  const [hasOpened,setHasOpened] = useState(false);
+  // Reveal when the visitor reaches Max's presentation (also handles a deep link below it).
+  // Once shown, keep the advisor available until the visitor leaves the homepage.
+  useEffect(() => {
+    const section=document.getElementById('agente-max');
+    if(!section){setRevealed(true);return;}
+    let frame=0,finished=false;
+    const remove=()=>{
+      window.removeEventListener('scroll',schedule);
+      window.removeEventListener('resize',schedule);
+      if(frame)window.cancelAnimationFrame(frame);
+    };
+    const check=()=>{
+      frame=0;
+      if(finished)return;
+      if(section.getBoundingClientRect().top<=window.innerHeight*0.85){
+        finished=true;
+        remove();
+        setRevealed(true);
+      }
+    };
+    function schedule(){if(!finished&&!frame)frame=window.requestAnimationFrame(check);}
+    window.addEventListener('scroll',schedule,{passive:true});
+    window.addEventListener('resize',schedule,{passive:true});
+    check();
+    return ()=>{finished=true;remove();};
+  },[]);
   const [open,setOpen] = useState(false);
   const [messages,setMessages] = useState<Message[]>(initial);
   const [context,setContext] = useState<MaxAiContext>({});
@@ -93,14 +122,21 @@ export function CommercialMaxWidget({onOpenForm}: Props) {
   const last = messages[messages.length-1];
   const suggestions = last.role==='max' ? last.reply.suggestions : MAX_SUGGESTIONS;
 
+  if(!revealed)return null;
+
   return createPortal(
     <>
       <button ref={launcher} type="button" aria-label="Abrir chat con Agente Max, asesor comercial" aria-expanded={open} aria-controls={open?'max-commercial-dialog':undefined}
-        onClick={()=>setOpen(true)}
-        className="fixed z-40 flex items-center gap-1.5 rounded-full border border-cyan-300/60 bg-gradient-to-br from-[#1769ff] via-[#284ae4] to-[#7c3aed] p-1.5 text-white shadow-[0_6px_24px_rgba(37,99,235,.4)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400 sm:gap-2 sm:pr-4"
+        onClick={()=>{setHasOpened(true);setOpen(true);}}
+        className="max-commercial-launcher fixed z-40 flex items-center gap-1.5 rounded-full border border-cyan-300/60 bg-gradient-to-br from-[#1769ff] via-[#284ae4] to-[#7c3aed] p-1.5 text-white shadow-[0_6px_24px_rgba(37,99,235,.4)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400 sm:gap-2 sm:pr-4"
         style={{right:'max(12px, env(safe-area-inset-right))',bottom:'max(14px, calc(env(safe-area-inset-bottom) + 10px))'}}>
+        {!hasOpened && <span aria-hidden="true" data-testid="max-commercial-invitation"
+          className={`max-commercial-invitation ${motionPaused?'max-commercial-invitation--still':''}`}>
+          <strong>¡Hola! Soy Max</strong>
+          <span>¿Te ayudo a elegir tu plan?</span>
+        </span>}
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#0b142a]/70"><AgenteMaxAvatar className="h-11 w-11" showStatusDot={false}/></span>
-        <span className="hidden text-left sm:block"><span className="block text-sm font-extrabold">Agente Max</span><span className="block text-[11px] text-blue-100">¿Te ayudo a empezar?</span></span>
+        <span className="hidden text-left sm:block"><span className="block text-sm font-extrabold">Agente Max</span><span className="block text-[11px] text-blue-100">Asesor comercial</span></span>
       </button>
       {open && <dialog ref={dialog} id="max-commercial-dialog" aria-labelledby="max-commercial-title"
         onCancel={e=>{e.preventDefault();close();}}

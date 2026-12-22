@@ -912,7 +912,7 @@ export const PortalHome: React.FC = () => {
       {/* Formulario íntegro de contacto con WhatsApp oficial y llamada clara a la acción */}
       {/* ========================================================================= */}
       <ContactSection choice={inquiryChoice} onChoiceChange={updateInquiryChoice} />
-      <CommercialMaxWidget onOpenForm={choice => {
+      <CommercialMaxWidget motionPaused={landingMotionPaused || reduceLandingMotion} onOpenForm={choice => {
         if (choice) updateInquiryChoice(choice);
         handleCreateStore('agente_max_comercial');
       }} />
