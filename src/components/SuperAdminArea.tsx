@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  ShieldCheck,
   LayoutDashboard,
   Store as StoreIcon,
   Users,
@@ -16,7 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { SuperAdminSection } from '../types';
 import { fetchSuperAdminStores } from '../lib/superadminService';
-import { SuperAdminDashboard } from './superadmin/SuperAdminDashboard';
+import { SuperAdminDashboard, type PaymentQueue } from './superadmin/SuperAdminDashboard';
 import { SuperAdminStores } from './superadmin/SuperAdminStores';
 import { SuperAdminUsers } from './superadmin/SuperAdminUsers';
 import { SuperAdminPlans } from './superadmin/SuperAdminPlans';
@@ -29,31 +28,79 @@ import { MaxiNegoLogo } from './common/MaxiNegoLogo';
 interface MenuTabItem {
   id: SuperAdminSection;
   label: string;
-  shortLabel: string;
   icon: React.ElementType;
 }
 
 const MENU_ITEMS: MenuTabItem[] = [
-  { id: 'dashboard', label: '1. Dashboard', shortLabel: 'Dashboard', icon: LayoutDashboard },
-  { id: 'comercios', label: '2. Comercios', shortLabel: 'Comercios', icon: StoreIcon },
-  { id: 'usuarios', label: '3. Usuarios', shortLabel: 'Usuarios', icon: Users },
-  { id: 'planes', label: '4. Planes', shortLabel: 'Planes', icon: CreditCard },
-  { id: 'suscripciones', label: '5. Suscripciones', shortLabel: 'Suscripciones', icon: TrendingUp },
-  { id: 'actividad', label: '6. Actividad', shortLabel: 'Actividad', icon: Activity },
-  { id: 'configuracion', label: '7. Configuración Global', shortLabel: 'Configuración', icon: Settings },
+  { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
+  { id: 'comercios', label: 'Comercios', icon: StoreIcon },
+  { id: 'usuarios', label: 'Usuarios', icon: Users },
+  { id: 'planes', label: 'Planes', icon: CreditCard },
+  { id: 'suscripciones', label: 'Pagos y suscripciones', icon: TrendingUp },
+  { id: 'actividad', label: 'Actividad', icon: Activity },
+  { id: 'configuracion', label: 'Configuración', icon: Settings },
 ];
+
+export function SuperAdminNavigation({activeSection,onSelect}:{
+  activeSection:SuperAdminSection;onSelect:(section:SuperAdminSection)=>void
+}) {
+  return <nav aria-label="Menú del SuperAdmin" className="min-w-0 rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <label className="flex items-center gap-2 lg:hidden">
+      <span className="shrink-0 text-xs font-bold text-slate-600 dark:text-slate-300">Sección</span>
+      <select aria-label="Sección del SuperAdmin" className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 px-2 text-base font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" value={activeSection} onChange={e=>onSelect(e.target.value as SuperAdminSection)}>
+        {MENU_ITEMS.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+      </select>
+    </label>
+    <div className="hidden flex-wrap gap-1 lg:flex">
+      {MENU_ITEMS.map(item=>{
+        const Icon=item.icon;
+        const active=activeSection===item.id;
+        return <button type="button" key={item.id} aria-current={active?'page':undefined} onClick={()=>onSelect(item.id)}
+          className={'inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition '+(active?'bg-blue-600 text-white':'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800')}>
+          <Icon className="size-4 shrink-0" aria-hidden/>{item.label}
+        </button>;
+      })}
+    </div>
+  </nav>;
+}
+
+export function SuperAdminHeader({email,onPortal,onSignOut}:{email:string;onPortal:()=>void;onSignOut:()=>void}) {
+  return (
+      <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900 sm:p-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <MaxiNegoLogo size={36} />
+          <div className="min-w-0">
+            <h1 className="text-sm font-bold leading-tight text-slate-900 dark:text-white sm:text-base">MaxiNego | SuperAdmin</h1>
+            <p title={email} className="truncate text-xs text-slate-600 dark:text-slate-400">{email}</p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button type="button" onClick={onPortal} title="Volver al portal" aria-label="Volver al portal principal" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 text-slate-700 dark:border-slate-700 dark:text-slate-300"><ArrowLeft className="size-4" aria-hidden/><span className="hidden sm:inline text-xs font-semibold">Portal</span></button>
+          <ThemeToggle className="!min-h-11 !min-w-11"/>
+          <button type="button" onClick={onSignOut} title="Cerrar sesión" aria-label="Cerrar sesión" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 text-slate-700 hover:text-rose-600 dark:border-slate-700 dark:text-slate-300"><LogOut className="size-4" aria-hidden/><span className="hidden sm:inline text-xs font-semibold">Salir</span></button>
+        </div>
+      </header>
+  );
+}
 
 export const SuperAdminArea: React.FC = () => {
   const { user, signOut } = useAuth();
   const { navigate } = useRouter();
   const [activeSection, setActiveSection] = useState<SuperAdminSection>('dashboard');
+  const [initialQueue,setInitialQueue] = useState<PaymentQueue|undefined>();
+  function selectSection(section:SuperAdminSection,queue?:PaymentQueue) {
+    setInitialQueue(queue);
+    setActiveSection(section);
+    window.scrollTo({top:0,behavior:'instant'});
+  }
 
   // Sincronización canónica inicial al ingresar al área SuperAdmin
   useEffect(() => {
+    if (user?.profile !== 'superadmin') return;
     fetchSuperAdminStores().catch((err) => {
       console.warn('[MAXINEGO SuperAdmin] Error en sincronización inicial:', err);
     });
-  }, []);
+  }, [user?.profile]);
 
   // Guardia de Seguridad Interna: Disponible ÚNICAMENTE para SuperAdmin Global
   if (!user || user.profile !== 'superadmin') {
@@ -80,82 +127,16 @@ export const SuperAdminArea: React.FC = () => {
   }
 
   return (
-    <div className="w-full space-y-6">
-      {/* Barra Superior del Panel SuperAdmin */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs transition-colors">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate('/')}
-            title="Volver al portal"
-            aria-label="Volver al portal principal"
-            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-
-          <MaxiNegoLogo size={40} />
-
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-tight">
-                Panel SuperAdmin Global
-              </h1>
-              <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/40 uppercase">
-                MAXINEGO
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-xs sm:max-w-md mt-0.5">
-              Sesión activa: <strong className="text-slate-700 dark:text-slate-200">{user.email}</strong>
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5 self-end sm:self-auto">
-          <ThemeToggle />
-
-          <button
-            onClick={() => signOut()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 text-xs font-medium border border-slate-200 dark:border-slate-700 transition cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Cerrar Sesión</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Menú de 7 Secciones del SuperAdmin */}
-      <div className="overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
-        <nav
-          className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 min-w-max sm:min-w-0 sm:flex-wrap shadow-xs"
-          aria-label="Menú del SuperAdmin"
-        >
-          {MENU_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeSection === item.id;
-
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveSection(item.id)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
-                  isActive
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70'
-                }`}
-              >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                <span className="hidden md:inline">{item.label}</span>
-                <span className="md:hidden">{item.shortLabel}</span>
-              </button>
-            );
-          })}
-        </nav>
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-3 px-2 py-3 sm:px-5 sm:py-4">
+      <SuperAdminHeader email={user.email} onPortal={()=>navigate('/')} onSignOut={()=>signOut()}/>
+      <div className="sticky top-0 z-30 bg-slate-50 py-1 dark:bg-[#080d1a]">
+        <SuperAdminNavigation activeSection={activeSection} onSelect={selectSection}/>
       </div>
 
       {/* Contenido Dinámico de la Sección Seleccionada */}
-      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-7 shadow-xs transition-colors">
+      <section className={activeSection==='dashboard'?'min-w-0':'min-w-0 rounded-2xl bg-slate-900 border border-slate-800 p-2.5 sm:p-4 shadow-xs text-slate-100'}>
         {activeSection === 'dashboard' && (
-          <SuperAdminDashboard onNavigateSection={(sec) => setActiveSection(sec)} />
+          <SuperAdminDashboard onNavigateSection={selectSection} />
         )}
 
         {activeSection === 'comercios' && <SuperAdminStores />}
@@ -164,7 +145,7 @@ export const SuperAdminArea: React.FC = () => {
 
         {activeSection === 'planes' && <SuperAdminPlans />}
 
-        {activeSection === 'suscripciones' && <SuperAdminSubscriptions />}
+        {activeSection === 'suscripciones' && <SuperAdminSubscriptions key={initialQueue??'all'} initialQueue={initialQueue} />}
 
         {activeSection === 'actividad' && <SuperAdminActivity />}
 

@@ -6,28 +6,29 @@ import { civilDateFromTimestamp, matchesRenewal, subscriptionWorkspace, UPCOMING
 import { ActivityNotice, useActivitySummary } from './ActivitySummary';
 import { PaymentBadge, SubscriptionBadge } from '../SubscriptionBadges';
 import { PaymentHistory, PaymentRefresh, usePaymentLedger } from '../SubscriptionLedger';
+import type { PaymentQueue } from './SuperAdminDashboard';
 import { RenewalDate } from './RenewalDate';
 import { SubscriptionPayments } from './SubscriptionPayments';
 
 const PAGE_SIZE=12;
 const filterStyle='mt-1 min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-2.5 text-base sm:text-sm text-white';
 const countStyle='block text-2xl font-extrabold tabular-nums';
-export const SuperAdminSubscriptions: React.FC = () => {
+export const SuperAdminSubscriptions: React.FC<{initialQueue?:PaymentQueue}> = ({initialQueue}) => {
   const { stores, isLoading, metrics, warning, retry } = useActivitySummary();
   const ledger = usePaymentLedger();
   if (isLoading) return <p role="status" className="text-slate-300">Consultando suscripciones…</p>;
   if (!metrics.activity.storesSynced) return <ActivityNotice warning={warning} retry={retry} />;
-  return <SubscriptionList stores={stores} ledger={ledger} />;
+  return <SubscriptionList stores={stores} ledger={ledger} initialQueue={initialQueue} />;
 };
 
-export function SubscriptionList({ stores, ledger }: {
-  stores: SuperAdminStoreRecord[]; ledger: ReturnType<typeof usePaymentLedger>;
+export function SubscriptionList({ stores, ledger, initialQueue }: {
+  stores: SuperAdminStoreRecord[]; ledger: ReturnType<typeof usePaymentLedger>; initialQueue?:PaymentQueue;
 }) {
   const { today } = useBookingClock();
   const [expandedStoreId, setExpandedStoreId] = useState<string | null>(null);
-  const [onlyPending, setOnlyPending] = useState(false);
+  const [onlyPending, setOnlyPending] = useState(initialQueue==='pending');
   const [statusFilter, setStatusFilter] = useState('todos');
-  const [paymentFilter, setPaymentFilter] = useState<RenewalFilter>('todos');
+  const [paymentFilter, setPaymentFilter] = useState<RenewalFilter>(initialQueue==='proximo'||initialQueue==='vencido'?initialQueue:'todos');
   const [search,setSearch]=useState('');
   const [limit,setLimit]=useState(PAGE_SIZE);
   const [reviewNotice,setReviewNotice]=useState('');

@@ -31,6 +31,7 @@ function AppContent() {
   const pwaStatus = usePWA();
   const isPublicStore = currentRoute.type === 'public_store';
   const isStoreAdmin = currentRoute.type === 'store_admin';
+  const isSuperAdmin = currentRoute.type === 'superadmin';
   if (currentRoute.type === 'legal') return <LegalRouteFallback slug={currentRoute.slug} />;
 
   return (
@@ -44,7 +45,7 @@ function AppContent() {
       } flex flex-col transition-colors`}
     >
       {/* Barra de navegación superior responsive - Excluida en tienda pública y en panel administrativo */}
-      {!isPublicStore && !isStoreAdmin && (
+      {!isPublicStore && !isStoreAdmin && !isSuperAdmin && (
         <Header pwaStatus={pwaStatus} onInstallClick={pwaStatus.install} />
       )}
 
@@ -52,9 +53,9 @@ function AppContent() {
       <OfflineIndicator />
 
       {/* Contenido Dinámico de la Ruta Multi-Tenant */}
-      <main className={isPublicStore || isStoreAdmin ? "flex-1 w-full" : "flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10"}>
+      <main className={isSuperAdmin ? "flex-1 w-full min-w-0" : isPublicStore || isStoreAdmin ? "flex-1 w-full" : "flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10"}>
         <RouteBoundary key={currentRoute.type}>
-          <React.Suspense fallback={<RouteSkeleton kind={isPublicStore ? 'store' : isStoreAdmin ? 'dashboard' : 'page'} />}>
+          <React.Suspense fallback={<RouteSkeleton kind={isPublicStore ? 'store' : (isStoreAdmin || isSuperAdmin) ? 'dashboard' : 'page'} />}>
             {currentRoute.type === 'home' && <PortalHome />}
 
             {currentRoute.type === 'login' && (
@@ -85,7 +86,7 @@ function AppContent() {
       </main>
 
       {/* Pie de página institucional - Excluido en tienda pública y en panel administrativo */}
-      {!isPublicStore && !isStoreAdmin && <Footer />}
+      {!isPublicStore && !isStoreAdmin && !isSuperAdmin && <Footer />}
     </div>
   );
 }
