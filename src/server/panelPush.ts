@@ -20,6 +20,15 @@ export function allowedEndpoint(value: unknown): value is string {
   } catch { return false; }
 }
 
+// A provider acknowledgement does not prove the OS displayed the notice.
+export function classifyPushFailure(error: unknown) {
+  const raw = (error as { statusCode?: unknown } | null)?.statusCode;
+  const status = typeof raw === 'number' && Number.isInteger(raw) && raw >= 400 && raw <= 599 ? raw : null;
+  const outcome = status === 404 || status === 410 ? 'expired' :
+    status !== null && status < 500 && status !== 408 && status !== 429 ? 'rejected' : 'deferred';
+  return { outcome, status };
+}
+
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Vary', 'Authorization');
@@ -82,6 +91,8 @@ export default async function handler(req: any, res: any) {
     if (body.action === 'dispatch') {
       const jobs = await db.rpc('claim_panel_push');
       if (jobs.error) throw jobs.error;
+      const outcomes = { accepted: 0, rejected: 0, expired: 0, deferred: 0, skipped: 0 };
+      const providerStatus: Record<number, number> = {};
       // Bounded concurrency; the lease prevents overlapping workers claiming the same jobs.
       for (let i = 0; i < jobs.data.length; i += 10) {
         await Promise.all(jobs.data.slice(i, i + 10).map(async (job: any) => {
@@ -89,9 +100,9 @@ export default async function handler(req: any, res: any) {
             .eq('id', job.subscription_id).eq('tenant_id', pilotTenant).maybeSingle();
           if (row.error) throw row.error;
           const s = row.data;
-          if (!s || s.tenant_id !== pilotTenant) return finish(job.id);
+          if (!s || s.tenant_id !== pilotTenant) { outcomes.skipped++; return finish(job.id); }
           const access = await verifiedMembership(s.tenant_id, s.user_id, s.member_tenant_id);
-          if (!access || !allowedEndpoint(s.endpoint)) return finish(job.id);
+          if (!access || !allowedEndpoint(s.endpoint)) { outcomes.skipped++; return finish(job.id); }
           try {
             await sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_secret } },
               JSON.stringify({ kind: job.kind, tenant: s.tenant_id, tag: job.id }), {
@@ -99,19 +110,22 @@ export default async function handler(req: any, res: any) {
                 topic: job.id.replaceAll('-', ''),
               });
           } catch (error) {
-            const status = (error as { statusCode?: number })?.statusCode;
-            if (status === 404 || status === 410) {
+            const { outcome, status } = classifyPushFailure(error);
+            outcomes[outcome]++;
+            if (status !== null) providerStatus[status] = (providerStatus[status] ?? 0) + 1;
+            if (outcome === 'expired') {
               const deletion = await db.from('panel_push_subscriptions').delete().eq('tenant_id', pilotTenant).eq('endpoint', s.endpoint);
               if (deletion.error) throw deletion.error;
               return;
             }
-            if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) return finish(job.id);
+            if (outcome === 'rejected') return finish(job.id);
             return; // Timeout/transient error: retry once the lease expires.
           }
+          outcomes.accepted++;
           await finish(job.id);
         }));
       }
-      return res.status(200).json({ processed: jobs.data.length });
+      return res.status(200).json({ processed: jobs.data.length, outcomes, providerStatus });
     }
 
     if (!['status', 'enable', 'disable'].includes(body.action)) return res.status(400).end();

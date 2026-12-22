@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import handler, { allowedEndpoint } from '../src/server/panelPush';
+import handler, { allowedEndpoint, classifyPushFailure } from '../src/server/panelPush';
 
 const tenant = '1d4b2121-1111-4111-8111-111111111111';
 const tag = '1d4b2121-1111-4111-8111-111111111112';
@@ -172,4 +172,14 @@ test('the existing app credential is reused only for the explicitly matching URL
       else process.env[k] = v;
     }
   }
+});
+
+
+test('diagnostics distinguish provider rejection, expiry and retry without exposing responses', () => {
+  assert.deepEqual(classifyPushFailure({ statusCode: 403, body: 'private provider message' }), { outcome: 'rejected', status: 403 });
+  assert.deepEqual(classifyPushFailure({ statusCode: 410 }), { outcome: 'expired', status: 410 });
+  assert.deepEqual(classifyPushFailure({ statusCode: 429 }), { outcome: 'deferred', status: 429 });
+  assert.deepEqual(classifyPushFailure({ statusCode: 503 }), { outcome: 'deferred', status: 503 });
+  assert.deepEqual(classifyPushFailure(new Error('network timeout')), { outcome: 'deferred', status: null });
+  assert.deepEqual(classifyPushFailure({ statusCode: 'unexpected' }), { outcome: 'deferred', status: null });
 });
