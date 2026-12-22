@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import {ChatQrPreview} from './ChatQrPreview';
 import {
   MessageCircle,
   X,
@@ -20,6 +21,7 @@ export interface ChatMessage {
   retryQuery?: string;
   choices?: {id:string;name:string}[];
   action?: 'checkout' | 'booking';
+  previewQR?: boolean;
 }
 
 interface ChatWidgetProps {
@@ -159,9 +161,14 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
   useEffect(() => {
     if (isOpen) {
       scrollToBottom();
-      setTimeout(() => inputRef.current?.focus(), 150);
+
     }
   }, [isOpen, messages, isLoading]);
+  useEffect(()=>{
+    if(!isOpen||window.matchMedia('(pointer: coarse)').matches)return;
+    const timer=window.setTimeout(()=>inputRef.current?.focus(),150);
+    return ()=>window.clearTimeout(timer);
+  },[isOpen]);
 
   // Preguntas sugeridas basadas en el tipo de tienda
   const getSuggestions = () => {
@@ -248,7 +255,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         id: `bot-${Date.now()}`,
         role: 'assistant',
         retryQuery: data.retry === true ? text : undefined,
-        choices, action:data.action==='checkout'||data.action==='booking'?data.action:undefined,
+        choices, previewQR:data.previewQR===true, action:data.action==='checkout'||data.action==='booking'?data.action:undefined,
         content: data.reply || 'Disculpa, no pude procesar la consulta.',
         timestamp: new Date(),
       };
@@ -371,7 +378,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         <div
           role="dialog"
           aria-labelledby="chat-widget-title"
-          className="w-[calc(100vw-2rem)] xs:w-[360px] sm:w-[400px] h-[520px] max-h-[calc(100vh-6rem)] flex flex-col rounded-3xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xl overflow-hidden animate-in zoom-in-95 fade-in duration-200"
+          className="w-[calc(100vw-2rem)] xs:w-[360px] sm:w-[400px] h-[680px] sm:h-[560px] max-h-[calc(100dvh-6rem)] flex flex-col rounded-3xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xl overflow-hidden animate-in zoom-in-95 fade-in duration-200"
         >
           {/* HEADER DEL CHAT */}
           <header
@@ -453,6 +460,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
                     }`}
                   >
                     <RenderMessageContent content={msg.content} isUser={isUser} />
+                    {!isUser&&msg.previewQR&&msg.id===messages[messages.length-1]?.id&&<ChatQrPreview tenantId={storeId} storeName={storeName} services={storeType==='servicios'} onReady={scrollToBottom}/>}
                     {!isUser&&onSelectArticle&&!!msg.choices?.length&&msg.choices.length<=3&&<div className="mt-2 flex flex-wrap gap-1.5">
                       {msg.choices.map(choice=><button type="button" key={choice.id} aria-label={'Ver detalle de '+choice.name} disabled={actionBusy} onClick={()=>void chooseArticle(choice.id)} className="min-h-10 max-w-full rounded-full border border-stone-300 px-3 py-1 text-left text-[11px] font-semibold text-stone-700 dark:border-stone-600 dark:text-stone-200">{choice.name} ↗</button>)}
                     </div>}
@@ -498,21 +506,20 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
             <div ref={messagesEndRef} />
           </div>
 
-          {/* CHIPS DE SUGERENCIAS RÁPIDAS (SOLO SI HAY POCOS MENSAJES Y NO ESTÁ CARGANDO) */}
-          {messages.length <= 2 && !isLoading && (
-            <div className="px-3 py-2 bg-white dark:bg-stone-900 border-t border-stone-100 dark:border-stone-800 flex gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+          {/* Tres preguntas rápidas permanentes, también durante la conversación. */}
+            <div className="px-3 py-2 bg-white dark:bg-stone-900 border-t border-stone-100 dark:border-stone-800 grid grid-cols-3 gap-1.5 shrink-0" aria-label="Preguntas rápidas">
               {getSuggestions().map((sug, i) => (
                 <button
                   key={i}
                   type="button"
                   onClick={() => handleSendMessage(sug)}
-                  className="px-2.5 py-1 rounded-full text-[11px] bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 shrink-0 border border-stone-200 dark:border-stone-700 transition-colors cursor-pointer"
+                  disabled={isLoading}
+                  className="min-h-10 px-1.5 py-1 rounded-xl text-[10px] leading-tight disabled:opacity-50 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 shrink-0 border border-stone-200 dark:border-stone-700 transition-colors cursor-pointer"
                 >
                   {sug}
                 </button>
               ))}
             </div>
-          )}
 
           {/* FOOTER / INPUT */}
           <footer className="p-3 bg-white dark:bg-stone-900 border-t border-stone-200/80 dark:border-stone-800 shrink-0">

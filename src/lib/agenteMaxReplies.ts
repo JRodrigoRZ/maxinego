@@ -1,5 +1,6 @@
 import { checkoutPayments } from './checkoutOptions.js';
 import { productPricing } from './productPricing.js';
+import { readShipping, shippingSettingsError } from './shipping.js';
 
 export function normalizeChat(text:string) {
   return text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -30,21 +31,56 @@ export function deliveryQuestion(query:string) {
   return /\b(?:delivery|envio|envios|domicilio|retiro|contraentrega)\b/.test(normalizeChat(query));
 }
 
-// Solo enumerar opciones, nunca trasladar imágenes, cuentas ni datos bancarios al modelo o al chat.
-export function paymentAvailability(settings:unknown,services:boolean,guide:string) {
+// Las consultas de cobro se contestan con datos de la tienda, no con el modelo.
+export function qrImageTarget(settings:unknown):string {
+  const value=settings as {qrSimple?:boolean;qrImageUrl?:unknown}|null;
+  if(value?.qrSimple!==true||typeof value.qrImageUrl!=='string')return '';
+  const url=value.qrImageUrl.trim();
+  return /^https:\/\/[^\s]+$/i.test(url)||/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(url)?url:'';
+}
+export function wantsQR(query:string) {
+  const text=normalizeChat(query);
+  return /\bqr\b/.test(text)&&!paymentProofQuestion(query)&&!/\b(?:no quiero|no deseo|no puedo|sin) (?:pagar (?:con |por )?)?qr\b/.test(text);
+}
+export function paymentProofQuestion(query:string) {
+  return /\b(?:ya pague|he pagado|pago realizado|te pague|te transferi|adjunto comprobante|envie el comprobante|comprobante de pago|enviar (?:el |mi )?comprobante|confirma(?:r|me)? (?:mi |el )?pago)\b/.test(normalizeChat(query));
+}
+export function paymentAvailability(settings:unknown,services:boolean,guide:string,query='',storeName='') {
+  const name=cleanChatText(storeName,80);
   const valid=settings&&typeof settings==='object'&&!Array.isArray(settings)?settings as Record<string,unknown>:null;
   const verified=valid&&typeof valid.qrSimple==='boolean'&&typeof valid.bankTransfer==='boolean'&&typeof valid.cashOnDelivery==='boolean'&&(valid.qrImageUrl==null||typeof valid.qrImageUrl==='string');
   const options=verified?checkoutPayments({
-    qrSimple:valid.qrSimple===true,
-    qrImageUrl:typeof valid.qrImageUrl==='string'?valid.qrImageUrl:null,
+    qrSimple:!!qrImageTarget(valid),
+    qrImageUrl:qrImageTarget(valid),
     bankTransfer:valid.bankTransfer===true,cashOnDelivery:valid.cashOnDelivery===true,
   }):['acordado'];
   const labels:Record<string,string>={qr:'QR',transferencia:'transferencia bancaria',contra_entrega:'efectivo contra entrega'};
   const real=options.filter(o=>o in labels).map(o=>labels[o]);
   if(!real.length) return (services
     ? 'No hay métodos de pago específicos confirmados en esta tienda. Consulta con el profesional antes de pagar.'
-    : verified?'No hay métodos específicos configurados; el pago se coordina con el comercio mediante la opción acordada.':'No pude confirmar métodos de pago específicos en esta tienda. Revisa las opciones disponibles con el comercio.')+'\n\n'+guide;
-  return '¡Claro! 😊 '+(services?'Métodos publicados por el comercio: ':'Métodos habilitados en esta tienda: ')+real.join(', ')+'.\n\n'+guide;
+    : verified?'No hay métodos específicos configurados; el pago se coordina con el comercio.':'No pude confirmar métodos de pago específicos en esta tienda.')+(guide?'\n\n'+guide:'');
+  if(wantsQR(query)){
+    if(!options.includes('qr'))return 'Por ahora no hay un QR habilitado aquí. '+(real.length?'Podés pagar mediante '+real.join(' o ')+'.':'')+' ¿Querés consultar otra opción?';
+    return services
+      ? '¡Sí! 😊 El profesional acepta QR. Te muestro el código publicado; antes de pagar coordiná el importe y la confirmación de tu cita con el profesional.'
+      : ( /\b(?:muestra|muestrame|dame|pasame|manda|mandame|envia|enviame)\b/.test(normalizeChat(query))?'¡Claro! Acá tenés el QR '+(name?'de '+name:'del comercio')+'. ':'¡Sí! 😊 '+(name?'En '+name+' aceptamos pagos por QR. ':'Aceptamos pagos por QR. '))+'Confirmá tu pedido para conocer el importe exacto. Después enviá tu pedido y adjuntá el comprobante por WhatsApp. ¿Qué te gustaría pedir?';
+  }
+  return '¡Claro! 😊 '+(services?'Métodos publicados por el comercio: ':'Podés pagar con ')+real.join(', ')+'.'+(guide?'\n\n'+guide:services?' ¿Querés consultar algún servicio?':' ¿Cuál te queda más cómodo?');
+}
+export function canPreviewQR(settings:unknown,query:string) {
+  const value=settings as Record<string,unknown>|null;
+  return wantsQR(query)&&!!qrImageTarget(settings)&&typeof value?.bankTransfer==='boolean'&&typeof value?.cashOnDelivery==='boolean';
+}
+export function deliveryAvailability(settings:unknown,services:boolean,storeName='') {
+  const name=cleanChatText(storeName,80);
+  if(services)return 'Para los servicios profesionales, consultá directamente si ofrecen atención a domicilio. ¿Querés conocer los servicios disponibles?';
+  if(settings==null||settings&&typeof settings==='object'&&!Array.isArray(settings)&&(Object.keys(settings).length===0||(settings as Record<string,unknown>).offersShipping===false))
+    return (name?'En '+name+' por ahora no tenemos envío a domicilio habilitado.':'Por ahora no tenemos envío a domicilio habilitado.')+' Podés retirar tu pedido en la tienda. ¿Te gustaría que te recomiende algo para llevar?';
+  if(shippingSettingsError(settings))return 'No pude confirmar el servicio de envío a domicilio. Consultá con el comercio antes de hacer tu pedido. ¿Te ayudo a elegir algo del catálogo?';
+  const shipping=readShipping(settings);
+  const cost=shipping.shippingType==='free'?'El envío es gratuito.':'El costo de envío publicado es Bs '+shipping.fixedCost.toFixed(2)+(shipping.minOrderAmount>0?' (gratis desde Bs '+shipping.minOrderAmount.toFixed(2)+')':'')+'.';
+  const limits=[shipping.minDeliveryAmount>0?'Pedido mínimo a domicilio: Bs '+shipping.minDeliveryAmount.toFixed(2)+'.':'',shipping.maxOrderAmount>0?'Pedido máximo a domicilio: Bs '+shipping.maxOrderAmount.toFixed(2)+'.':''].filter(Boolean).join(' ');
+  return '¡Sí! 😊 '+(name?'En '+name+' tenemos envío a domicilio. ':'Tenemos envío a domicilio. ')+cost+(limits?' '+limits:'')+' Repartimos '+shipping.availableDays.join(', ')+' de '+shipping.availableHours+'. El carrito confirma si tu pedido cumple las condiciones y el horario. ¿Qué te gustaría pedir?';
 }
 
 export type ChatArticle={name:string;price?:number;attributes?:Record<string,unknown>;category_id?:string;description?:string};

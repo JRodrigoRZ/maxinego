@@ -44,7 +44,7 @@ test('La API aplica el plan leído de la tienda antes de procesar el mensaje', a
   shop = {...shop,plan_id:'pro'};
   const allowed = await ask();
   assert.equal(allowed.code,200);
-  assert.match(allowed.body.reply,/carrito/);
+  assert.match(allowed.body.reply,/No pude confirmar métodos de pago/);assert.equal(allowed.body.previewQR,false);
   shop = {...shop,status:'inactivo'};
   assert.equal((await ask()).code,403);
   assert.equal(queries,3);

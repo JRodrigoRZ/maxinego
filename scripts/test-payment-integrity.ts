@@ -69,7 +69,7 @@ test('Lecturas estrictas, escrituras con versión y eliminación de QR verificad
   assert.equal((await api.saveStoreScheduledOrders(tenant, schedule.value, schedule.version)).success, true);
 });
 
-test('El chat guía al carrito sin divulgar QR ni simular confirmaciones', async t => {
+test('El chat distingue consultas y confirmación sin divulgar destinos al modelo', async t => {
   let context = '';
   process.env.GEMINI_API_KEY = 'test';
   t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
@@ -90,13 +90,13 @@ test('El chat guía al carrito sin divulgar QR ni simular confirmaciones', async
   }});
   for (const message of ['Hola', '¿Puedo pagar por QR?', 'Confirmar el pedido']) {
     const reply = await request(message);
-    assert.match(reply,/carrito/);
+    assert.match(reply,message==='Hola'?/información confirmada/:message.includes('QR')?/aceptamos pagos por QR/i:/carrito/);
     assert.doesNotMatch(reply,/anotado|https:|data:image/);
   }
   assert.match(context,/sin oferta/);
   assert.doesNotMatch(context,/store\.invalid|QR o Efectivo|queda anotado/);
   delete process.env.GEMINI_API_KEY;
-  assert.match(await request('QR'),/carrito/);
+  assert.match(await request('QR'),/aceptamos pagos por QR/i);
 });
 
 test('El chat busca en todas las páginas y distingue selección, interrupción, fallo y catálogo vacío', async t => {

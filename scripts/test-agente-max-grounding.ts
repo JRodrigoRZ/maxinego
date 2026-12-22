@@ -20,7 +20,7 @@ test('Consultas informativas no son operaciones ni divulgan información de cobr
 });
 test('API: menú y precios por tenant, pagos leídos del comercio, sin depender de Gemini ni escribir datos',async t=>{
  const stores:any={
-  [a]:{id:a,name:'Restaurante A',slug:'restaurante-a',status:'activo',plan_id:'pro',store_type:'restaurante',payment_settings:{qrSimple:true,qrImageUrl:hidden,bankTransfer:true,cashOnDelivery:false}},
+  [a]:{id:a,name:'Restaurante A',slug:'restaurante-a',status:'activo',plan_id:'pro',store_type:'restaurante',payment_settings:{qrSimple:true,qrImageUrl:hidden,bankTransfer:true,cashOnDelivery:false},shipping:{offersShipping:true,shippingType:'fixed',fixedCost:10,minOrderAmount:100,minDeliveryAmount:20,maxOrderAmount:0,availableDays:['Lunes'],availableHours:'11:00 a 20:00'}},
   [b]:{id:b,name:'Servicios B',slug:'servicios-b',status:'activo',plan_id:'pro',store_type:'servicios',payment_settings:{qrSimple:false,bankTransfer:false,cashOnDelivery:false}}
  };
  const products:any={
@@ -47,10 +47,15 @@ test('API: menú y precios por tenant, pagos leídos del comercio, sin depender 
  let r=await ask(a,'¿Cuál es el menú disponible?');assert.match(r.reply,/Pollito crunch — Bs\. 25/);assert.match(r.reply,/Tuna — Bs\. 28/);assert.match(r.reply,/Bandejas/);assert.doesNotMatch(r.reply,/Valoración nutricional/);
  r=await ask(a,'¿Cuánto cuesta Pollito crunch?');assert.match(r.reply,/Pollito crunch — Bs\. 25/);assert.doesNotMatch(r.reply,/Tuna/);assert.deepEqual(r.choices,[{id:'p1',name:'Pollito crunch'}]);
  r=await ask(a,'Quiero pedir Tuna');assert.match(r.reply,/Tuna — Bs\. 28/);assert.deepEqual(r.choices,[{id:'p2',name:'Tuna'}]);
- r=await ask(a,'¿Cuáles son los métodos de pago?');assert.match(r.reply,/QR, transferencia bancaria/);assert.equal(r.action,'checkout');assert.doesNotMatch(r.reply,/efectivo|private\.invalid|untrusted\.invalid/);
+ r=await ask(a,'¿Cuáles son los métodos de pago?');assert.match(r.reply,/QR, transferencia bancaria/);assert.equal(r.action,undefined);assert.doesNotMatch(r.reply,/efectivo|private\.invalid|untrusted\.invalid/);
  r=await ask(b,'¿Qué servicios ofrecen?');assert.match(r.reply,/Valoración nutricional — Bs\. 100 · 45 min/);assert.match(r.reply,/Profesional B/);assert.doesNotMatch(r.reply,/Pollito/);
- r=await ask(b,'¿Métodos de pago?');assert.match(r.reply,/No hay métodos de pago específicos confirmados/);assert.equal(r.action,'booking');
- r=await ask(a,'Muéstrame el QR');assert.match(r.reply,/carrito/);assert.doesNotMatch(r.reply,/private\.invalid/);
+ r=await ask(b,'¿Métodos de pago?');assert.match(r.reply,/No hay métodos de pago específicos confirmados/);assert.equal(r.action,undefined);
+ r=await ask(a,'Muéstrame el QR');assert.match(r.reply,/importe exacto/);assert.equal(r.previewQR,true);assert.doesNotMatch(r.reply,/private\.invalid/);
+ r=await ask(a,'¿Cómo puedo pagar por QR?');assert.match(r.reply,/aceptamos pagos por QR/i);assert.equal(r.previewQR,true);assert.equal(r.action,undefined);assert.doesNotMatch(r.reply,/private\.invalid/);
+ r=await ask(a,'¿Tienen envío a domicilio?');assert.match(r.reply,/tenemos envío a domicilio/i);assert.match(r.reply,/Bs 10.00/);assert.match(r.reply,/gratis desde Bs 100.00/);assert.equal(r.action,undefined);
+ r=await ask(a,'¿Cuánto cuesta el envío?');assert.match(r.reply,/Bs 10.00/);
+ r=await ask(a,'Ya pagué por QR');assert.match(r.reply,/no repitas el pago/);assert.equal(r.previewQR,undefined);
+ r=await ask(b,'Muéstrame el QR');assert.equal(r.previewQR,false);assert.doesNotMatch(r.reply,/private\.invalid/);
  r=await ask(a,'Quiero cancelar');assert.match(r.reply,/QR, transferencia bancaria/);assert.equal(r.action,'checkout');
  r=await ask(a,'Cancelar el pedido');assert.match(r.reply,/Si deseas anular/);assert.match(r.reply,/No he modificado/);
  failure=true;r=await ask(a,'¿Cuál es el menú disponible?');assert.equal(r.retry,true);assert.doesNotMatch(r.reply,/Pollito|no hay artículos/);
