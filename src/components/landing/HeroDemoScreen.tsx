@@ -135,7 +135,9 @@ export function HeroDemoScreen({ paused, reduced }: { paused: boolean; reduced: 
             <img key={captureSlug} src={`/assets/demo-screens/${captureSlug}.webp`}
               alt={incoming ? '' : `Captura de la página de inicio de ${captureName}`}
               aria-hidden={incoming || undefined} width={832} height={528}
-              loading={incoming ? 'eager' : 'lazy'} decoding="async"
+              loading="eager"
+              fetchPriority={captureIndex === 0 && !incoming ? 'high' : 'auto'}
+              decoding="async"
               data-hero-capture-layer={incoming ? pending?.phase : 'visible'}
               className="hero-demo-screen__capture absolute inset-0 h-full w-full object-cover"
               onLoad={incoming ? event => { void reveal(event.currentTarget, captureIndex); } : undefined}
