@@ -1,3 +1,4 @@
+import {isSushiBillCoverage} from '../lib/sushiBillCatalog';
 import { CatalogNotice, useCatalogList } from './CatalogRead';
 import { whatsappNumber } from '../lib/orderContact';
 import { staffForService } from '../lib/serviceAssignments';
@@ -381,7 +382,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     const target = products.find(p => p.id === hash.slice(6));
     if (target) {
       openedLink.current = tenant + hash;
-      setSelectedProduct(target);
+      if(!isSushiBillCoverage(target.tenant_id,target))setSelectedProduct(target);
     }
   }, [tenant, catalog.ready, products]);
 
@@ -456,7 +457,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
 
   // Manejadores del Carrito (Canasta acumulativa)
   const handleAddToCart = (item: CartItem, openDrawer: boolean = false) => {
-    if (!store) return;
+    if (!store||products.some(p=>p.id===item.productId&&isSushiBillCoverage(store.id,p))) return;
     setCartItems((prev) => {
       // Verificar si ya existe el mismo producto con idénticas opciones y variantes
       const existingIndex = prev.findIndex(
@@ -564,7 +565,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     if (!store) return false;
     const rows=await catalog.reload();
     const product=rows?.find(p=>p.id===id&&p.tenant_id===store.id&&p.status==='activo'&&p.is_available===true);
-    if (!product) return false;
+    if (!product||isSushiBillCoverage(store.id,product)) return false;
     if (isTirceStorefront(store, import.meta.env.VITE_DISABLE_TIRCE_CUSTOM_VIEW === 'true')) {
       if (!listTirceServices(store.id,[product]).length || directoryState!=='ready' || !staffForService(product,professionals).length) return false;
       handleRequestAppointment(product.id);
@@ -1247,7 +1248,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
 
       <React.Suspense fallback={<div role="status" className="fixed bottom-6 left-1/2 z-[100] -translate-x-1/2 rounded-xl bg-slate-900 px-5 py-3 text-sm text-white">Cargando…</div>}>
       {/* MODAL: DETALLE DEL PRODUCTO */}
-      {selectedProduct && (
+      {selectedProduct && !isSushiBillCoverage(store.id,products.find(p=>p.id===selectedProduct.id)??selectedProduct) && (
         <ProductDetailModal
           product={products.find(p => p.id === selectedProduct.id) ?? selectedProduct}
           storeType={store.store_type}

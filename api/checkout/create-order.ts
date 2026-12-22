@@ -1,3 +1,4 @@
+import {isSushiBillCoverage} from '../../src/lib/sushiBillCatalog.js';
 import { deliveryTerms, matchesQuote, promoTerms, type OrderQuote } from '../../src/lib/orderQuote.js';
 import { deliveryQuote, readShipping, shippingError } from '../../src/lib/shipping.js';
 import { cartAmounts, couponDiscount, discountError, extraName, extrasError, productPricing, unitWithExtras } from '../../src/lib/productPricing.js';
@@ -303,6 +304,10 @@ export default async function handler(req: any, res: any) {
         success: false,
         error: 'Uno o más productos no se encuentran disponibles.',
       });
+    }
+
+    if ((dbProducts||[]).some((product:any)=>isSushiBillCoverage(tenantId,product))) {
+      return res.status(400).json({success:false,error:'Hot roll y Avocado roll son coberturas. Retira la cobertura independiente y selecciónala dentro de una bandeja.'});
     }
 
     // Cálculo canónico del subtotal server-side. El precio base y los recargos

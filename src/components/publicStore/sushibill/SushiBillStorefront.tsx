@@ -1,14 +1,15 @@
 import { whatsappNumber } from '../../../lib/orderContact';
 import { productPricing } from '../../../lib/productPricing';
 import { History, MessageCircle, ShoppingBag, MapPin, Clock, Facebook, Instagram, Youtube, Video } from 'lucide-react';
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
+import {SUSHIBILL_ID,isSushiBillCoverage} from '../../../lib/sushiBillCatalog';
+export {SUSHIBILL_ID} from '../../../lib/sushiBillCatalog';
 import {calculateScheduleStatus} from '../../../lib/storeAdminService';
 import {useBookingClock} from '../../../lib/useBookingClock';
 import type { Category, Product, Store, StoreProfileSettings, StoreScheduleDay, StoreShippingSettings } from '../../../types';
 import sushiIllustration from './roll.svg';
 import './sushibill.css';
 
-export const SUSHIBILL_ID = 'b5acd910-fdbf-4b3e-aec6-7c8ffc65fb4f';
 export const isSushiBill = (store: Store) =>
   store.id === SUSHIBILL_ID && store.slug === 'sushibill' &&
   store.status === 'activo' && store.store_type === 'restaurante' &&
@@ -63,7 +64,7 @@ const go = (key: string) => document.getElementById(key)?.scrollIntoView({ block
 
 export function SushiBillStorefront({ products, categories, logo, whatsapp, cartCount, onCart, onOrders, onProduct, profile, schedule=[], shipping, banners, stories, highlights, promotions, location, install }: Props) {
   const groups = sushiBillMenu(products, categories);
-  const extras = groups.find(group => group.key === 'extras')?.items.filter(p => p.attributes?.sushiBillCoverage === true) ?? [];
+  const extras = groups.find(group => group.key === 'extras')?.items.filter(p => isSushiBillCoverage(p.tenant_id,p)) ?? [];
   const number = whatsappNumber(whatsapp);
   const wa = number ? 'https://wa.me/' + number : '';
   const quoteUrl=wa?wa+'?text='+encodeURIComponent('Hola SushiBill, quisiera cotizar un envío a domicilio.'): '';
@@ -72,14 +73,28 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
   const clock=useBookingClock();
   const status=calculateScheduleStatus(schedule,clock);
   const [active,setActive]=useState('bandejas');
+  const navRef=useRef<HTMLElement>(null);
+  const sectionKeys=groups.map(g=>g.key).join(',');
   useEffect(()=>{
-    const observer=new IntersectionObserver(entries=>{
-      const visible=entries.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top);
-      if(visible[0])setActive(visible[0].target.id.replace('sbill-',''));
-    },{rootMargin:'-75px 0px -55% 0px'});
-    for(const key of groups.map(g=>g.key)){const el=document.getElementById('sbill-'+key);if(el)observer.observe(el);}
-    return()=>observer.disconnect();
-  },[groups.map(g=>g.key).join(',')]);
+    let frame=0;
+    function refresh() {
+      frame=0;
+      const keys=sectionKeys.split(',').filter(Boolean);
+      if(!keys.length)return;
+      const marker=(navRef.current?.getBoundingClientRect().height??64)+16;
+      let current=keys[0];
+      for(const key of keys){
+        const section=document.getElementById('sbill-'+key);
+        if(section&&section.getBoundingClientRect().top<=marker)current=key;
+      }
+      setActive(current);
+    }
+    function measure(){if(!frame)frame=requestAnimationFrame(refresh);}
+    window.addEventListener('scroll',measure,{passive:true});
+    window.addEventListener('resize',measure);
+    measure();
+    return()=>{window.removeEventListener('scroll',measure);window.removeEventListener('resize',measure);if(frame)cancelAnimationFrame(frame);};
+  },[sectionKeys]);
   const socials=[{name:'Facebook',raw:profile?.socials?.facebook,host:'facebook.com',icon:Facebook},{name:'Instagram',raw:profile?.socials?.instagram,host:'instagram.com',icon:Instagram},{name:'TikTok',raw:profile?.socials?.tiktok,host:'tiktok.com',icon:Video},{name:'YouTube',raw:profile?.socials?.youtube,host:'youtube.com',icon:Youtube}].flatMap(s=>{
     if(!s.raw?.trim())return [];
     try {
@@ -115,7 +130,7 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
       </div>
     </div>
     <main className="sbill-body sbill-wrap" id="sbill-carta">
-      <nav className="sbill-nav" aria-label="Secciones de la carta">
+      <nav ref={navRef} className="sbill-nav" aria-label="Secciones de la carta">
         {groups.map(s => <button type="button" key={s.key} aria-pressed={active===s.key} onClick={() => {setActive(s.key);go('sbill-' + s.key);}}>{s.tab}</button>)}
         <button type="button" onClick={()=>go('sbill-pedidos')}>Contacto</button>
       </nav>
@@ -140,7 +155,7 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
             {p.image_url && <img src={p.image_url} alt="" width="56" height="56" loading="lazy" />}
             <div className="sbill-details"><h3>{p.name}</h3>{p.description && <p>{p.description}</p>}</div>
             <div className="sbill-price"><strong>{money(productPricing(p).price)}</strong>
-            {p.attributes?.sushiBillCoverage !== true &&
+            {!isSushiBillCoverage(p.tenant_id,p) &&
               <button type="button" onClick={() => onProduct(p)} aria-label={`Elegir ${p.name}`}>Elegir</button>}</div>
           </article>)}
         </div>
