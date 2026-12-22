@@ -3,12 +3,13 @@ import { CheckCircle2, Clock, RefreshCw, XCircle } from 'lucide-react';
 import { PaymentBadge } from './SubscriptionBadges';
 import { useBookingClock } from '../lib/useBookingClock';
 import { bookingClock } from '../lib/bookingTime';
+import { expectedCyclePrice } from '../lib/subscriptionWorkspace';
 import { listPayments, renewalByStore, renewalPreview, reportPayment, reviewPayment } from '../lib/subscriptionPayments';
 import type { PaymentInput, SubscriptionPayment } from '../lib/subscriptionPayments';
 import type { PlanBillingCycle } from '../types';
 
 const inputStyle = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white';
-const button = 'rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+const button = 'min-h-11 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 const money = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const day = (date: string) => date.split('-').reverse().join('/');
 const badges = {
@@ -74,12 +75,14 @@ function Decision({ payment, ledger }: { payment: SubscriptionPayment; ledger: L
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const lock = useRef(false);
   function choose(next: typeof mode) {
     setChecked(false); setError(''); setReason(''); setMode(next);
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!mode || busy) return;
+    if (!mode || busy || lock.current || ledger.loading || ledger.error) return;
+    lock.current=true;
     setBusy(true); setError('');
     try {
       ledger.accept(await reviewPayment(payment, mode === 'verified'
@@ -87,17 +90,18 @@ function Decision({ payment, ledger }: { payment: SubscriptionPayment; ledger: L
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo confirmar la revisión.');
       void ledger.refresh();
-    } finally { setBusy(false); }
+    } finally { lock.current=false; setBusy(false); }
   }
   if (!mode) return (
     <div className="flex flex-wrap gap-2">
-      <button type="button" className={button + ' bg-emerald-700 text-white'} onClick={() => choose('verified')}>Verificar abono</button>
-      <button type="button" className={button + ' border border-rose-400/60 text-rose-300'} onClick={() => choose('rejected')}>Rechazar</button>
+      <button type="button" className={button + ' bg-emerald-700 text-white'} disabled={ledger.loading||ledger.error} onClick={() => choose('verified')}>Verificar abono</button>
+      <button type="button" className={button + ' border border-rose-400/60 text-rose-300'} disabled={ledger.loading||ledger.error} onClick={() => choose('rejected')}>Rechazar</button>
     </div>
   );
   const approving = mode === 'verified';
   const previous = ledger.renewals.get(payment.tenant_id)?.renewal_on;
   const next = approving ? renewalPreview(today, payment.cycle) : null;
+  const expected = expectedCyclePrice(payment.plan_id,payment.cycle);
   return (
     <form onSubmit={submit} className="space-y-3 border-t border-slate-700 pt-3">
       {next && (
@@ -108,6 +112,7 @@ function Decision({ payment, ledger }: { payment: SubscriptionPayment; ledger: L
           )}
         </div>
       )}
+      {approving && expected!==null && payment.amount!==expected && <p className="rounded-lg bg-amber-950/60 p-3 text-sm text-amber-200">El importe reportado es distinto del precio de referencia del ciclo (Bs {money.format(expected)}). Revisá antes de confirmar; no se modifica el monto automáticamente.</p>}
       {approving ? (
         <label className="flex items-start gap-2 text-sm text-slate-200">
           <input type="checkbox" className="mt-1" checked={checked} required disabled={busy}
@@ -137,10 +142,12 @@ export function PaymentHistory({ ledger, tenantId, review = false }: {
   ledger: Ledger; tenantId: string; review?: boolean;
 }) {
   const rows = ledger.rows.filter(row => row.tenant_id === tenantId);
+  if(review) rows.sort((a,b)=>a.status==='pending'&&b.status==='pending' ? a.reported_at.localeCompare(b.reported_at) : a.status==='pending'?-1:b.status==='pending'?1:b.reported_at.localeCompare(a.reported_at));
   if (!rows.length) return ledger.loading || ledger.error ? null :
     <p className="text-sm opacity-75">Todavía no hay pagos reportados.</p>;
   return (
     <div className="space-y-3" aria-live="polite">
+      {(ledger.loading||ledger.error)&&<p className="text-xs text-slate-400">Historial anterior, pendiente de actualizar.</p>}
       {rows.map(row => {
         const badge = badges[row.status];
         const Icon = badge.icon;
@@ -152,7 +159,8 @@ export function PaymentHistory({ ledger, tenantId, review = false }: {
                 <Icon className="size-3.5" /> {badge.label}
               </span>
             </div>
-            <p>Pago del {day(row.paid_on)} · Plan {row.plan_id.toUpperCase()} · Ciclo {row.cycle}</p>
+            <p>Abono bancario del {day(row.paid_on)} · Plan {row.plan_id.toUpperCase()} · Ciclo {row.cycle}</p>
+            {review&&Number.isFinite(Date.parse(row.reported_at))&&<p className="text-xs opacity-80">Reportado el {day(bookingClock(Date.parse(row.reported_at)).today)} a las {bookingClock(Date.parse(row.reported_at)).time} (Bolivia){row.status==='pending'&&Date.now()-Date.parse(row.reported_at)>=86400000&&<span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900">24 h o más por revisar</span>}</p>}
             <p className="break-all">Referencia bancaria <strong className="font-mono">{row.reference}</strong></p>
             {row.reviewed_at && <p className="opacity-80">Revisión del {day(bookingClock(Date.parse(row.reviewed_at)).today)}</p>}
             {row.period_started_on && <p>Período pagado desde el <time dateTime={row.period_started_on}>{day(row.period_started_on)}</time></p>}
@@ -218,7 +226,7 @@ function StoreLedger({ tenantId, plan }: SubscriptionProps) {
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <form onSubmit={submit} className={card} onChange={() => { setSent(false); setError(''); }}>
           <h3 className="font-bold">Reportar un pago</h3>
-          <p className="text-sm opacity-80">Ingresa los datos de un abono ya realizado a Maxinego. El equipo comprobará el movimiento en el banco. El ciclo se cuenta desde la fecha del pago. Este formulario no realiza cobros.</p>
+          <p className="text-sm opacity-80">Ingresa los datos de un abono ya realizado a Maxinego. El equipo comprobará el movimiento en el banco. El período pagado comienza cuando el equipo confirma el abono, según la hora de Bolivia. Este formulario no realiza cobros.</p>
           <fieldset disabled={busy} className="grid gap-3 text-sm font-medium sm:grid-cols-2">
             <label>Fecha del pago
               <input className={inputStyle} type="date" max={bookingClock().today} required value={form.paidOn}

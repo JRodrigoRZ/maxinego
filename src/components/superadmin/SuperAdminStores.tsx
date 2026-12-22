@@ -40,6 +40,7 @@ import { ActivityNotice, ActivityValue, useActivitySummary } from './ActivitySum
 import { ownerPhoneLabel, registrationPhone } from '../../lib/ownerContact';
 import { useOwnerPhones } from './useUserDirectory';
 import { RenewalDate } from './RenewalDate';
+import { civilDateFromTimestamp } from '../../lib/subscriptionWorkspace';
 import { PaymentBadge, SubscriptionBadge, useVerifiedSummary } from '../SubscriptionBadges';
 import { useBookingClock } from '../../lib/useBookingClock';
 import { PaymentHistory, PaymentRefresh, usePaymentLedger } from '../SubscriptionLedger';
@@ -1268,10 +1269,12 @@ function StorePaymentDetail({ store, synced }: { store: SuperAdminStoreRecord; s
           </div>
         </div>
         <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-          <span className="text-[10px] text-slate-500 block">Inicio</span>
-          <span className="font-mono text-slate-300 text-[11px]">
-            {subscription.startDate}
-          </span>
+          <span className="text-[10px] text-slate-400 block">Alta del comercio</span>
+          <RenewalDate date={civilDateFromTimestamp(store.created_at)} />
+        </div>
+        <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+          <span className="text-[10px] text-slate-400 block">Inicio del período pagado</span>
+          {ledger.loading ? 'Consultando…' : ledger.error ? 'No disponible' : <RenewalDate date={ledger.renewals.get(tenantId)?.period_started_on ?? null} />}
         </div>
         <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
           <span className="text-[10px] text-slate-500 block">Renovación</span>
