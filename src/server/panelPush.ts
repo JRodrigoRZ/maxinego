@@ -1,3 +1,4 @@
+import { isTirceTrialOpen, TIRCE_TRIAL_DELAY, TIRCE_TRIAL_EVENT, TIRCE_TRIAL_SLUG } from '../lib/panelTirceTrial.js';
 import { createClient } from '@supabase/supabase-js';
 import { sendNotification } from 'web-push';
 import { timingSafeEqual } from 'node:crypto';
@@ -54,7 +55,11 @@ export default async function handler(req: any, res: any) {
   if (!token) return res.status(401).end();
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).end();
-  if (body.action !== 'dispatch' && body.tenant !== pilotTenant) return res.status(403).end();
+  const manualTrial = body.action === 'tirce_trial';
+  const trialDevice = process.env.PANEL_TIRCE_TRIAL_SUBSCRIPTION_ID;
+  if (manualTrial && (!trialDevice || !uuid.test(trialDevice) || !isTirceTrialOpen(process.env.VITE_TIRCE_PUSH_TRIAL_WINDOW) ||
+      typeof body.tenant !== 'string' || !uuid.test(body.tenant) || !allowedEndpoint(body.endpoint))) return res.status(403).end();
+  if (body.action !== 'dispatch' && !manualTrial && body.tenant !== pilotTenant) return res.status(403).end();
   const db = createClient(url, role, { auth: { persistSession: false, autoRefreshToken: false } });
   // The browser can only subscribe its own authenticated account. A global
   // administrator uses their existing active role, never a merchant's identity.
@@ -88,6 +93,54 @@ export default async function handler(req: any, res: any) {
     const pilot = await db.from('stores').select('id').eq('id', pilotTenant)
       .eq('slug', PANEL_PUSH_PILOT_SLUG).eq('status', 'inactivo').maybeSingle();
     if (pilot.error || pilot.data?.id !== pilotTenant) return res.status(503).json({ error: 'Piloto Web Push no disponible.' });
+    if (manualTrial) {
+      const user = auth?.data.user?.id;
+      if (!user || user !== process.env.SUPERADMIN_AUTH_USER_ID?.trim().toLowerCase()) return res.status(403).end();
+      const shop = await db.from('stores').select('id').eq('slug', TIRCE_TRIAL_SLUG).eq('id', body.tenant)
+        .in('status', ['activo','prueba']).maybeSingle();
+      if (shop.error) throw shop.error;
+      if (!shop.data) return res.status(403).end();
+      const sub = await db.from('panel_push_subscriptions').select('id,endpoint,p256dh,auth_secret,member_tenant_id')
+        .eq('id', trialDevice).eq('tenant_id', pilotTenant).eq('endpoint', body.endpoint).eq('user_id', user).maybeSingle();
+      if (sub.error) throw sub.error;
+      if (!sub.data) return res.status(404).json({ error: 'Este navegador no está inscrito en el Laboratorio.' });
+      const s = sub.data;
+      const globalRole = async () => db.from('store_users').select('id').eq('tenant_id', s.member_tenant_id)
+        .eq('user_id', user).eq('role', 'superadmin').eq('is_active', true).maybeSingle();
+      const approved = await globalRole();
+      if (approved.error) throw approved.error;
+      if (!approved.data) return res.status(403).end();
+      // A single-attempt marker tied to the existing Lab device. It never
+      // creates an order or enters the dispatcher (its lease never falls due
+      // before expiry). The existing UNIQUE constraint prevents double-clicks.
+      const marker = await db.from('panel_push_jobs').insert({
+        subscription_id: s.id, kind: 'order', event_id: TIRCE_TRIAL_EVENT,
+        attempts: 3, available_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+      }).select('id').single();
+      if (marker.error?.code === '23505') return res.status(409).json({ error: 'Este navegador ya usó su único envío de prueba.' });
+      if (marker.error || !marker.data) throw marker.error;
+      await new Promise(resolve => setTimeout(resolve, TIRCE_TRIAL_DELAY));
+      const [stillApproved, stillSubscribed] = await Promise.all([
+        globalRole(),
+        db.from('panel_push_subscriptions').select('id').eq('id', s.id).eq('tenant_id', pilotTenant)
+          .eq('user_id', user).eq('endpoint', s.endpoint).maybeSingle(),
+      ]);
+      if (stillApproved.error || stillSubscribed.error) throw stillApproved.error ?? stillSubscribed.error;
+      if (!stillApproved.data || !stillSubscribed.data) return res.status(403).end();
+      try {
+        await sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_secret } },
+          JSON.stringify({ kind: 'tirce-trial', tenant: shop.data.id, tag: marker.data.id }), {
+            vapidDetails: { subject, publicKey, privateKey }, TTL: 90, timeout: 4500,
+            topic: marker.data.id.replaceAll('-', ''),
+          });
+        console.info('[tirce-trial]', { accepted: true });
+        return res.status(200).json({ accepted: true });
+      } catch (error) {
+        const outcome = classifyPushFailure(error);
+        console.info('[tirce-trial]', { accepted: false, ...outcome });
+        return res.status(200).json({ accepted: false, ...outcome });
+      }
+    }
     if (body.action === 'dispatch') {
       const jobs = await db.rpc('claim_panel_push');
       if (jobs.error) throw jobs.error;

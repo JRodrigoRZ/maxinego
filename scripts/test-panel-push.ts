@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import handler, { allowedEndpoint, classifyPushFailure } from '../src/server/panelPush';
 
+import { isTirceTrialOpen } from '../src/lib/panelTirceTrial';
+
 const tenant = '1d4b2121-1111-4111-8111-111111111111';
 const tag = '1d4b2121-1111-4111-8111-111111111112';
 test('accepts supported HTTPS providers only', () => {
@@ -50,6 +52,10 @@ test('worker shows only generic notification data and opens the authenticated pa
   listeners.push({ waitUntil, data: { json: () => ({ kind: 'appointment', tenant, tag }) } });
   await pending;
   assert.equal(shown.title, 'Nueva solicitud de cita');
+  listeners.push({ waitUntil, data: { json: () => ({ kind: 'tirce-trial', tenant, tag }) } });
+  await pending;
+  assert.equal(shown.title, 'Prueba de aviso de Tirce');
+  assert.match(shown.options.body, /No hay un pedido ni una cita nuevos/);
 });
 
 test('the API rejects another tenant before any database or push call', async () => {
@@ -182,4 +188,14 @@ test('diagnostics distinguish provider rejection, expiry and retry without expos
   assert.deepEqual(classifyPushFailure({ statusCode: 503 }), { outcome: 'deferred', status: 503 });
   assert.deepEqual(classifyPushFailure(new Error('network timeout')), { outcome: 'deferred', status: null });
   assert.deepEqual(classifyPushFailure({ statusCode: 'unexpected' }), { outcome: 'deferred', status: null });
+});
+
+
+test('Tirce diagnostic window is strictly bounded and defaults to off', () => {
+  const start = 1797890000000;
+  assert(isTirceTrialOpen(start + ':' + (start + 600_000), start + 1));
+  assert(!isTirceTrialOpen(start + ':' + (start + 600_000), start + 600_000));
+  assert(!isTirceTrialOpen(start + ':' + (start + 721_000), start + 1));
+  assert(!isTirceTrialOpen(start + ':' + (start + 600_000), start - 1));
+  assert(!isTirceTrialOpen(undefined, start));
 });
