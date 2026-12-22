@@ -15,4 +15,16 @@
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
+  <url>
+    <loc>https://www.maxinego.app/demos</loc>
+  </url>
+  <url>
+    <loc>https://www.maxinego.app/tienda/tirce</loc>
+  </url>
+  <url>
+    <loc>https://www.maxinego.app/terminos-y-condiciones</loc>
+  </url>
+  <url>
+    <loc>https://www.maxinego.app/privacidad</loc>
+  </url>
 </urlset>

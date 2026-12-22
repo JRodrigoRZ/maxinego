@@ -21,6 +21,7 @@ const TIRCE_SHARE = {
 const STORE_SOCIAL_CARDS = [SUSHIBILL_SHARE, TIRCE_SHARE] as const;
 
 export interface StoreSeoMetadata {
+  storeName: string;
   title: string;
   description: string;
   canonicalUrl: string;
@@ -138,8 +139,9 @@ export async function fetchPublicStoreSeoMetadata(
   );
 
   return {
+    storeName: name,
     title: `${name} — MAXINEGO`,
-    description,
+    description: socialCard?.description || description,
     canonicalUrl: `${PLATFORM_ORIGIN}/tienda/${encodeURIComponent(resolvedSlug)}`,
     imageUrl: normalizeStoreImageUrl(row.logo_url),
     ...(socialCard ? { socialCard } : {}),
@@ -166,39 +168,59 @@ export function injectStoreSeoMetadata(html: string, metadata: StoreSeoMetadata)
     /<link\b(?=[^>]*\brel=["']canonical["'])[^>]*>/i,
     `<link rel="canonical" href="${canonicalUrl}" />`
   );
+  renderedHtml = replaceStoreSchema(renderedHtml, metadata);
   if (metadata.socialCard) {
     return injectStoreSocialCard(renderedHtml, metadata.socialCard, metadata.canonicalUrl);
   }
-  renderedHtml = replaceHeadElement(
-    renderedHtml,
-    /<meta\b(?=[^>]*\bproperty=["']og:title["'])[^>]*>/i,
-    `<meta property="og:title" content="${title}" />`
-  );
-  renderedHtml = replaceHeadElement(
-    renderedHtml,
-    /<meta\b(?=[^>]*\bproperty=["']og:description["'])[^>]*>/i,
-    `<meta property="og:description" content="${description}" />`
-  );
-  renderedHtml = replaceHeadElement(
-    renderedHtml,
-    /<meta\b(?=[^>]*\bproperty=["']og:url["'])[^>]*>/i,
-    `<meta property="og:url" content="${canonicalUrl}" />`
-  );
 
-  renderedHtml = renderedHtml.replace(
-    /\s*<meta\b(?=[^>]*\bproperty=["']og:image["'])[^>]*>/gi,
-    ''
+  // Generic storefronts also need their own social card, not inherited
+  // marketing copy or incorrect dimensions for a merchant's image.
+  const cardImage = metadata.imageUrl || `${PLATFORM_ORIGIN}/pwa-512x512.png`;
+  const cardAlt = metadata.imageUrl ? metadata.storeName : 'MAXINEGO';
+  const fields = [
+    ['property', 'og:title', metadata.title],
+    ['property', 'og:description', metadata.description],
+    ['property', 'og:url', metadata.canonicalUrl],
+    ['property', 'og:image', cardImage],
+    ['property', 'og:image:alt', cardAlt],
+    ['name', 'twitter:card', 'summary_large_image'],
+    ['name', 'twitter:url', metadata.canonicalUrl],
+    ['name', 'twitter:title', metadata.title],
+    ['name', 'twitter:description', metadata.description],
+    ['name', 'twitter:image', cardImage],
+    ['name', 'twitter:image:alt', cardAlt],
+  ] as const;
+  return injectSocialFields(renderedHtml, fields, [
+    'og:image:type', 'og:image:width', 'og:image:height',
+  ]);
+}
+
+// The home WebApplication and plan prices describe MaxiNego, not the shop.
+// Escape '<' in raw script text to prevent untrusted merchant copy ending it.
+const JSON_LD_SCRIPT = /\s*<script\b(?=[^>]*\btype=["']application\/ld\+json["'])[^>]*>[\s\S]*?<\/script>/gi;
+function replaceStoreSchema(html: string, metadata: StoreSeoMetadata): string {
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    '@id': metadata.canonicalUrl + '#webpage',
+    url: metadata.canonicalUrl,
+    name: metadata.socialCard?.title || metadata.title,
+    description: metadata.description,
+    inLanguage: 'es-BO',
+    about: {
+      '@type': 'Organization',
+      name: metadata.storeName,
+      url: metadata.canonicalUrl,
+      ...(metadata.imageUrl ? { logo: metadata.imageUrl } : {}),
+    },
+    ...(metadata.socialCard?.imageUrl || metadata.imageUrl
+      ? { image: metadata.socialCard?.imageUrl || metadata.imageUrl }
+      : {}),
+  };
+  const serialized = JSON.stringify(data).replace(/</g, '\\u003c');
+  return html.replace(JSON_LD_SCRIPT, '').replace(/<\/head>/i, () =>
+    `  <script type="application/ld+json">${serialized}</script>\n</head>`
   );
-
-  if (metadata.imageUrl) {
-    renderedHtml = replaceHeadElement(
-      renderedHtml,
-      /<meta\b(?=[^>]*\bproperty=["']og:image["'])[^>]*>/i,
-      `<meta property="og:image" content="${escapeHtml(metadata.imageUrl)}" />`
-    );
-  }
-
-  return renderedHtml;
 }
 
 function injectStoreSocialCard(
@@ -222,7 +244,15 @@ function injectStoreSocialCard(
     ['name', 'twitter:image', card.imageUrl],
     ['name', 'twitter:image:alt', card.imageAlt],
   ] as const;
-  const keys = new Set<string>(fields.map(([, key]) => key));
+  return injectSocialFields(html, fields);
+}
+
+function injectSocialFields(
+  html: string,
+  fields: readonly (readonly [string, string, string])[],
+  removeKeys: readonly string[] = [],
+): string {
+  const keys = new Set<string>([...fields.map(([, key]) => key), ...removeKeys]);
   const tags = fields.map(([attribute, key, value]) =>
     `    <meta ${attribute}="${key}" content="${escapeHtml(value)}" />`
   ).join('\n');
@@ -292,5 +322,7 @@ export function injectStoreSeoFailureMetadata(
   return renderedHtml
     .replace(/\s*<link\b(?=[^>]*\brel=["']canonical["'])[^>]*>/gi, '')
     .replace(/\s*<meta\b(?=[^>]*\bproperty=["']og:url["'])[^>]*>/gi, '')
-    .replace(/\s*<meta\b(?=[^>]*\bproperty=["']og:image["'])[^>]*>/gi, '');
+    .replace(/\s*<meta\b(?=[^>]*\bproperty=["']og:image(?::[^"']+)?["'])[^>]*>/gi, '')
+    .replace(/\s*<meta\b(?=[^>]*\bname=["']twitter:(?:url|image|image:alt)["'])[^>]*>/gi, '')
+    .replace(JSON_LD_SCRIPT, '');
 }

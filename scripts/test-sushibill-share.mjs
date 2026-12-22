@@ -64,7 +64,7 @@ test('similar slugs, other merchant identities, inactive or unavailable pages ne
     assert.equal(metadata.socialCard, undefined);
     const html = injectStoreSeoMetadata(shell, metadata);
     assert.equal(field(html, 'og:image'), 'https://www.maxinego.app/assets/stores/sushibill-logo.webp');
-    assert.equal(field(html, 'twitter:image'), 'https://www.maxinego.app/pwa-512x512.png');
+    assert.equal(field(html, 'twitter:image'), 'https://www.maxinego.app/assets/stores/sushibill-logo.webp');
   }
   for (const kind of ['not_found', 'query_error']) {
     const html = injectStoreSeoFailureMetadata(shell, kind);
