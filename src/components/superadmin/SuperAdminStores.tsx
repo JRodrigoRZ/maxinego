@@ -30,12 +30,12 @@ import {
   Loader2,
 } from 'lucide-react';
 import {
-  createSuperAdminStore,
   activateStore,
   deactivateStore,
   suspendStore,
-  CreateStoreInput,
 } from '../../lib/superadminService';
+import { CreateStoreWizard } from './CreateStoreWizard';
+import { ConfirmStoreActivation } from './ConfirmStoreActivation';
 import { ActivityNotice, ActivityValue, useActivitySummary } from './ActivitySummary';
 import { ownerPhoneLabel, registrationPhone } from '../../lib/ownerContact';
 import { useOwnerPhones } from './useUserDirectory';
@@ -48,7 +48,6 @@ import {
   SuperAdminStoreRecord,
   StoreType,
   StoreStatus,
-  PlanId,
   DirectStoreOwnerCredentials,
 } from '../../types';
 import { useRouter } from '../../context/RouterContext';
@@ -134,12 +133,14 @@ export const SuperAdminStores: React.FC = () => {
 
   // Estados del flujo de Credenciales Iniciales del Dueño de Comercio
   const [createdCredentials, setCreatedCredentials] = useState<DirectStoreOwnerCredentials | null>(null);
-  const [isSubmittingCreate, setIsSubmittingCreate] = useState<boolean>(false);
+  const [createdStatus, setCreatedStatus] = useState<StoreStatus>('inactivo');
   const [copiedEmailFeedback, setCopiedEmailFeedback] = useState<boolean>(false);
   const [copiedPasswordFeedback, setCopiedPasswordFeedback] = useState<boolean>(false);
   const [copiedAllFeedback, setCopiedAllFeedback] = useState<boolean>(false);
 
   // Modales de confirmación de ciclo de vida (P1-SA-01)
+  const [activatingStore, setActivatingStore] = useState<SuperAdminStoreRecord | null>(null);
+  const [activationError, setActivationError] = useState('');
   const [deactivatingStore, setDeactivatingStore] = useState<SuperAdminStoreRecord | null>(null);
   const [suspendingStore, setSuspendingStore] = useState<SuperAdminStoreRecord | null>(null);
 
@@ -149,19 +150,6 @@ export const SuperAdminStores: React.FC = () => {
 
   // Notificaciones visuales (Toasts)
   const [toast, setToast] = useState<ToastNotification | null>(null);
-
-  // Formulario de creación
-  const [newStoreForm, setNewStoreForm] = useState<CreateStoreInput>({
-    name: '',
-    store_type: 'general',
-    ownerName: '',
-    ownerEmail: '',
-    ownerPhone: '',
-    planId: 'basic',
-    status: 'activo',
-    slug: '',
-  });
-  const [createFormErrors, setCreateFormErrors] = useState<Record<string, string>>({});
 
   // Limpieza automática del Toast
   useEffect(() => {
@@ -213,80 +201,36 @@ export const SuperAdminStores: React.FC = () => {
     return true;
   });
 
-  // Manejo de Creación de Comercio
-  const handleOpenCreateModal = () => {
-    setNewStoreForm({
-      name: '',
-      store_type: 'general',
-      ownerName: '',
-      ownerEmail: '',
-      ownerPhone: '',
-      planId: 'basic',
-      status: 'activo',
-      slug: '',
-    });
-    setCreateFormErrors({});
-    setIsCreateModalOpen(true);
+  // Alta aislada: solo se entrega la cuenta tras el éxito confirmado del servidor.
+  const handleOpenCreateModal = () => setIsCreateModalOpen(true);
+  const handleCreated = (created: SuperAdminStoreRecord, credentials: DirectStoreOwnerCredentials) => {
+    setIsCreateModalOpen(false);
+    setCreatedStatus(created.status);
+    setCreatedCredentials(credentials);
+    setCopiedEmailFeedback(false);
+    setCopiedPasswordFeedback(false);
+    setCopiedAllFeedback(false);
+    showToast(`Comercio "${created.name}" y administrador registrados correctamente.`, 'success');
+    phones.retry();
+    retry();
   };
 
-  const handleCreateSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSubmittingCreate) return;
-    const errors: Record<string, string> = {};
-
-    if (!newStoreForm.name.trim()) {
-      errors.name = 'El nombre del comercio es requerido';
-    }
-    if (!newStoreForm.ownerName.trim()) {
-      errors.ownerName = 'El nombre del propietario es requerido';
-    }
-    if (!newStoreForm.ownerEmail.trim()) {
-      errors.ownerEmail = 'El correo electrónico es requerido';
-    } else if (!newStoreForm.ownerEmail.includes('@')) {
-      errors.ownerEmail = 'Ingresa un correo electrónico válido';
-    }
-    if (!registrationPhone(newStoreForm.ownerPhone)) {
-      errors.ownerPhone = 'Ingresa un teléfono o WhatsApp válido del propietario, con 7 a 15 dígitos.';
-    }
-
-    if (Object.keys(errors).length > 0) {
-      setCreateFormErrors(errors);
-      return;
-    }
-
-    setIsSubmittingCreate(true);
-
-    try {
-      const { store: created, credentials } = await createSuperAdminStore(newStoreForm);
-
-      setIsCreateModalOpen(false);
-      showToast(`Comercio "${created.name}" y dueño creados exitosamente en Supabase`, 'success');
-      // Abrir modal de confirmación con credenciales iniciales generadas solo tras éxito confirmado
-      setCreatedCredentials(credentials);
-      phones.retry();
-    } catch (err: unknown) {
-      console.error('[CentralBo] Error al crear comercio y dueño:', err);
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Ocurrió un error al registrar el comercio y su dueño en Supabase';
-      showToast(message, 'error');
-    } finally {
-      setIsSubmittingCreate(false);
-    }
-  };
+  const requestActivation = (store: SuperAdminStoreRecord) => { setActivationError(''); setActivatingStore(store); };
 
   // Manejo de Activación (Canónico Supabase)
   const handleActivate = async (store: SuperAdminStoreRecord) => {
     if (isUpdatingStatus) return;
     setIsUpdatingStatus(true);
     setUpdatingStoreId(store.id);
+    setActivationError('');
     try {
       const updated = await activateStore(store.id);
+      setActivatingStore(null);
       showToast(`Comercio "${updated.name}" activado exitosamente. Ahora está operativo.`, 'success');
     } catch (err: unknown) {
       console.error('[CentralBo] Error al activar comercio:', err);
       const msg = err instanceof Error ? err.message : 'No se pudo activar el comercio en Supabase';
+      setActivationError(msg);
       showToast(msg, 'error');
     } finally {
       setIsUpdatingStatus(false);
@@ -631,7 +575,7 @@ export const SuperAdminStores: React.FC = () => {
                             <button
                               id={`btn-activar-${st.id}`}
                               disabled={isUpdatingStatus}
-                              onClick={() => handleActivate(st)}
+                              onClick={() => requestActivation(st)}
                               title="Activar comercio (dejar operativo)"
                               className="p-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
@@ -682,273 +626,7 @@ export const SuperAdminStores: React.FC = () => {
       {/* ========================================================================= */}
       {/* 2. MODAL: CREAR COMERCIO                                                  */}
       {/* ========================================================================= */}
-      {isCreateModalOpen && (
-        <div
-          id="modal-crear-comercio"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
-          onClick={() => setIsCreateModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700 p-6 sm:p-7 shadow-2xl space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Cabecera del modal */}
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
-                  <Plus className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base sm:text-lg font-bold text-white">
-                    Crear Nuevo Comercio
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Registra los datos básicos del comercio, vertical, plan y propietario.
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsCreateModalOpen(false)}
-                aria-label="Cerrar modal"
-                className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Formulario */}
-            <form onSubmit={handleCreateSubmit} className="space-y-4 text-xs">
-              {/* Sección 1: Información del Comercio */}
-              <div className="space-y-3">
-                <span className="text-[11px] font-bold text-indigo-400 uppercase tracking-wider block">
-                  1. Información del Comercio
-                </span>
-
-                <div>
-                  <label htmlFor="create-store-name" className="block font-semibold text-slate-300 mb-1">
-                    Nombre del Comercio *
-                  </label>
-                  <input
-                    id="create-store-name"
-                    type="text"
-                    value={newStoreForm.name}
-                    onChange={(e) => {
-                      const name = e.target.value;
-                      setNewStoreForm({
-                        ...newStoreForm,
-                        name,
-                        slug: name
-                          .toLowerCase()
-                          .normalize('NFD')
-                          .replace(/[\u0300-\u036f]/g, '')
-                          .replace(/[^a-z0-9]+/g, '-')
-                          .replace(/^-+|-+$/g, ''),
-                      });
-                      if (createFormErrors.name) {
-                        setCreateFormErrors({ ...createFormErrors, name: '' });
-                      }
-                    }}
-                    placeholder="Ej. Restaurante Pizzería Napoli"
-                    className={`w-full px-3 py-2 rounded-xl bg-slate-950/90 border text-slate-200 placeholder-slate-500 focus:outline-hidden ${
-                      createFormErrors.name ? 'border-rose-500' : 'border-slate-800 focus:border-indigo-500'
-                    }`}
-                  />
-                  {createFormErrors.name && (
-                    <span className="text-rose-400 text-[11px] mt-1 block">{createFormErrors.name}</span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="create-store-slug" className="block font-semibold text-slate-300 mb-1">
-                      Slug URL (/tienda/slug)
-                    </label>
-                    <input
-                      id="create-store-slug"
-                      type="text"
-                      value={newStoreForm.slug}
-                      onChange={(e) => setNewStoreForm({ ...newStoreForm, slug: e.target.value })}
-                      placeholder="pizzeria-napoli"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800 text-slate-300 font-mono focus:outline-hidden focus:border-indigo-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="create-store-type" className="block font-semibold text-slate-300 mb-1">
-                      Tipo de Comercio (Vertical) *
-                    </label>
-                    <select
-                      id="create-store-type"
-                      value={newStoreForm.store_type}
-                      onChange={(e) =>
-                        setNewStoreForm({ ...newStoreForm, store_type: e.target.value as StoreType })
-                      }
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800 text-slate-200 focus:outline-hidden focus:border-indigo-500"
-                    >
-                      <option value="general">Comercio General</option>
-                      <option value="restaurante">Restaurante / Gastronomía</option>
-                      <option value="moda">Moda & Tendencias</option>
-                      <option value="servicios">Servicios Profesionales</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="create-store-plan" className="block font-semibold text-slate-300 mb-1">
-                      Plan de Suscripción *
-                    </label>
-                    <select
-                      id="create-store-plan"
-                      value={newStoreForm.planId}
-                      onChange={(e) =>
-                        setNewStoreForm({ ...newStoreForm, planId: e.target.value as PlanId })
-                      }
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800 text-slate-200 focus:outline-hidden focus:border-indigo-500"
-                    >
-                      <option value="basic">Plan Basic (Bs 49/mes)</option>
-                      <option value="pro">Plan Pro (Bs 99/mes)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="create-store-status" className="block font-semibold text-slate-300 mb-1">
-                      Estado Inicial *
-                    </label>
-                    <select
-                      id="create-store-status"
-                      value={newStoreForm.status}
-                      onChange={(e) =>
-                        setNewStoreForm({ ...newStoreForm, status: e.target.value as StoreStatus })
-                      }
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800 text-slate-200 focus:outline-hidden focus:border-indigo-500"
-                    >
-                      <option value="activo">Activo (Operativo)</option>
-                      <option value="prueba">En Prueba (Trial 14 días)</option>
-                      <option value="inactivo">Inactivo (Pendiente)</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Sección 2: Registro del Dueño del Comercio */}
-              <div className="space-y-3 pt-3 border-t border-slate-800">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                  <span className="text-[11px] font-bold text-cyan-400 uppercase tracking-wider block">
-                    2. Registro del Dueño del Comercio (Administrador)
-                  </span>
-                  <span className="text-[10px] text-indigo-300 font-semibold px-2 py-0.5 rounded-md bg-indigo-950/60 border border-indigo-700/50 w-fit">
-                    Perfil: Administrador de Comercio
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  El dueño quedará asociado exclusivamente a este comercio. Se creará su cuenta de acceso en Supabase Auth y se generarán sus credenciales iniciales para compartir con el administrador.
-                </p>
-
-                <div>
-                  <label htmlFor="create-owner-name" className="block font-semibold text-slate-300 mb-1">
-                    Nombre del Dueño *
-                  </label>
-                  <input
-                    id="create-owner-name"
-                    type="text"
-                    value={newStoreForm.ownerName}
-                    onChange={(e) => {
-                      setNewStoreForm({ ...newStoreForm, ownerName: e.target.value });
-                      if (createFormErrors.ownerName) {
-                        setCreateFormErrors({ ...createFormErrors, ownerName: '' });
-                      }
-                    }}
-                    placeholder="Ej. Roberto Arce"
-                    className={`w-full px-3 py-2 rounded-xl bg-slate-950/90 border text-slate-200 placeholder-slate-500 focus:outline-hidden ${
-                      createFormErrors.ownerName ? 'border-rose-500' : 'border-slate-800 focus:border-indigo-500'
-                    }`}
-                  />
-                  {createFormErrors.ownerName && (
-                    <span className="text-rose-400 text-[11px] mt-1 block">{createFormErrors.ownerName}</span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="create-owner-email" className="block font-semibold text-slate-300 mb-1">
-                      Correo Electrónico *
-                    </label>
-                    <input
-                      id="create-owner-email"
-                      type="email"
-                      value={newStoreForm.ownerEmail}
-                      onChange={(e) => {
-                        setNewStoreForm({ ...newStoreForm, ownerEmail: e.target.value });
-                        if (createFormErrors.ownerEmail) {
-                          setCreateFormErrors({ ...createFormErrors, ownerEmail: '' });
-                        }
-                      }}
-                      placeholder="admin@comercio.bo"
-                      className={`w-full px-3 py-2 rounded-xl bg-slate-950/90 border text-slate-200 placeholder-slate-500 focus:outline-hidden ${
-                        createFormErrors.ownerEmail ? 'border-rose-500' : 'border-slate-800 focus:border-indigo-500'
-                      }`}
-                    />
-                    {createFormErrors.ownerEmail && (
-                      <span className="text-rose-400 text-[11px] mt-1 block">{createFormErrors.ownerEmail}</span>
-                    )}
-                  </div>
-
-                  <div>
-                    <label htmlFor="create-owner-phone" className="block font-semibold text-slate-300 mb-1">
-                      Teléfono / WhatsApp *
-                    </label>
-                    <input
-                      id="create-owner-phone"
-                      type="tel"
-                      value={newStoreForm.ownerPhone}
-                      onChange={(e) => {
-                        setNewStoreForm({ ...newStoreForm, ownerPhone: e.target.value });
-                        if (createFormErrors.ownerPhone) {
-                          setCreateFormErrors({ ...createFormErrors, ownerPhone: '' });
-                        }
-                      }}
-                      placeholder="Número de contacto del propietario"
-                      className={`w-full px-3 py-2 rounded-xl bg-slate-950/90 border text-slate-200 placeholder-slate-500 focus:outline-hidden ${
-                        createFormErrors.ownerPhone ? 'border-rose-500' : 'border-slate-800 focus:border-indigo-500'
-                      }`}
-                    />
-                    {createFormErrors.ownerPhone && (
-                      <span className="text-rose-400 text-[11px] mt-1 block">{createFormErrors.ownerPhone}</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Botones de acción del formulario */}
-              <div className="pt-4 border-t border-slate-800 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  id="submit-crear-comercio"
-                  type="submit"
-                  disabled={isSubmittingCreate}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/30 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2"
-                >
-                  {isSubmittingCreate ? (
-                    <>
-                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Creando en Supabase...</span>
-                    </>
-                  ) : (
-                    <span>Crear comercio</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {isCreateModalOpen && <CreateStoreWizard onClose={() => setIsCreateModalOpen(false)} onCreated={handleCreated} />}
 
       {/* ========================================================================= */}
       {/* 3. MODAL: DETALLE DEL COMERCIO (CON ACCIONES INTEGRADAS)                   */}
@@ -1209,7 +887,7 @@ export const SuperAdminStores: React.FC = () => {
                 {selectedStore.status !== 'activo' && (
                   <button
                     disabled={isUpdatingStatus}
-                    onClick={() => handleActivate(selectedStore)}
+                    onClick={() => requestActivation(selectedStore)}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/40 text-xs font-bold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isUpdatingStatus && updatingStoreId === selectedStore.id ? (
@@ -1255,6 +933,9 @@ export const SuperAdminStores: React.FC = () => {
       {/* ========================================================================= */}
       {/* 5. MODAL DE CONFIRMACIÓN: DESACTIVAR COMERCIO                             */}
       {/* ========================================================================= */}
+      {activatingStore && <ConfirmStoreActivation store={activatingStore} busy={isUpdatingStatus} error={activationError}
+        onClose={()=>setActivatingStore(null)} onConfirm={()=>void handleActivate(activatingStore)} />}
+
       {deactivatingStore && (
         <div
           id="modal-confirm-desactivar"
@@ -1359,14 +1040,14 @@ export const SuperAdminStores: React.FC = () => {
         <div
           id="modal-credenciales-iniciales"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
-          onClick={() => setCreatedCredentials(null)}
         >
           <div
-            className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-700 p-6 sm:p-7 shadow-2xl space-y-5"
+            role="dialog" aria-modal="true" aria-label="Credenciales iniciales"
+            className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl bg-slate-900 border border-slate-700 p-4 sm:p-7 shadow-2xl space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Cabecera */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
                   <CheckCircle2 className="w-5 h-5" />
@@ -1383,7 +1064,7 @@ export const SuperAdminStores: React.FC = () => {
               <button
                 onClick={() => setCreatedCredentials(null)}
                 aria-label="Cerrar modal"
-                className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1391,28 +1072,33 @@ export const SuperAdminStores: React.FC = () => {
 
             {/* Datos del Comercio Creado y Dueño */}
             <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-slate-400 font-medium">Comercio creado:</span>
-                <span className="font-bold text-white text-sm">{createdCredentials.storeName}</span>
+                <span className="min-w-0 break-words font-bold text-white text-sm">{createdCredentials.storeName}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-slate-400 font-medium">Slug del comercio:</span>
-                <span className="font-mono text-indigo-300 font-semibold">/{createdCredentials.storeSlug}</span>
+                <span className="font-mono text-indigo-300 font-semibold break-all">/{createdCredentials.storeSlug}</span>
               </div>
-              <div className="flex items-center justify-between border-t border-slate-800/60 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/60 pt-2">
                 <span className="text-slate-400 font-medium">Nombre del dueño:</span>
                 <span className="font-bold text-cyan-300">{createdCredentials.ownerName}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-slate-400 font-medium">WhatsApp / Teléfono:</span>
                 <span className="font-mono text-emerald-400">{registrationPhone(createdCredentials.ownerPhone) || 'Sin teléfono registrado'}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-slate-400 font-medium">Perfil asignado:</span>
                 <span className="px-2 py-0.5 rounded-md bg-indigo-950/80 border border-indigo-700/50 text-indigo-300 font-semibold text-[10px]">
                   Administrador de Comercio (store_admin)
                 </span>
               </div>
+            </div>
+
+            <div className="rounded-xl border border-indigo-500/40 bg-indigo-950/50 p-3 text-sm text-indigo-100">
+              <p className="font-bold">Estado inicial: {statusBadges[createdStatus].label}</p>
+              <p className="mt-1 text-xs">{createdStatus === 'inactivo' ? 'El administrador puede preparar su comercio. Verificá el pago y luego activá la tienda desde Comercios.' : 'La tienda está visible. Este registro no confirma ningún pago.'}</p>
             </div>
 
             {/* Credenciales Iniciales */}
@@ -1422,12 +1108,12 @@ export const SuperAdminStores: React.FC = () => {
                 <label className="text-[11px] font-bold text-slate-300 block">
                   Correo de acceso:
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col items-stretch sm:flex-row sm:items-center gap-2">
                   <input
                     type="text"
                     readOnly
                     value={createdCredentials.ownerEmail}
-                    className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 font-mono text-xs select-all focus:outline-hidden"
+                    className="w-full min-w-0 flex-1 min-h-11 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 font-mono text-xs select-all focus:outline-hidden"
                   />
                   <button
                     id="btn-copiar-correo-credenciales"
@@ -1462,12 +1148,12 @@ export const SuperAdminStores: React.FC = () => {
                 <label className="text-[11px] font-bold text-slate-300 block">
                   Contraseña inicial generada:
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col items-stretch sm:flex-row sm:items-center gap-2">
                   <input
                     type="text"
                     readOnly
                     value={createdCredentials.initialPassword}
-                    className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-amber-300 font-mono text-xs select-all focus:outline-hidden font-bold tracking-wider"
+                    className="w-full min-w-0 flex-1 min-h-11 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-amber-300 font-mono text-xs select-all focus:outline-hidden font-bold tracking-wider"
                   />
                   <button
                     id="btn-copiar-password-credenciales"
@@ -1550,7 +1236,7 @@ export const SuperAdminStores: React.FC = () => {
               <button
                 id="btn-cerrar-modal-credenciales"
                 onClick={() => setCreatedCredentials(null)}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition cursor-pointer"
+                className="w-full sm:w-auto min-h-11 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition cursor-pointer"
               >
                 Entendido, Ver Lista de Comercios
               </button>

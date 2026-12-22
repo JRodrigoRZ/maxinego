@@ -167,6 +167,7 @@ async function performRollback(
 }
 
 export default async function handler(req: any, res: any) {
+  res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
@@ -240,18 +241,28 @@ export default async function handler(req: any, res: any) {
 
     // Extracción de datos según el Payload real
     const targetEmail = body.ownerEmail || body.email || body.adminEmail || body.correo;
-    const targetStoreName = body.name || body.storeName || 'Comercio';
+    const rawStoreName = body.name || body.storeName;
+    const targetStoreName = typeof rawStoreName === 'string' ? rawStoreName.trim() : '';
     const rawSlugInput = (body.slug && typeof body.slug === 'string' && body.slug.trim())
       ? body.slug.trim()
       : targetStoreName;
-    const targetOwnerName = body.ownerName || body.adminName || body.fullName || 'Administrador';
+    const targetOwnerName = body.ownerName || body.adminName || body.fullName;
     const targetPhone = registrationPhone(body.ownerPhone || body.phone || body.telefono);
     const targetStoreType = body.store_type || body.vertical || 'general';
     const targetPlanId = body.planId || body.plan || 'basic';
-    const targetStatus = body.status || 'activo';
+    const targetStatus = body.status ?? 'inactivo';
 
-    if (typeof targetEmail !== 'string' || !targetEmail.trim()) {
-      return res.status(400).json({ success: false, error: 'El correo electrónico es obligatorio' });
+    if (!['activo', 'inactivo', 'prueba', 'suspendido'].includes(targetStatus) ||
+        !['general', 'restaurante', 'moda', 'servicios'].includes(targetStoreType) ||
+        !['free', 'basic', 'pro'].includes(targetPlanId)) {
+      return res.status(400).json({ success: false, error: 'Rubro, plan o estado comercial inválido.' });
+    }
+
+    if (!targetStoreName || typeof targetOwnerName !== 'string' || !targetOwnerName.trim()) {
+      return res.status(400).json({ success: false, error: 'Ingresa el nombre del comercio y del administrador.' });
+    }
+    if (typeof targetEmail !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail.trim())) {
+      return res.status(400).json({ success: false, error: 'Ingresa un correo electrónico válido.' });
     }
 
     if (!targetPhone) {
@@ -259,7 +270,7 @@ export default async function handler(req: any, res: any) {
     }
 
     const cleanEmail = targetEmail.trim().toLowerCase();
-    const cleanOwnerName = typeof targetOwnerName === 'string' ? targetOwnerName.trim() : 'Administrador';
+    const cleanOwnerName = targetOwnerName.trim();
     const tempPassword = generateSecurePassword();
 
     // 1. Crear exclusivamente un usuario nuevo en Supabase Auth.
