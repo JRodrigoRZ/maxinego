@@ -688,7 +688,8 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     store.store_type === 'retail' ||
     store.store_type === 'supermercado';
 
-  const primaryColor = isFashion
+  const sushiBill = isSushiBill(store);
+  const primaryColor = sushiBill ? '#ff674f' : isFashion
     ? '#1c1917'
     : isServices
     ? '#059669'
@@ -697,7 +698,6 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     : isRestaurant
     ? (appearance.brandPrimaryColor && appearance.brandPrimaryColor !== '#2563eb' ? appearance.brandPrimaryColor : '#d97706')
     : (appearance.brandPrimaryColor || '#2563eb');
-  const sushiBill = isSushiBill(store);
   const totalCartCount = cartItems.reduce((acc, it) => acc + it.quantity, 0);
   const { subtotal: cartSubtotal } = cartAmounts(cartItems);
 
@@ -752,7 +752,14 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           logo={profile.logoUrl || store.logo_url}
           whatsapp={profile.whatsapp?.trim() || profile.phone}
           cartCount={totalCartCount} onCart={() => setIsCartOpen(true)}
-          onOrders={() => setIsOrdersHistoryOpen(true)} onProduct={setSelectedProduct} />
+          onOrders={() => setIsOrdersHistoryOpen(true)} onProduct={setSelectedProduct}
+          profile={profile} schedule={schedule} shipping={shipping}
+          install={<StorePWAInstallButton storeName={profile.name||store.name} storeSlug={store.slug} tenantId={store.id} primaryColor={primaryColor}/>}
+          banners={canShowBanners&&appearance.banners?<StoreBannersCarousel banners={appearance.banners} brandPrimaryColor={primaryColor} storeName={store.name}/>:undefined}
+          stories={canShowStories&&appearance.stories?<StoreStoriesBar stories={appearance.stories} storeName={profile.name||store.name} storeLogoUrl={profile.logoUrl||store.logo_url} brandColor={primaryColor} onOpenStory={setActiveStoryIndex}/>:undefined}
+          highlights={appearance.showHighlights!==false&&appearance.highlights?.length?<StoreHighlights highlights={appearance.highlights} layout={appearance.highlightsLayout||'balanced'} showHighlights={true} brandPrimaryColor={primaryColor} storeType={store.store_type}/>:undefined}
+          promotions={promotions.length>0?<PublicStorePromotions promotions={promotions} selectedPromo={selectedPromo} onSelectPromo={handleSelectPromo} onRemovePromo={handleRemovePromo} primaryColor={primaryColor} storeType={store.store_type}/>:undefined}
+          location={profile.location?.isConfigured?<StoreLocationMap storeName={profile.name||store.name} storeAddress={profile.address} location={profile.location} primaryColor={primaryColor}/>:undefined} />
       ) : <>
       {/* BARRA DE NAVEGACIÓN EXCLUSIVA DE LA TIENDA */}
       <header

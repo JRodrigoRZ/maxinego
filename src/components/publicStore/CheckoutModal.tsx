@@ -1214,6 +1214,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </button>
               </div>
 
+              {shipping.quoteByWhatsapp&&<div className="rounded-xl border border-stone-200 dark:border-stone-700 p-3 text-xs space-y-2">
+                <strong>¿Preferís envío a domicilio?</strong>
+                <p>Reparto: {shipping.availableDays.join(', ')} · {shipping.availableHours}. Cotizá el costo por WhatsApp antes de hacer el pedido; este formulario registra retiro.</p>
+                {hasPublicContact&&<a className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-3 font-semibold text-white" target="_blank" rel="noopener noreferrer" href={'https://wa.me/'+whatsappNumber(profile.whatsapp?.trim()||profile.phone)+'?text='+encodeURIComponent('Hola '+store.name+', quisiera cotizar un envío a domicilio.')}><MessageCircle className="w-4 h-4"/>Cotizar envío por WhatsApp</a>}
+              </div>}
               {shipping.offersShipping && (
                 <div className="space-y-1 text-xs text-stone-600 dark:text-stone-300">
                   <p>Reparto en hora de Bolivia · {shipping.availableDays.join(', ')} · {shipping.availableHours}</p>

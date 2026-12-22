@@ -160,7 +160,7 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
               id="offersShipping"
               checked={shipping.offersShipping}
               onChange={(e) =>
-                setShipping({ ...shipping, offersShipping: e.target.checked })
+                setShipping({ ...shipping, offersShipping: e.target.checked, quoteByWhatsapp: e.target.checked ? false : shipping.quoteByWhatsapp })
               }
               className="w-4 h-4 rounded text-[#1769FF] accent-[#1769FF] bg-white dark:bg-slate-800 border-[#DEE7F2] dark:border-slate-700 cursor-pointer"
             />
@@ -173,6 +173,13 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
           </div>
         </div>
 
+        <label className="flex items-start gap-2 rounded-xl border border-[#DEE7F2] dark:border-[#263653] p-3 text-xs">
+          <input type="checkbox" checked={shipping.quoteByWhatsapp===true}
+            onChange={e=>setShipping({...shipping,quoteByWhatsapp:e.target.checked,offersShipping:e.target.checked?false:shipping.offersShipping})}
+            className="mt-0.5 h-4 w-4 accent-[#1769FF]"/>
+          <span><strong className="block">Cotizar envío por WhatsApp</strong>
+          <span className="block text-[#52627A] dark:text-[#B8C6DA]">El cliente coordina el costo según la zona. El carrito solo registra retiro y nunca cobra un envío sin cotizar.</span></span>
+        </label>
         {shipping.offersShipping && (
           <div className="pt-2 border-t border-[#DEE7F2] dark:border-[#263653] space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -287,7 +294,7 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
       </div>
 
       {/* 2. Días y Horarios Disponibles para Envío */}
-      {shipping.offersShipping && (
+      {(shipping.offersShipping||shipping.quoteByWhatsapp) && (
         <div className="p-3 sm:p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
           <h3 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider flex items-center gap-2">
             <Calendar className="w-4 h-4 text-[#1769FF] dark:text-[#3B82F6]" />
@@ -335,8 +342,7 @@ export const MiTiendaEnvios: React.FC<MiTiendaEnviosProps> = ({ store }) => {
               maxLength={300}
             />
             <p className="mt-2 text-xs text-[#52627A] dark:text-slate-300">
-              Usa la hora de Bolivia, por ejemplo 11:30 a 15:00 y 18:30 a 22:00. Fuera de horario solo se
-              admite reparto programado. Configura franjas completas dentro de estos horarios en Pedidos programados.
+              Usa la hora de Bolivia, por ejemplo 11:30 a 15:00 y 18:30 a 22:00. {shipping.quoteByWhatsapp?' La disponibilidad y el costo de la entrega se coordinan directamente por WhatsApp.':' Fuera de horario solo se admite reparto programado. Configura franjas completas dentro de estos horarios en Pedidos programados.'}
             </p>
           </div>
         </div>

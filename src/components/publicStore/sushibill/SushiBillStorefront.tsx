@@ -1,7 +1,10 @@
 import { whatsappNumber } from '../../../lib/orderContact';
 import { productPricing } from '../../../lib/productPricing';
-import { History, MessageCircle, ShoppingBag } from 'lucide-react';
-import type { Category, Product, Store } from '../../../types';
+import { History, MessageCircle, ShoppingBag, MapPin, Clock, Facebook, Instagram, Youtube, Video } from 'lucide-react';
+import React,{useEffect,useState} from 'react';
+import {calculateScheduleStatus} from '../../../lib/storeAdminService';
+import {useBookingClock} from '../../../lib/useBookingClock';
+import type { Category, Product, Store, StoreProfileSettings, StoreScheduleDay, StoreShippingSettings } from '../../../types';
 import sushiIllustration from './roll.svg';
 import './sushibill.css';
 
@@ -45,15 +48,46 @@ interface Props {
   onCart: () => void;
   onOrders: () => void;
   onProduct: (product: Product) => void;
+  profile?:StoreProfileSettings;
+  schedule?:StoreScheduleDay[];
+  shipping?:StoreShippingSettings;
+  banners?:React.ReactNode;
+  stories?:React.ReactNode;
+  highlights?:React.ReactNode;
+  promotions?:React.ReactNode;
+  location?:React.ReactNode;
+  install?:React.ReactNode;
 }
 
 const go = (key: string) => document.getElementById(key)?.scrollIntoView({ block: 'start', behavior: 'auto' });
 
-export function SushiBillStorefront({ products, categories, logo, whatsapp, cartCount, onCart, onOrders, onProduct }: Props) {
+export function SushiBillStorefront({ products, categories, logo, whatsapp, cartCount, onCart, onOrders, onProduct, profile, schedule=[], shipping, banners, stories, highlights, promotions, location, install }: Props) {
   const groups = sushiBillMenu(products, categories);
   const extras = groups.find(group => group.key === 'extras')?.items.filter(p => p.attributes?.sushiBillCoverage === true) ?? [];
   const number = whatsappNumber(whatsapp);
   const wa = number ? 'https://wa.me/' + number : '';
+  const quoteUrl=wa?wa+'?text='+encodeURIComponent('Hola SushiBill, quisiera cotizar un envío a domicilio.'): '';
+  const quote=shipping?.quoteByWhatsapp===true&&!shipping.offersShipping;
+  const clock=useBookingClock();
+  const status=calculateScheduleStatus(schedule,clock);
+  const [active,setActive]=useState('bandejas');
+  useEffect(()=>{
+    const observer=new IntersectionObserver(entries=>{
+      const visible=entries.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top);
+      if(visible[0])setActive(visible[0].target.id.replace('sbill-',''));
+    },{rootMargin:'-75px 0px -55% 0px'});
+    for(const key of groups.map(g=>g.key)){const el=document.getElementById('sbill-'+key);if(el)observer.observe(el);}
+    return()=>observer.disconnect();
+  },[groups.map(g=>g.key).join(',')]);
+  const socials=[{name:'Facebook',raw:profile?.socials?.facebook,host:'facebook.com',icon:Facebook},{name:'Instagram',raw:profile?.socials?.instagram,host:'instagram.com',icon:Instagram},{name:'TikTok',raw:profile?.socials?.tiktok,host:'tiktok.com',icon:Video},{name:'YouTube',raw:profile?.socials?.youtube,host:'youtube.com',icon:Youtube}].flatMap(s=>{
+    if(!s.raw?.trim())return [];
+    try {
+      const url=new URL(/^https?:/i.test(s.raw)?s.raw:'https://'+s.host+'/'+(s.name==='TikTok'?'@':'')+s.raw.replace(/^@/,''));
+      if(url.protocol!=='https:'||url.username||url.password||!(url.hostname===s.host||url.hostname.endsWith('.'+s.host)))return [];
+      return [{...s,url:url.href}];
+    }catch{return [];}
+  });
+
 
   return <div className="sbill">
     <div className="sbill-dark">
@@ -62,24 +96,32 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
           {logo && <img src={logo} alt="" width="35" height="35" />}
           <span>SUSHI<b>BILL</b></span>
         </div>
-        <div className="sbill-utils">
+        <div className="sbill-utils">{install}
           <button type="button" onClick={onOrders} aria-label="Mis pedidos" title="Mis pedidos"><History size={18} /></button>
           <button type="button" onClick={onCart} aria-label={`Ver canasta (${cartCount})`} title="Ver canasta"><ShoppingBag size={18} />{cartCount > 0 && <span>{cartCount}</span>}</button>
         </div>
       </header>
-      <div className="sbill-hero sbill-wrap">
-        <img className="sbill-art" src={sushiIllustration} alt="" width="320" height="320" fetchPriority="high" />
-        <div className="sbill-eyebrow">Sushi · Bandejas y combos</div>
-        <h1>Disfruta el amor<br />en cada <em>pieza.</em></h1>
-        <p>Elegí tu roll favorito o armá<br /> un combo para compartir.</p>
-        <button className="sbill-cta" type="button" onClick={() => go('sbill-carta')}>Ver la carta</button>
+      <div className={'sbill-hero sbill-wrap'+(banners?' sbill-has-banner':'')}>
+        {!banners&&<img className="sbill-art" src={sushiIllustration} alt="" width="320" height="320" fetchPriority="high" />}
+        <div className="sbill-hero-copy">
+          <div className="sbill-eyebrow">Sushi · Bandejas y combos</div>
+          <h1>Disfruta el amor<br />en cada <em>pieza.</em></h1>
+          <p>Elegí tu roll favorito o armá un combo para compartir.</p>
+          <div className="sbill-hero-actions"><button className="sbill-cta" type="button" onClick={() => go('sbill-carta')}>Ver la carta</button>
+          {quote&&quoteUrl&&<a className="sbill-outline" href={quoteUrl} target="_blank" rel="noopener noreferrer"><MessageCircle size={17}/> Cotizar envío</a>}</div>
+          {!!schedule.length&&<div className="sbill-hours"><Clock size={15}/><strong>{status.statusLabel}</strong><span>{status.nextOpeningInfo}</span></div>}
+        </div>
+        {banners&&<div className="sbill-banner-area">{banners}{quote&&quoteUrl&&<a className="sbill-banner-link" href={quoteUrl} target="_blank" rel="noopener noreferrer">Promociones y envíos: consultá por WhatsApp <MessageCircle size={16}/></a>}</div>}
       </div>
     </div>
     <main className="sbill-body sbill-wrap" id="sbill-carta">
+      {stories&&<div className="sbill-module sbill-stories">{stories}</div>}
       <nav className="sbill-nav" aria-label="Secciones de la carta">
-        {groups.map(s => <button type="button" key={s.key} onClick={() => go('sbill-' + s.key)}>{s.tab}</button>)}
-        {wa && <button type="button" onClick={() => go('sbill-pedidos')}>WhatsApp</button>}
+        {groups.map(s => <button type="button" key={s.key} aria-pressed={active===s.key} onClick={() => {setActive(s.key);go('sbill-' + s.key);}}>{s.tab}</button>)}
+        <button type="button" onClick={()=>go('sbill-pedidos')}>Contacto</button>
       </nav>
+      {highlights&&<div className="sbill-module sbill-highlights">{highlights}</div>}
+      {promotions&&<div className="sbill-module">{promotions}</div>}
       {groups.length === 0 && <p className="sbill-empty">Por ahora no hay productos para mostrar. Consultanos por WhatsApp.</p>}
       {groups.map(s => <section id={'sbill-' + s.key} key={s.key} aria-labelledby={'sbill-title-' + s.key}>
         <div className="sbill-eyebrow">{s.label}</div>
@@ -100,6 +142,7 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
         </div>
         {s.key === 'combos' && wa && <p className="sbill-note">Para elegir sabores y consultar las coberturas de tu combo, escribinos por <a href={wa} target="_blank" rel="noreferrer">WhatsApp</a>.</p>}
       </section>)}
+      {location&&<div className="sbill-module sbill-location">{location}</div>}
     </main>
     <div className="sbill-dark">
       <footer className="sbill-wrap sbill-footer" id="sbill-pedidos">
@@ -107,6 +150,12 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
           <div><div className="sbill-eyebrow">Pedidos por WhatsApp</div><strong>+{number}</strong></div>
           <a className="sbill-cta" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={17} /> WhatsApp</a>
         </div>}
+        <div className="sbill-footer-info">
+          {profile?.address&&<p><MapPin size={18}/> {profile.address}</p>}
+          {quote&&<p><Clock size={18}/> Envíos por WhatsApp · {shipping?.availableDays.join(', ')} · {shipping?.availableHours}</p>}
+          {!!schedule.length&&<details><summary>Horarios de atención</summary><dl>{schedule.map(day=><div key={day.dayOfWeek}><dt>{day.dayName}</dt><dd>{day.isOpen?day.periods.map(p=>p.open+'–'+p.close).join(' / '):'Cerrado'}</dd></div>)}</dl></details>}
+          {!!socials.length&&<nav aria-label="Redes sociales de SushiBill" className="sbill-socials">{socials.map(s=><a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer"><s.icon size={18}/>{s.name}</a>)}</nav>}
+        </div>
         <div className="sbill-credit"><a href="/"><strong>MaxiNego</strong><span aria-hidden="true"> · </span><span>Crea tu tienda</span></a></div>
       </footer>
     </div>

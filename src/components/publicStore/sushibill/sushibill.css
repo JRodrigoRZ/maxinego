@@ -43,3 +43,35 @@
 .sbill-chat [data-store-chat-icon] svg{color:inherit;animation:none}
 @media(min-width:46rem){.sbill-list{display:grid;grid-template-columns:1fr 1fr;column-gap:2rem}}
 @media(max-width:25rem){.sbill-hero .sbill-art{top:2.2rem;right:-5.8rem;width:13rem}.sbill-nav button{padding-inline:.55rem}.sbill-top{gap:.55rem}}
+
+/* El contenido sigue sincronizado con el panel, dentro de la identidad SushiBill. */
+.sbill-has-banner{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(1rem,3vw,2.6rem);align-items:center;padding-block:clamp(1.25rem,4vw,3rem)}
+.sbill-has-banner h1{font-size:clamp(2.2rem,5.5vw,4.1rem)}
+.sbill-hero-actions{display:flex;flex-wrap:wrap;gap:.65rem}
+.sbill-outline{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;color:var(--sb-cream);border:1px solid #897469;border-radius:.4rem;min-height:2.75rem;padding:.55rem .8rem;font-weight:700;font-size:.83rem}
+.sbill-hours{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;margin-top:1rem;color:#e9d7c8;font-size:.76rem}.sbill-hours strong{color:#ffad9d}.sbill-hours span{opacity:.85}
+.sbill-banner-area{min-width:0}.sbill-banner-area section{padding-top:0;border:1px solid #72574b;border-radius:1rem}
+.sbill-banner-area section>div:first-child{aspect-ratio:16/9!important}.sbill-banner-area img{object-position:center}
+.sbill-banner-link{display:flex;gap:.5rem;align-items:center;justify-content:space-between;color:#ffc1b5;font-size:.8rem;text-decoration:underline;padding:.65rem .2rem}
+.sbill-nav{position:sticky;top:0;z-index:20;background:var(--sb-cream);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.sbill-nav button{flex:none;min-height:2.75rem}
+.sbill-nav button:first-child{background:transparent;color:var(--sb-ink);border-color:var(--sb-line)}
+.sbill-nav button[aria-pressed=true],.sbill-nav button:hover{background:var(--sb-ink);color:var(--sb-cream);border-color:var(--sb-ink)}
+.sbill section{scroll-margin-top:4.7rem}
+.sbill-module{margin:1rem 0}.sbill-module section{padding-top:0}
+.sbill-footer-info{display:grid;gap:.8rem;font-size:.84rem;padding:.7rem 0 1.2rem;color:#e7dbcd}
+.sbill-footer-info p{display:flex;align-items:flex-start;gap:.65rem}.sbill-footer-info p svg{flex:none;margin-top:.1rem;color:#ffad9d}
+.sbill-socials{display:flex;flex-wrap:wrap;gap:.5rem}.sbill-socials a{display:flex;align-items:center;gap:.4rem;min-height:2.5rem;border:1px solid #72574b;border-radius:.5rem;padding:.45rem .7rem;color:var(--sb-cream)}
+.sbill-footer-info summary{cursor:pointer;font-weight:750}.sbill-footer-info dl{max-width:24rem;padding:.6rem 0}.sbill-footer-info dl div{display:flex;justify-content:space-between;padding:.25rem 0;border-bottom:1px solid #40382f}
+@media(max-width:47rem){.sbill-has-banner{grid-template-columns:1fr;gap:1.1rem}.sbill-has-banner h1{font-size:clamp(2rem,8vw,3rem)}.sbill-hero p{font-size:.93rem}.sbill-banner-area section{border-radius:.65rem}.sbill-banner-area section h3{font-size:.9rem}.sbill-banner-link{font-size:.75rem}}
+/* Los módulos compartidos usan modo claro en el papel del menú, incluso si el
+   visitante eligió tema oscuro para MaxiNego. Contraste local, no global. */
+.sbill-highlights section :is(h3,h4){color:var(--sb-ink)}
+.sbill-highlights section p{color:#554b43;opacity:1}
+.sbill-highlights section [class*="rounded-2xl"],.sbill-highlights section[class*="rounded-3xl"]{background:#fffaf3;border-color:var(--sb-line);box-shadow:none}
+.sbill-highlights section [class*="bg-stone-800"]{background:#f4e3d4;border-color:var(--sb-line)}
+.sbill-highlights section [style*="color"]{color:#953325!important}
+.sbill-stories section :is(h3,span){color:var(--sb-ink)}
+.sbill-location section>div{background:#fffaf3;border-color:var(--sb-line);box-shadow:none}
+.sbill-location section :is(h3,p){color:var(--sb-ink)}
+.sbill-location section [class*="text-stone-"]{color:#554b43}

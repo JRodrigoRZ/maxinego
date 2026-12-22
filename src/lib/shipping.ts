@@ -83,7 +83,9 @@ export function shippingSettingsError(value: unknown): string | null {
   if (![s.fixedCost, s.minOrderAmount, s.maxOrderAmount, s.minDeliveryAmount ?? 0].every(validMoney)) {
     return 'Los importes de reparto deben ser números positivos o cero.';
   }
-  if (!s.offersShipping) return null;
+  if (s.quoteByWhatsapp!==undefined&&typeof s.quoteByWhatsapp!=='boolean')return 'Revisa la modalidad de cotización.';
+  if (s.quoteByWhatsapp&&s.offersShipping)return 'Elige una sola modalidad: envío en carrito o cotización por WhatsApp.';
+  if (!s.offersShipping&&!s.quoteByWhatsapp) return null;
   if (s.maxOrderAmount && s.maxOrderAmount < (s.minDeliveryAmount ?? 0)) {
     return 'El máximo de reparto no puede ser inferior al pedido mínimo.';
   }
@@ -104,6 +106,12 @@ export function readShipping(value: unknown): StoreShippingSettings {
   return { ...saved, minDeliveryAmount: saved.minDeliveryAmount ?? 0 };
 }
 
+export function whatsappDeliverySettings(value:unknown) {
+  if(shippingSettingsError(value))return null;
+  const s=value as StoreShippingSettings;
+  return s.quoteByWhatsapp===true&&!s.offersShipping?s:null;
+}
+
 export function deliveryQuote(settings: StoreShippingSettings, subtotal: number, now = Date.now()) {
   const { today, time } = bookingClock(now);
   const current = minutes(time);
@@ -111,7 +119,7 @@ export function deliveryQuote(settings: StoreShippingSettings, subtotal: number,
     shippingHours(settings.availableHours).some(h => h.start <= current && current < h.end);
   const minimum = settings.minDeliveryAmount ?? 0;
   const maximum = settings.maxOrderAmount;
-  const error = !settings.offersShipping ? 'Este comercio solo ofrece retiro en tienda.'
+  const error = !settings.offersShipping ? (settings.quoteByWhatsapp?'El envío se cotiza por WhatsApp; no se calcula dentro del carrito.':'Este comercio solo ofrece retiro en tienda.')
     : subtotal < minimum ? `El pedido mínimo a domicilio es de Bs ${minimum.toFixed(2)}.`
     : maximum > 0 && subtotal > maximum ? `El pedido máximo a domicilio es de Bs ${maximum.toFixed(2)}.`
     : null;

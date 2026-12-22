@@ -185,9 +185,9 @@ export default async function handler(req: any, res: any) {
       ?'Gracias por avisarme. El profesional debe verificar tu comprobante y confirmar tu cita; yo no puedo confirmar el pago.'
       :'¡Gracias por avisarme! Si ya pagaste, no repitas el pago. Abrí la confirmación de tu pedido y enviá el comprobante por WhatsApp al comercio para que lo revise. Yo no puedo verificar pagos.'});
     if(isDelivery&&!isCatalog&&!isPayment)
-      return res.status(200).json({success:true,reply:deliveryAvailability(store.shipping,servicesStore,store.name)});
+      return res.status(200).json({success:true,reply:deliveryAvailability(store.shipping,servicesStore,store.name,store.profile?.whatsapp||store.profile?.phone||'')});
     if(isPayment&&!isCatalog&&!isPrice)
-      return res.status(200).json({success:true,reply:methods+(isDelivery?'\n\n'+deliveryAvailability(store.shipping,servicesStore,store.name):''),previewQR,action:explicitPay?checkoutAction:undefined});
+      return res.status(200).json({success:true,reply:methods+(isDelivery?'\n\n'+deliveryAvailability(store.shipping,servicesStore,store.name,store.profile?.whatsapp||store.profile?.phone||''):''),previewQR,action:explicitPay?checkoutAction:undefined});
     if(intent&&!selectionRequest&&!isCatalog&&!isPrice)
       return res.status(200).json({success:true,reply:checkoutGuide,action:checkoutAction});
 

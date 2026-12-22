@@ -453,7 +453,8 @@ export interface StoreScheduleDay {
 }
 
 export interface StoreShippingSettings {
-  offersShipping: boolean;
+  offersShipping: boolean; // tarifa calculada en el carrito
+  quoteByWhatsapp?: boolean; // cotización externa, nunca importe cero implícito
   shippingType: 'free' | 'fixed';
   fixedCost: number; // en Bs
   minOrderAmount: number; // Envío gratis desde este importe (campo histórico)

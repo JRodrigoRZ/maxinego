@@ -1,6 +1,7 @@
 import { checkoutPayments } from './checkoutOptions.js';
 import { productPricing } from './productPricing.js';
-import { readShipping, shippingSettingsError } from './shipping.js';
+import { whatsappNumber } from './orderContact.js';
+import { readShipping, shippingSettingsError, whatsappDeliverySettings } from './shipping.js';
 
 export function normalizeChat(text:string) {
   return text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -71,9 +72,14 @@ export function canPreviewQR(settings:unknown,query:string) {
   const value=settings as Record<string,unknown>|null;
   return wantsQR(query)&&!!qrImageTarget(settings)&&typeof value?.bankTransfer==='boolean'&&typeof value?.cashOnDelivery==='boolean';
 }
-export function deliveryAvailability(settings:unknown,services:boolean,storeName='') {
+export function deliveryAvailability(settings:unknown,services:boolean,storeName='',whatsapp='') {
   const name=cleanChatText(storeName,80);
   if(services)return 'Para los servicios profesionales, consultá directamente si ofrecen atención a domicilio. ¿Querés conocer los servicios disponibles?';
+  const manual=whatsappDeliverySettings(settings);
+  if(manual){
+    const number=whatsappNumber(whatsapp);
+    return '¡Sí! 😊 '+(name?'En '+name+' tenemos envío a domicilio. ':'Tenemos envío a domicilio. ')+'Los envíos se cotizan según la zona por WhatsApp, '+manual.availableDays.join(', ')+' de '+manual.availableHours+'. '+(number?'[Cotizar envío por WhatsApp](https://wa.me/'+number+'?text='+encodeURIComponent('Hola, quisiera cotizar un envío a domicilio.')+')':'Consultá directamente con el comercio.')+' ¿Qué te gustaría pedir?';
+  }
   if(settings==null||settings&&typeof settings==='object'&&!Array.isArray(settings)&&(Object.keys(settings).length===0||(settings as Record<string,unknown>).offersShipping===false))
     return (name?'En '+name+' por ahora no tenemos envío a domicilio habilitado.':'Por ahora no tenemos envío a domicilio habilitado.')+' Podés retirar tu pedido en la tienda. ¿Te gustaría que te recomiende algo para llevar?';
   if(shippingSettingsError(settings))return 'No pude confirmar el servicio de envío a domicilio. Consultá con el comercio antes de hacer tu pedido. ¿Te ayudo a elegir algo del catálogo?';

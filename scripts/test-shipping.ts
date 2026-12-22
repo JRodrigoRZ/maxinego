@@ -115,3 +115,22 @@ test('Una lectura vacía sustituye la caché anterior y guardar exige una fila c
   assert.equal((await svc.saveStoreShipping(tenant, next)).success, true);
   assert.equal(svc.getCachedStoreShipping(tenant).minDeliveryAmount, 40);
 });
+
+test('Cotización por WhatsApp conserva horario sin crear envío web a costo cero',async()=>{
+ const {readShipping,whatsappDeliverySettings,shippingSettingsError,deliveryQuote,shippingError}=await import('../src/lib/shipping');
+ const quote={offersShipping:false,quoteByWhatsapp:true,shippingType:'fixed' as const,fixedCost:0,minOrderAmount:0,minDeliveryAmount:0,maxOrderAmount:0,availableDays:['Lunes','Martes'],availableHours:'18:00 a 23:59'};
+ assert.equal(shippingSettingsError(quote),null);
+ assert.equal(readShipping(quote).quoteByWhatsapp,true);
+ assert.equal(whatsappDeliverySettings(quote)?.availableHours,'18:00 a 23:59');
+ assert.notEqual(shippingSettingsError({...quote,offersShipping:true}),null);
+ assert.notEqual(shippingSettingsError({...quote,availableHours:'sin horario'}),null);
+ assert.match(deliveryQuote(quote,100).error??'',/se cotiza por WhatsApp/);
+ assert.match(shippingError(quote,100,{deliveryMethod:'delivery',isScheduled:false})??'',/se cotiza por WhatsApp/);
+ assert.equal(shippingError(quote,100,{deliveryMethod:'pickup',isScheduled:false}),null);
+ const {deliveryAvailability}=await import('../src/lib/agenteMaxReplies');
+ const reply=deliveryAvailability(quote,false,'Restaurante ficticio','+591 70000000');
+ assert.match(reply,/envío a domicilio/);
+ assert.match(reply,/18:00 a 23:59/);
+ assert.match(reply,/wa\.me\/59170000000/);
+ assert.doesNotMatch(reply,/gratuito|Bs 0|solo ofrece retiro/);
+});
