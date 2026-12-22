@@ -16,6 +16,7 @@ import {
   saveStoreSchedule,
   calculateScheduleStatus,
 } from '../../lib/storeAdminService';
+import { useBookingClock } from '../../lib/useBookingClock';
 
 interface MiTiendaHorariosProps {
   store: Store;
@@ -57,8 +58,9 @@ export const MiTiendaHorarios: React.FC<MiTiendaHorariosProps> = ({ store }) => 
     };
   }, [store.id]);
 
-  // Estado en tiempo real del comercio
-  const liveStatus = calculateScheduleStatus(schedule);
+  // El reloj y el estado utilizan el mismo minuto civil de Bolivia.
+  const clock = useBookingClock();
+  const liveStatus = calculateScheduleStatus(schedule, clock);
 
   const handleToggleDay = (dayOfWeek: number) => {
     setSchedule((prev) =>
@@ -230,7 +232,7 @@ export const MiTiendaHorarios: React.FC<MiTiendaHorariosProps> = ({ store }) => 
         </div>
 
         <span className="text-[11px] text-[#52627A] dark:text-[#B8C6DA] font-mono bg-white dark:bg-[#17243D] px-3 py-1.5 rounded-xl border border-[#DEE7F2] dark:border-[#263653] shadow-2xs">
-          Hora Local: {new Date().toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}
+          Hora local (Bolivia): {clock.time}
         </span>
       </div>
 

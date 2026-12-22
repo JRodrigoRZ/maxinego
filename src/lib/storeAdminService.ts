@@ -497,17 +497,14 @@ export const DEFAULT_WEEK_SCHEDULE: StoreScheduleDay[] = [
 ];
 
 // Cálculo de estado en vivo del comercio: "Abierto ahora", "Cerrado", "Próxima apertura"
-export function calculateScheduleStatus(schedule: StoreScheduleDay[]): {
+export function calculateScheduleStatus(schedule: StoreScheduleDay[], clock = bookingClock()): {
   isOpenNow: boolean;
   statusLabel: 'Abierto ahora' | 'Cerrado';
   nextOpeningInfo: string;
 } {
-  const now = new Date();
-  // Hora de Bolivia GMT-4 aproximada
-  const currentDayOfWeek = now.getDay(); // 0 a 6
-  const currentHours = String(now.getHours()).padStart(2, '0');
-  const currentMinutes = String(now.getMinutes()).padStart(2, '0');
-  const currentTimeStr = `${currentHours}:${currentMinutes}`;
+  // Interpretar el día civil boliviano sin depender de la zona del dispositivo.
+  const currentDayOfWeek = new Date(clock.today + 'T00:00:00Z').getUTCDay();
+  const currentTimeStr = clock.time;
 
   const todayConfig = schedule.find((s) => s.dayOfWeek === currentDayOfWeek);
 
