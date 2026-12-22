@@ -49,3 +49,13 @@ export async function attachCustomerProfiles(tenantId:string,entries:readonly Cu
   const recent=(c:CustomerEntry)=>Date.parse(c.operations[0]?.created_at??c.profile?.created_at??'');
   return [...byHash.values()].sort((a,b)=>recent(b)-recent(a)||a.key.localeCompare(b.key));
 }
+
+// 1D: disponibilidad de una ficha administrativa persistente. NO acredita
+// identidad, afiliación, consentimiento, puntos ni acceso a tarjeta.
+export type FidelizaPreparation = 'prepared'|'pending'|'unidentified';
+export function fidelizaPreparation(entry:Pick<CustomerEntry,'identity'|'profile'>):FidelizaPreparation {
+  if(entry.identity==='unmatched')return 'unidentified';
+  if(entry.profile)return 'prepared';
+  // Las fichas manuales existen únicamente si ya fueron persistidas.
+  return entry.identity==='manual'?'unidentified':'pending';
+}

@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import { readPages } from './readPages';
 import { authorizeDirectory,fetchCustomerDirectory } from './customerDirectoryService';
 import { isCustomerDirectoryPilot,type CustomerEntry } from './customerDirectory';
-import { attachCustomerProfiles,profileKeyHash,validateManualContact,validateTags,type ManualCustomerInput,type CustomerProfile,type CustomerTag } from './customerProfiles';
+import { attachCustomerProfiles,fidelizaPreparation,profileKeyHash,validateManualContact,validateTags,type ManualCustomerInput,type CustomerProfile,type CustomerTag } from './customerProfiles';
 
 const table='merchant_customer_profiles';
 const fields='id,tenant_id,key_hash,manual,name,phone,email,tags,revision,created_at';
@@ -59,4 +59,32 @@ export async function saveCustomerTags(tenantId:string,userId:string,entry:Custo
     if(error||!data||data.tenant_id!==tenantId||data.key_hash!==hash)throw new Error('No se confirmó el cambio. Actualizá la ficha antes de intentarlo otra vez.');
   }
   await authorizeDirectory(client,userId,tenantId,signal);
+}
+
+// Ficha-base para un futuro programa de Fideliza. No registra una membresía;
+// conserva las etiquetas y no duplica nombre, teléfono ni correo del historial.
+export async function prepareFidelizaProfile(tenantId:string,userId:string,entry:Pick<CustomerEntry,'key'>,signal?:AbortSignal,client:typeof supabase=supabase){
+  requirePilot(tenantId);
+  const directory=await fetchCustomerDirectoryWithProfiles(tenantId,userId,signal,client);
+  const current=directory.find(c=>c.key===entry.key);
+  if(!current||fidelizaPreparation(current)==='unidentified')throw new Error('No hay una ficha identificable. Revisá los datos del contacto.');
+  if(current.profile)return; // idempotente; no modifica etiquetas o revisión
+  const hash=await profileKeyHash(tenantId,current.key);
+  await authorizeDirectory(client,userId,tenantId,signal);
+  signal?.throwIfAborted();
+  let q=client.from(table).insert({tenant_id:tenantId,key_hash:hash,manual:false,name:null,phone:null,email:null,tags:[]}).select(fields);
+  if(signal)q=q.abortSignal(signal);
+  const {data,error}=await q.single();
+  if(error?.code==='23505'){
+    // Otra sesión pudo preparar o etiquetar la misma ficha. Confirmar en vez
+    // de sobrescribir o asumir que cualquier duplicado equivale a éxito.
+    const latest=(await fetchCustomerDirectoryWithProfiles(tenantId,userId,signal,client)).find(c=>c.key===current.key);
+    if(latest&&fidelizaPreparation(latest)==='prepared'&&latest.profile?.key_hash===hash)return;
+  }
+  if(error||!data||data.tenant_id!==tenantId||data.key_hash!==hash||data.manual!==false||
+     data.name!==null||data.phone!==null||data.email!==null||!data.id||!data.revision||
+     !Array.isArray(data.tags)||data.tags.length!==0)
+    throw new Error('No se pudo confirmar la ficha base. Actualizá la cartera antes de volver a intentarlo.');
+  await authorizeDirectory(client,userId,tenantId,signal);
+  signal?.throwIfAborted();
 }

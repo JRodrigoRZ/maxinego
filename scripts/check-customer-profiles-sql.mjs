@@ -42,6 +42,14 @@ await check('identidad, tenant y revisión inmutables desde API',async()=>{for(c
 await check('etiquetas inválidas, repetidas o nulas rechazadas',async()=>{for(const tags of ["ARRAY['Salud']","ARRAY['VIP','VIP']","ARRAY[NULL]::text[]"])await assert.rejects(()=>query('authenticated',user(1),insert(lab,'d',tags)),e=>e.code==='23514')});
 await check('eliminar todas las etiquetas permitido',async()=>assert.deepEqual((await query('authenticated',user(1),`UPDATE ${tbl} SET tags='{}' WHERE id='${id}' RETURNING tags`))[0].tags,[]));
 await check('sin permisos de borrado directo',async()=>await assert.rejects(()=>query('authenticated',user(1),`DELETE FROM ${tbl}`),e=>e.code==='42501'));
+await check('ficha-base no manual: UUID persistente y ningún dato duplicado',async()=>{
+ const sql=`INSERT INTO ${tbl}(tenant_id,key_hash,manual,name,phone,email,tags) VALUES ('${lab}','${'f'.repeat(64)}',false,NULL,NULL,NULL,'{}') RETURNING *`;
+ await assert.rejects(()=>query('authenticated',user(2),sql),e=>e.code==='42501');
+ const [r]=await query('authenticated',user(1),sql);
+ assert.equal(r.manual,false);assert.deepEqual(r.tags,[]);assert.equal(r.name,null);assert.equal(r.phone,null);assert.equal(r.email,null);
+ assert.equal((await query('authenticated',user(1),`SELECT id FROM ${tbl} WHERE id='${r.id}'`))[0].id,r.id);
+ await assert.rejects(()=>query('authenticated',user(1),sql),e=>e.code==='23505');
+});
 await check('baja definitiva del comercio elimina fichas en cascada',async()=>{await db.exec(`DELETE FROM stores WHERE id='${lab}'`);assert.equal((await db.query(`SELECT * FROM ${tbl}`)).rows.length,0)});
 console.log(`${n} pruebas de SQL aisladas correctas`);
 await db.close();
