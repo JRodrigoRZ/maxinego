@@ -12,7 +12,8 @@ export type CustomerOperation = {
   { kind: 'appointment'; date: string; start_time: string });
 
 export type CustomerEntry = {
-  key: string; name: string; phone: string; email: string; identity: 'account' | 'declared' | 'unmatched';
+  key: string; name: string; phone: string; email: string; identity: 'account' | 'declared' | 'unmatched' | 'manual';
+  profile?: import('./customerProfiles').CustomerProfile;
   operations: CustomerOperation[]; firstDay: string; lastDay: string; completedOrders: number;
   orderAmount: number; confirmedAppointments: number; repeated: boolean; inactive: boolean;
 };
@@ -32,6 +33,9 @@ export function canViewCustomerDirectory(user: AuthenticatedUser | null, tenantI
 export function membershipAllowsDirectory(rows: readonly {user_id:string;tenant_id:string;role:string;is_active:boolean}[], userId:string, tenantId:string) {
   return rows.some(r => r.user_id === userId && r.is_active === true &&
     (r.role === 'superadmin' || (r.role === 'admin' && r.tenant_id === tenantId)));
+}
+export function declaredContactKey(phone: string, name: string, email: string) {
+  return 'declared:' + JSON.stringify([whatsappNumber(phone),identityName(name),normalizedEmail(email)]);
 }
 function keyFor(row: CustomerOperation) {
   if (uuid(row.customer_id)) return ['account', row.customer_id] as const;

@@ -11,7 +11,7 @@ const common = 'id,tenant_id,customer_id,customer_name,customer_phone,customer_e
 
 // La autorización local solo habilita la UI. Las consultas usan la sesión real y
 // las políticas RLS de orders/appointments ya instaladas. Nunca se usa service_role.
-async function authorize(client:typeof supabase, userId:string, tenantId:string, signal?:AbortSignal) {
+export async function authorizeDirectory(client:typeof supabase, userId:string, tenantId:string, signal?:AbortSignal) {
   signal?.throwIfAborted();
   const {data:auth,error:authError} = await client.auth.getUser();
   if (authError || auth.user?.id !== userId) throw new Error('Verificá tu sesión.');
@@ -23,7 +23,7 @@ async function authorize(client:typeof supabase, userId:string, tenantId:string,
 }
 export async function fetchCustomerDirectory(tenantId:string,userId:string,signal?:AbortSignal,client:typeof supabase=supabase) {
   if (!isCustomerDirectoryPilot(tenantId)) throw new Error('Clientes todavía no está habilitado para este comercio.');
-  await authorize(client,userId,tenantId,signal);
+  await authorizeDirectory(client,userId,tenantId,signal);
   const rows:CustomerOperation[]=[];
   await readPages<OrderRow>(async (from,to)=>{
     signal?.throwIfAborted();
@@ -46,7 +46,7 @@ export async function fetchCustomerDirectory(tenantId:string,userId:string,signa
     if((result.count??0)>MAX_OPERATIONS_PER_TYPE)throw new Error('La cartera necesita paginación avanzada para este volumen.');
     return result as unknown as {data:AppointmentRow[]|null;count:number|null;error:unknown};
   },row=>rows.push({...row,kind:'appointment'}));
-  await authorize(client,userId,tenantId,signal);
+  await authorizeDirectory(client,userId,tenantId,signal);
   signal?.throwIfAborted();
   // Sin copia persistente o caché local de datos personales.
   return buildCustomerDirectory(tenantId,rows);
