@@ -188,11 +188,11 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#DEE7F2] dark:border-slate-800">
         <div>
-          <h2 className="text-lg font-bold text-[#14213D] dark:text-white flex items-center gap-2">
+          <h2 className="text-lg font-bold text-[#14213D] dark:text-white flex flex-wrap items-center gap-2">
             <Layers className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" />
             <span>Categorías del Catálogo</span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] dark:bg-slate-800 dark:text-slate-300 font-medium">
@@ -208,7 +208,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
           type="button"
           onClick={loadCategories}
           disabled={busy}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 hover:bg-[#F8FAFC] dark:hover:border-slate-700 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white text-xs transition cursor-pointer self-start sm:self-auto disabled:opacity-50 shadow-2xs"
+          className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 hover:bg-[#F8FAFC] dark:hover:border-slate-700 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white text-xs transition cursor-pointer self-start sm:self-auto disabled:opacity-50 shadow-2xs"
           title="Recargar categorías desde Supabase"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-[#1769FF] dark:text-indigo-400' : ''}`} />
@@ -260,7 +260,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
       )}
 
       {/* Formulario para Crear Nueva Categoría */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-3">
+      <div className="p-3 sm:p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-3">
         <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider">
           Crear Nueva Categoría
         </h3>
@@ -273,12 +273,13 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
             value={newCatName}
             onChange={(e) => setNewCatName(e.target.value)}
             placeholder="Ej. Postres Clásicos, Accesorios..."
-            className="flex-1 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500 disabled:opacity-50"
+            aria-label="Nueva categoría"
+            className="min-w-0 min-h-11 flex-1 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500 disabled:opacity-50"
           />
           <button
             type="submit"
             disabled={!verified || busy || !newCatName.trim()}
-            className="px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+            className="min-h-11 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
           >
             {isSubmitting ? (
               <>
@@ -296,7 +297,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
       </div>
 
       {/* Lista de Categorías Existentes */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-3">
+      <div className="p-3 sm:p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider">
             Categorías Registradas {verified && '(' + categories.length + ')'}
@@ -343,19 +344,20 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
                     />
 
                     {isBeingEdited ? (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <input
                           type="text"
                           disabled={isSavingThis}
                           value={editingName}
                           onChange={(e) => setEditingName(e.target.value)}
-                          className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-[#1769FF] dark:border-indigo-500 text-[#14213D] dark:text-white text-xs focus:outline-none disabled:opacity-50"
+                          aria-label="Editar nombre de categoría"
+                          className="w-full sm:w-auto min-w-0 min-h-11 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-[#1769FF] dark:border-indigo-500 text-[#14213D] dark:text-white text-xs focus:outline-none disabled:opacity-50"
                         />
                         <button
                           type="button"
                           disabled={!verified || busy || !editingName.trim()}
                           onClick={() => handleSaveEdit(cat.id)}
-                          className="px-2.5 py-1 rounded-lg bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50 shadow-2xs"
+                          className="min-h-11 px-2.5 py-1 rounded-lg bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50 shadow-2xs"
                         >
                           {isSavingThis ? 'Guardando...' : 'Guardar'}
                         </button>
@@ -363,14 +365,14 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
                           type="button"
                           disabled={isSavingThis}
                           onClick={() => setEditingId(null)}
-                          className="text-xs text-[#52627A] hover:text-[#14213D] dark:text-slate-400 dark:hover:text-white cursor-pointer"
+                          className="min-h-11 px-2 text-xs text-[#52627A] hover:text-[#14213D] dark:text-slate-400 dark:hover:text-white cursor-pointer"
                         >
                           Cancelar
                         </button>
                       </div>
                     ) : (
                       <div>
-                        <span className="text-xs font-bold text-[#14213D] dark:text-white block">
+                        <span className="text-xs font-bold text-[#14213D] dark:text-white block [overflow-wrap:anywhere]">
                           {cat.name}
                         </span>
                         <span className="text-[11px] text-[#52627A] dark:text-slate-400 flex items-center gap-1">
@@ -386,12 +388,12 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
                   </div>
 
                   {/* Acciones */}
-                  <div className="flex items-center gap-2 flex-shrink-0 self-end sm:self-auto">
+                  <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
                     <button
                       type="button"
                       disabled={!verified || busy}
                       onClick={() => handleToggleStatus(cat)}
-                      className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border transition cursor-pointer disabled:opacity-50 ${
+                      className={`min-h-11 text-xs font-bold px-2.5 py-1 rounded-lg border transition cursor-pointer disabled:opacity-50 ${
                         cat.status === 'activo'
                           ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
                           : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
@@ -405,8 +407,9 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
                         type="button"
                         disabled={!verified || busy}
                         onClick={() => handleStartEdit(cat)}
-                        className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white hover:bg-[#F8FAFC] transition cursor-pointer disabled:opacity-50 shadow-2xs"
+                        className="size-11 inline-flex items-center justify-center rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white hover:bg-[#F8FAFC] transition cursor-pointer disabled:opacity-50 shadow-2xs"
                         title="Editar nombre"
+                        aria-label={'Editar categoría ' + cat.name}
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
@@ -416,7 +419,7 @@ const CategoryPanel: React.FC<CatalogoCategoriasProps> = ({ store }) => {
                       type="button"
                       disabled={!verified || busy || productCount !== 0}
                       onClick={() => handleDelete(cat.id)}
-                      className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 transition cursor-pointer disabled:opacity-50 shadow-2xs"
+                      className="size-11 inline-flex items-center justify-center rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 transition cursor-pointer disabled:opacity-50 shadow-2xs"
                       title={deleteLabel}
                       aria-label={deleteLabel}
                     >

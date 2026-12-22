@@ -21,7 +21,6 @@ import {
   ShieldAlert,
   Menu,
   X,
-  ChevronRight,
   Key,
   Ellipsis,
   HelpCircle,
@@ -284,15 +283,6 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
         if (!isCatalogoGroup) setActiveTab('catalogo_productos');
         setMobileMenuOpen(false);
       },
-      subItems: [
-        { id: 'catalogo_productos' as StoreAdminTab, label: catalogLabel, icon: Package },
-        { id: 'catalogo_categorias' as StoreAdminTab, label: 'Categorías', icon: Layers },
-        ...(!hasAgenda ? [{
-          id: 'catalogo_config_especifica' as StoreAdminTab,
-          label: 'Ajustes del catálogo',
-          icon: Sparkles,
-        }] : []),
-      ],
     },
     {
       id: 'pedidos' as StoreAdminTab,
@@ -369,7 +359,6 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
       <nav aria-label="Panel del comercio" className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
         {navMenuItems.map((item) => {
           const Icon = item.icon;
-          const hasSub = item.subItems && item.isActive;
 
           return (
             <div key={item.id} className="space-y-0.5">
@@ -387,43 +376,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
                   <Icon className="w-4 h-4 flex-shrink-0" />
                   <span className="truncate">{item.label}</span>
                 </div>
-                {item.subItems && (
-                  <ChevronRight
-                    className={`w-3 h-3 text-[#B8C6DA] transition-transform duration-200 ${
-                      item.isActive ? 'rotate-90 text-white' : ''
-                    }`}
-                  />
-                )}
               </button>
-
-              {/* Sub-items anidados si la sección está activa */}
-              {hasSub && (
-                <div className="pl-4 pr-1 py-1 space-y-0.5 border-l border-[#263653] ml-3">
-                  {item.subItems!.map((sub) => {
-                    const isSubActive = activeTab === sub.id;
-                    const SubIcon = sub.icon;
-
-                    return (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveTab(sub.id);
-                          setMobileMenuOpen(false);
-                        }}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition cursor-pointer flex items-center gap-2 ${
-                          isSubActive
-                            ? 'bg-[#3B82F6]/15 text-[#3B82F6] font-semibold border border-[#3B82F6]/30'
-                            : 'text-[#B8C6DA] hover:text-[#F8FAFC] hover:bg-[#17243D]'
-                        }`}
-                      >
-                        {SubIcon && <SubIcon className="w-3 h-3 flex-shrink-0" />}
-                        <span className="truncate">{sub.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           );
         })}
@@ -598,56 +551,22 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
           {/* Un solo menú para configurar la tienda, idéntico en escritorio y móvil. */}
           {isMiTiendaGroup && <StoreSettingsNav activeTab={activeTab} onNavigate={setActiveTab} />}
 
-          {/* Submenú secundario compacto horizontal para CATÁLOGO */}
+          {/* Una sola navegación del catálogo, sin duplicar el menú lateral. */}
           {isCatalogoGroup && (
-            <div className="p-1.5 rounded-xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] flex flex-wrap items-center gap-1 shadow-2xs">
-              <span className="text-[10px] uppercase font-bold text-[#475569] dark:text-[#B8C6DA] px-2 flex-shrink-0">
-                {catalogLabel}:
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('catalogo_productos')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  activeTab === 'catalogo_productos'
-                    ? 'bg-[#EEF4FF] dark:bg-[#17243D] text-[#1769FF] dark:text-[#3B82F6] border border-[#DEE7F2] dark:border-[#263653]'
-                    : 'text-[#475569] dark:text-[#B8C6DA] hover:text-[#14213D] dark:hover:text-[#F8FAFC]'
-                }`}
-              >
-                <Package className="w-3 h-3" />
-                <span>{catalogLabel}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('catalogo_categorias')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  activeTab === 'catalogo_categorias'
-                    ? 'bg-[#EEF4FF] dark:bg-[#17243D] text-[#1769FF] dark:text-[#3B82F6] border border-[#DEE7F2] dark:border-[#263653]'
-                    : 'text-[#475569] dark:text-[#B8C6DA] hover:text-[#14213D] dark:hover:text-[#F8FAFC]'
-                }`}
-              >
-                <Layers className="w-3 h-3" />
-                <span>Categorías</span>
-              </button>
-
-              {!hasAgenda && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('catalogo_config_especifica')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  activeTab === 'catalogo_config_especifica'
-                    ? 'bg-[#EEF4FF] dark:bg-[#17243D] text-[#1769FF] dark:text-[#3B82F6] border border-[#DEE7F2] dark:border-[#263653]'
-                    : 'text-[#475569] dark:text-[#B8C6DA] hover:text-[#14213D] dark:hover:text-[#F8FAFC]'
-                }`}
-              >
-                <Sparkles className="w-3 h-3" />
-                <span>
-                  Ajustes del catálogo
-                </span>
-              </button>
-              )}
-            </div>
+            <nav aria-label="Opciones del catálogo" className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 p-2 rounded-xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653]">
+              {([
+                { id: 'catalogo_productos', label: hasAgenda ? 'Servicios y productos' : catalogLabel, Icon: Package },
+                { id: 'catalogo_categorias', label: 'Categorías', Icon: Layers },
+                ...(!hasAgenda ? [{ id: 'catalogo_config_especifica', label: 'Ajustes del catálogo', Icon: Sparkles }] : []),
+              ] as { id: StoreAdminTab; label: string; Icon: typeof Package }[]).map(({ id, label, Icon }) => (
+                <button key={id} type="button" aria-current={activeTab === id ? 'page' : undefined}
+                  onClick={() => setActiveTab(id)}
+                  className={'min-w-0 min-h-11 flex items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold ' +
+                    (activeTab === id ? 'bg-blue-600 text-white' : 'text-[#475569] bg-slate-50 dark:bg-[#17243D] dark:text-[#B8C6DA] hover:bg-blue-50 dark:hover:bg-[#263653]')}>
+                  <Icon className="size-4 shrink-0" aria-hidden />{label}
+                </button>
+              ))}
+            </nav>
           )}
 
           {/* SUPERFICIE DE CONTENIDO ACTIVO */}

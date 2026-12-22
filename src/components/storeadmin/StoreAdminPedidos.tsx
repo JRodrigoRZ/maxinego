@@ -1,3 +1,4 @@
+import { ORDER_GROUPS, orderGroupIncludes, PAGE_SIZE, type OrderGroup } from '../../lib/adminMobileLists';
 import { orderReference } from '../../lib/orderReference';
 import React, { useState } from 'react';
 import {
@@ -11,9 +12,6 @@ import {
   XCircle,
   Phone,
   Mail,
-  User,
-  Filter,
-  ArrowRight,
   Search,
   RefreshCw,
   ChevronDown,
@@ -98,7 +96,10 @@ export const StoreAdminPedidos: React.FC<StoreAdminPedidosProps> = ({ store }) =
 const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
   const { orders, isLoading, loadError, retry, replaceOrder } = useStoreOrders(store.id);
   const verified = !isLoading && !loadError;
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<OrderStatus | 'all'>('all');
+  const [groupFilter, setGroupFilter] = useState<OrderGroup>('all');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const groupStatuses = ALL_STATUSES.filter(st => orderGroupIncludes(groupFilter, st));
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [failed, setFailed] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
@@ -127,10 +128,12 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
     setDetails({});
     setExpandedOrders({});
     setNotification(null);
+    setVisibleCount(PAGE_SIZE);
     retry();
   };
 
   const filteredOrders = orders.filter((o) => {
+    if (!orderGroupIncludes(groupFilter, o.status)) return false;
     if (statusFilter !== 'all' && o.status !== statusFilter) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase().replace(/^#/, '');
@@ -182,19 +185,19 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#DEE7F2] dark:border-slate-800">
         <div>
-          <h2 className="text-lg font-bold text-[#14213D] dark:text-white flex items-center gap-2">
+          <h2 className="text-lg font-bold text-[#14213D] dark:text-white flex flex-wrap items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" />
-            <span>Gestión de Pedidos de la Tienda</span>
+            <span>Pedidos de la tienda</span>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] border border-[#DEE7F2] dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 font-normal">
               {verified ? `${orders.length} pedidos` : isLoading ? 'Verificando…' : 'Sin verificar'}
             </span>
           </h2>
           <p className="text-xs text-[#52627A] dark:text-slate-400 mt-0.5">
-            Control de órdenes y actualización de los 7 estados de despacho para{' '}
+            Gestiona y consulta los pedidos de{' '}
             <strong className="text-[#1769FF] dark:text-indigo-300">{store.name}</strong>
           </p>
         </div>
@@ -203,7 +206,7 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
           type="button"
           onClick={loadOrders}
           disabled={isLoading || pending.size > 0}
-          className="inline-flex items-center gap-1.5 self-start sm:self-center px-3 py-1.5 rounded-xl bg-white hover:bg-[#EEF4FF] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 hover:border-[#1769FF]/40 text-[#52627A] hover:text-[#14213D] dark:text-slate-300 dark:hover:text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50 shadow-2xs"
+          className="min-h-11 inline-flex items-center gap-1.5 self-start sm:self-center px-3 py-1.5 rounded-xl bg-white hover:bg-[#EEF4FF] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 hover:border-[#1769FF]/40 text-[#52627A] hover:text-[#14213D] dark:text-slate-300 dark:hover:text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50 shadow-2xs"
           title="Sincronizar pedidos con la base de datos"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-[#1769FF] dark:text-indigo-400' : ''}`} />
@@ -219,53 +222,31 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
         </div>
       )}
 
-      {/* Filtros por Estado */}
-      <div className="p-4 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-3 shadow-2xs">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="w-4 h-4 text-[#94A3B8] dark:text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              placeholder="Buscar por cliente, teléfono o #..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white placeholder-[#94A3B8] text-xs focus:outline-none focus:border-[#1769FF] shadow-2xs"
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setStatusFilter('all')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer shadow-2xs ${
-                statusFilter === 'all'
-                  ? 'bg-[#1769FF] text-white border-[#1769FF]'
-                  : 'bg-white text-[#52627A] border-[#DEE7F2] hover:text-[#14213D] hover:bg-[#EEF4FF] dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              Todos{verified && ` (${orders.length})`}
+      {/* Los grupos facilitan el acceso; cada uno conserva los estados exactos. */}
+      <div className="p-3 sm:p-4 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-2.5">
+        <div role="group" aria-label="Grupos de pedidos" className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          {ORDER_GROUPS.map(g => (
+            <button key={g.id} type="button" aria-pressed={groupFilter === g.id}
+              onClick={() => { setGroupFilter(g.id); setStatusFilter('all'); setVisibleCount(PAGE_SIZE); }}
+              className={`min-h-11 min-w-0 rounded-lg px-2 py-1 text-xs font-semibold border transition ${groupFilter === g.id ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white text-slate-700 border-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-700'}`}>
+              {g.label}{verified && ` (${orders.filter(o => orderGroupIncludes(g.id, o.status)).length})`}
             </button>
-
-            {ALL_STATUSES.map((st) => {
-              const meta = ORDER_STATUS_META[st];
-              const count = verified ? orders.filter((o) => o.status === st).length : null;
-              return (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition cursor-pointer flex items-center gap-1 shadow-2xs ${
-                    statusFilter === st
-                      ? `${meta.bg} ${meta.color} font-bold ring-1 ring-black/5 dark:ring-white/10`
-                      : 'bg-white text-[#52627A] border-[#DEE7F2] hover:text-[#14213D] hover:bg-[#EEF4FF] dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <span>{meta.label}</span>
-                  {count !== null && <span className="text-[10px] opacity-75">({count})</span>}
-                </button>
-              );
-            })}
+          ))}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)] gap-2">
+          <div className="relative min-w-0">
+            <Search className="size-4 text-[#94A3B8] absolute left-3 top-3.5" aria-hidden />
+            <input type="search" aria-label="Buscar pedido por cliente, teléfono o número"
+              placeholder="Cliente, teléfono o # de pedido" value={searchQuery}
+              onChange={e => { setSearchQuery(e.target.value); setVisibleCount(PAGE_SIZE); }}
+              className="min-h-11 w-full pl-9 pr-3 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-sm focus:outline-none focus:border-[#1769FF]" />
           </div>
+          <select aria-label="Filtrar por estado exacto" value={statusFilter}
+            onChange={e => { setStatusFilter(e.target.value as OrderStatus | 'all'); setVisibleCount(PAGE_SIZE); }}
+            className="min-w-0 min-h-11 w-full px-3 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-sm">
+            <option value="all">Todos los estados</option>
+            {groupStatuses.map(st => <option key={st} value={st}>{ORDER_STATUS_META[st].label}{verified && ` (${orders.filter(o => o.status === st).length})`}</option>)}
+          </select>
         </div>
       </div>
 
@@ -299,14 +280,15 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
       ) : filteredOrders.length === 0 ? (
         <div className="p-12 text-center rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/30 border border-dashed border-[#DEE7F2] dark:border-slate-800 space-y-2">
           <ShoppingBag className="w-10 h-10 text-[#94A3B8] dark:text-slate-400 mx-auto" />
-          <p className="text-sm font-semibold text-[#14213D] dark:text-white">No hay pedidos en este estado</p>
+          <p className="text-sm font-semibold text-[#14213D] dark:text-white">No hay pedidos con estos filtros</p>
           <p className="text-xs text-[#52627A] dark:text-slate-400">
-            Ajusta los filtros para visualizar pedidos anteriores o completados.
+            Cambia el grupo, el estado o la búsqueda.
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredOrders.map((ord) => {
+        <div className="space-y-2.5">
+          <p role="status" className="text-xs text-slate-600 dark:text-slate-300">Mostrando {Math.min(visibleCount, filteredOrders.length)} de {filteredOrders.length} pedidos</p>
+          {filteredOrders.slice(0, visibleCount).map((ord) => {
             const meta = ORDER_STATUS_META[ord.status];
             const Icon = meta.icon;
             const dateStr = new Date(ord.created_at).toLocaleString('es-BO', {
@@ -319,11 +301,11 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
             return (
               <div
                 key={ord.id}
-                className="p-4 rounded-2xl bg-white dark:bg-slate-950/70 border border-[#DEE7F2] dark:border-slate-800 hover:border-[#1769FF]/40 dark:hover:border-slate-700 transition flex flex-col gap-3 shadow-2xs"
+                className="min-w-0 p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-950/70 border border-[#DEE7F2] dark:border-slate-800 hover:border-[#1769FF]/40 dark:hover:border-slate-700 transition flex flex-col gap-3 shadow-2xs"
               >
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
                   {/* Datos del Pedido */}
-                  <div className="space-y-1.5 min-w-0">
+                  <div className="space-y-1.5 min-w-0 [overflow-wrap:anywhere]">
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <span className="font-mono text-xs font-black text-[#1769FF] dark:text-indigo-300">
                         {orderReference(ord.id, ord.order_number)}
@@ -339,7 +321,7 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-4 text-xs text-[#52627A] dark:text-slate-400 flex-wrap">
+                    <div className="flex items-center gap-x-3 gap-y-1 text-xs text-[#52627A] dark:text-slate-400 flex-wrap">
                       <span>
                         Fecha: <strong className="text-[#14213D] dark:text-slate-300">{dateStr}</strong>
                       </span>
@@ -350,17 +332,17 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
                         </span>
                       )}
                       {ord.customer_email && (
-                        <span className="flex items-center gap-1">
+                        <span className="flex items-center min-w-0 gap-1">
                           <Mail className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
-                          <span>{ord.customer_email}</span>
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{ord.customer_email}</span>
                         </span>
                       )}
                     </div>
                   </div>
 
                   {/* Importe, Selector Rápido de Estado y Botón Detalle */}
-                  <div className="flex items-center justify-between md:justify-end gap-4 flex-shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-[#DEE7F2] dark:border-slate-800">
-                    <div className="text-left md:text-right">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between xl:justify-end gap-2 xl:gap-3 min-w-0 pt-2 xl:pt-0 border-t xl:border-t-0 border-[#DEE7F2] dark:border-slate-800">
+                    <div className="flex items-baseline justify-between gap-2 sm:flex-col sm:items-start xl:items-end">
                       <span className="text-xs text-[#52627A] dark:text-slate-400 block">Total</span>
                       <span className="text-base font-black text-emerald-600 dark:text-emerald-400">
                         Bs {ord.total}
@@ -368,7 +350,7 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
                     </div>
 
                     {/* Selector del nuevo estado */}
-                    <div className="flex items-center gap-2">
+                    <div className="grid grid-cols-2 gap-2 min-w-0">
                       <select
                         value={ord.status}
                       aria-label={'Estado de ' + orderReference(ord.id, ord.order_number)}
@@ -377,7 +359,7 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
                         onChange={(e) =>
                           handleStatusChange(ord, e.target.value as OrderStatus)
                         }
-                        className="px-3 py-1.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-semibold focus:outline-none focus:border-[#1769FF] cursor-pointer shadow-2xs"
+                        className="min-w-0 min-h-11 w-full px-2 py-1.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-semibold focus:outline-none focus:border-[#1769FF] cursor-pointer shadow-2xs"
                       >
                         {ALL_STATUSES.map((st) => (
                           <option key={st} value={st}>
@@ -390,11 +372,11 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
                         type="button"
                         aria-expanded={isExpanded}
                         onClick={() => toggleOrderDetails(ord.id)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#EEF4FF] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-xs font-semibold text-[#52627A] hover:text-[#14213D] dark:text-slate-300 dark:hover:text-white transition cursor-pointer shadow-2xs"
+                        className="min-w-0 min-h-11 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl bg-white hover:bg-[#EEF4FF] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-xs font-semibold text-[#52627A] hover:text-[#14213D] dark:text-slate-300 dark:hover:text-white transition cursor-pointer shadow-2xs"
                         title={isExpanded ? 'Ocultar detalle de productos' : 'Ver detalle de productos'}
                       >
                         <Package className="w-3.5 h-3.5 text-[#1769FF] dark:text-indigo-400" />
-                        <span>{isExpanded ? 'Ocultar detalle' : 'Ver detalle'}</span>
+                        <span>{isExpanded ? 'Ocultar' : 'Ver detalle'}</span>
                         {isExpanded ? (
                           <ChevronUp className="w-3.5 h-3.5 text-[#52627A] dark:text-slate-400" />
                         ) : (
@@ -421,6 +403,12 @@ const StoreOrdersPanel: React.FC<StoreAdminPedidosProps> = ({ store }) => {
               </div>
             );
           })}
+          {visibleCount < filteredOrders.length && (
+            <button type="button" onClick={() => setVisibleCount(n => n + PAGE_SIZE)}
+              className="min-h-11 w-full rounded-xl border border-blue-200 text-blue-700 dark:border-slate-700 dark:text-blue-300 text-sm font-semibold">
+              Mostrar más ({filteredOrders.length - visibleCount} restantes)
+            </button>
+          )}
         </div>
       )}
     </div>

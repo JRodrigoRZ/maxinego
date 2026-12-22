@@ -1,3 +1,4 @@
+import { catalogCopy, PAGE_SIZE } from '../../lib/adminMobileLists';
 import { CatalogNotice, deletionStatus, useCatalogList } from '../CatalogRead';
 import { assignmentChanges, fitsService, staffForService, type AssignmentChange } from '../../lib/serviceAssignments';
 import { useAgendaList, AgendaReadNotice } from './AgendaRead';
@@ -79,6 +80,8 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const copy = catalogCopy(store.store_type);
 
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [currentProduct, setCurrentProduct] = useState<Partial<Product> | null>(null);
@@ -280,7 +283,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
     if (filterCategory !== 'all' && p.category_id !== filterCategory) return false;
     if (filterStatus !== 'all' && p.status !== filterStatus) return false;
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().toLowerCase();
       return p.name.toLowerCase().includes(q) || p.description?.toLowerCase().includes(q);
     }
     return true;
@@ -676,15 +679,15 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#DEE7F2] dark:border-slate-800">
         <div>
-          <h2 className="text-lg font-bold text-[#14213D] dark:text-white flex items-center gap-2">
+          <h2 className="text-lg font-bold text-[#14213D] dark:text-white flex flex-wrap items-center gap-2">
             <Package className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" />
-            <span>Catálogo de Productos</span>
+            <span>{copy.title}</span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] dark:bg-slate-800 dark:text-slate-300 font-medium">
-              {catalog.ready ? products.length + ' productos' : 'Total pendiente'}
+              {catalog.ready ? products.length + ' registros' : 'Total pendiente'}
             </span>
           </h2>
           <p className="text-xs text-[#52627A] dark:text-slate-400 mt-0.5">
@@ -697,10 +700,10 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
           type="button"
           disabled={locked}
           onClick={handleOpenCreate}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold shadow-2xs transition cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold shadow-2xs transition cursor-pointer w-full sm:w-auto min-h-11"
         >
           <Plus className="w-4 h-4" />
-          <span>Nuevo Producto</span>
+          <span>{copy.create}</span>
         </button>
       </div>
 
@@ -728,25 +731,27 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
       )}
 
       {/* Barra de Filtros y Búsqueda */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+      <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
         <div className="flex-1 max-w-sm">
           <input
             type="text"
             placeholder="Buscar por nombre o descripción..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#14213D] dark:text-white placeholder-[#94A3B8] text-xs focus:outline-none focus:border-[#1769FF]"
+            aria-label="Buscar en el catálogo"
+            onChange={(e) => { setSearchQuery(e.target.value); setVisibleCount(PAGE_SIZE); }}
+            className="w-full min-h-11 px-3 py-2 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#14213D] dark:text-white placeholder-[#94A3B8] text-xs focus:outline-none focus:border-[#1769FF]"
           />
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap min-w-0">
           {/* Categoría */}
           <select
             value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#14213D] dark:text-slate-300 text-xs focus:outline-none focus:border-[#1769FF]"
+            aria-label="Categoría"
+            onChange={(e) => { setFilterCategory(e.target.value); setVisibleCount(PAGE_SIZE); }}
+            className="min-w-0 w-full sm:w-auto min-h-11 px-2.5 py-2 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#14213D] dark:text-slate-300 text-xs focus:outline-none focus:border-[#1769FF]"
           >
-            <option value="all">Todas las categorías</option>
+            <option value="all">Categorías</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -757,10 +762,11 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
           {/* Estado */}
           <select
             value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#14213D] dark:text-slate-300 text-xs focus:outline-none focus:border-[#1769FF]"
+            aria-label="Estado del producto"
+            onChange={(e) => { setFilterStatus(e.target.value); setVisibleCount(PAGE_SIZE); }}
+            className="min-w-0 w-full sm:w-auto min-h-11 px-2.5 py-2 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#14213D] dark:text-slate-300 text-xs focus:outline-none focus:border-[#1769FF]"
           >
-            <option value="all">Todos los estados</option>
+            <option value="all">Estados</option>
             <option value="activo">Activo</option>
             <option value="inactivo">Inactivo</option>
             <option value="borrador">Borrador</option>
@@ -782,8 +788,12 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredProducts.map((product) => {
+        <div className="space-y-3">
+          <p role="status" className="text-xs text-slate-600 dark:text-slate-300">
+            {catalog.ready ? `Mostrando ${Math.min(visibleCount, filteredProducts.length)} de ${filteredProducts.length} registros` : 'Mostrando registros sin verificar'}
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
+          {filteredProducts.slice(0, visibleCount).map((product) => {
             const assigned = staffForService(product, professionals);
             const cat = categories.find((c) => c.id === product.category_id);
             const isFeatured = product.attributes?.is_featured;
@@ -792,114 +802,47 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
             return (
               <div
                 key={product.id}
-                className={`p-4 rounded-2xl border flex flex-col justify-between transition shadow-2xs ${
+                className={`p-3 sm:p-4 min-w-0 rounded-2xl border flex flex-col justify-between transition shadow-2xs ${
                   product.is_available
                     ? 'bg-white dark:bg-slate-950/70 border-[#DEE7F2] dark:border-slate-800 hover:border-[#1769FF]/50 dark:hover:border-slate-700'
                     : 'bg-[#F8FAFC] dark:bg-slate-950/40 border-[#DEE7F2] dark:border-slate-900 opacity-70'
                 }`}
               >
-                <div className="space-y-3">
-                  {/* Imagen y Badges */}
-                  <div className="relative h-36 rounded-xl overflow-hidden bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800">
-                    {product.image_url ? (
-                      <img
-                        src={product.image_url}
-                        alt={product.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-[#94A3B8] dark:text-slate-400">
-                        <ImageIcon className="w-8 h-8" />
+                <div className="space-y-2 min-w-0">
+                  <div className="grid grid-cols-[72px_minmax(0,1fr)] md:grid-cols-1 gap-3 items-start">
+                    <div className="relative size-[72px] md:w-full md:h-36 rounded-lg overflow-hidden bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800">
+                      {product.image_url ? (
+                        <img src={product.image_url} alt={product.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-[#94A3B8] dark:text-slate-400">
+                          <ImageIcon className="w-6 h-6 md:w-8 md:h-8" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
+                      <p className="text-[11px] text-[#52627A] dark:text-slate-400">{cat?.name || 'Sin categoría'}</p>
+                      <h4 className="text-sm font-bold text-[#14213D] dark:text-white">{product.name}</h4>
+                      {product.attributes?.sku && <p className="text-[10px] font-mono text-[#52627A] dark:text-slate-400">SKU: {product.attributes.sku}</p>}
+                      <div className="flex flex-wrap items-baseline gap-2 mt-1">
+                        <span className="text-base font-black text-emerald-600 dark:text-emerald-400">Bs {price}</span>
+                        {previousPrice !== null && <span className="text-xs text-[#94A3B8] dark:text-slate-400 line-through">Bs {previousPrice}</span>}
                       </div>
-                    )}
-
-                    {/* Badges superiores */}
-                    <div className="absolute top-2 left-2 flex flex-wrap gap-1">
-                      {isFeatured && (
-                        <span className="px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 text-[10px] font-black uppercase flex items-center gap-1 shadow-xs">
-                          <Star className="w-3 h-3 fill-slate-950" />
-                          <span>Destacado</span>
-                        </span>
-                      )}
-                      {hasOffer && (
-                        <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold shadow-xs">
-                          Oferta
-                        </span>
-                      )}
                     </div>
-
-                    <div className="absolute top-2 right-2">
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase ${
-                          product.status === 'activo'
-                            ? 'bg-emerald-600 dark:bg-emerald-500/80 text-white'
-                            : product.status === 'inactivo'
-                            ? 'bg-rose-600 dark:bg-rose-500/80 text-white'
-                            : 'bg-slate-600 text-white'
-                        }`}
-                      >
-                        {product.status}
-                      </span>
-                    </div>
-
-                    {/* Badge de disponibilidad */}
-                    <div className="absolute bottom-2 left-2">
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                          product.is_available
-                            ? 'bg-white/95 text-emerald-700 border border-emerald-200 dark:bg-slate-950/80 dark:text-emerald-400 dark:border-emerald-500/40'
-                            : 'bg-white/95 text-rose-700 border border-rose-200 dark:bg-rose-950/90 dark:text-rose-300 dark:border-rose-500/40'
-                        }`}
-                      >
-                        {product.is_available ? 'Disponible' : 'Agotado'}
-                      </span>
-                    </div>
-
-                    {/* Badge de galería múltiple (Módulo 3) */}
-                    {product.images && product.images.length > 1 && (
-                      <div className="absolute bottom-2 right-2">
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-black/70 text-white backdrop-blur-xs flex items-center gap-1 shadow-xs">
-                          <ImageIcon className="w-3 h-3 text-white" />
-                          <span>{product.images.length} fotos</span>
-                        </span>
-                      </div>
-                    )}
                   </div>
-
-                  {/* Datos del producto */}
-                  <div>
-                    <div className="flex items-center justify-between text-[11px] text-[#52627A] dark:text-slate-400 mb-1">
-                      <span>{cat?.name || 'Sin categoría'}</span>
-                      {product.attributes?.sku && (
-                        <span className="font-mono text-[10px] text-[#52627A] dark:text-slate-400">
-                          SKU: {product.attributes.sku}
-                        </span>
-                      )}
-                    </div>
-
-                    <h4 className="text-sm font-bold text-[#14213D] dark:text-white line-clamp-1">
-                      {product.name}
-                    </h4>
-                    <p className="text-xs text-[#52627A] dark:text-slate-400 line-clamp-2 mt-1">
-                      {product.description || 'Sin descripción detallada.'}
-                    </p>
+                  <div className="flex flex-wrap gap-1 text-[10px] font-bold">
+                    <span className={`px-2 py-0.5 rounded-md uppercase ${product.status === 'activo' ? 'bg-emerald-600 text-white' : product.status === 'inactivo' ? 'bg-rose-600 text-white' : 'bg-slate-600 text-white'}`}>{product.status}</span>
+                    <span className={`px-2 py-0.5 rounded-md border ${product.is_available ? 'border-emerald-200 text-emerald-700 dark:border-emerald-500/40 dark:text-emerald-400' : 'border-rose-200 text-rose-700 dark:border-rose-500/40 dark:text-rose-300'}`}>{product.is_available ? 'Disponible' : 'Agotado'}</span>
+                    {isFeatured && <span className="px-2 py-0.5 rounded-md bg-amber-500 text-slate-950">Destacado</span>}
+                    {hasOffer && <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white">Oferta</span>}
+                    {!!product.images && product.images.length > 1 && <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{product.images.length} fotos</span>}
                   </div>
-
-                  {/* Precios (Bs) */}
-                  <div className="flex items-baseline gap-2 pt-1">
-                    <span className="text-base font-black text-emerald-600 dark:text-emerald-400">
-                      Bs {price}
-                    </span>
-                    {previousPrice !== null && (
-                      <span className="text-xs text-[#94A3B8] dark:text-slate-400 line-through">
-                        Bs {previousPrice}
-                      </span>
-                    )}
-                  </div>
+                  <p className="text-xs text-[#52627A] dark:text-slate-400 line-clamp-2 [overflow-wrap:anywhere]">
+                    {product.description || 'Sin descripción detallada.'}
+                  </p>
 
                   {/* Atributos específicos según vertical */}
                   {store.store_type === 'restaurante' && product.attributes?.modifiers && (
-                    <div className="text-[11px] text-[#52627A] dark:text-slate-400 bg-[#F8FAFC] dark:bg-slate-900/60 p-2 rounded-lg border border-[#DEE7F2] dark:border-slate-800">
+                    <div className="[overflow-wrap:anywhere] text-[11px] text-[#52627A] dark:text-slate-400 bg-[#F8FAFC] dark:bg-slate-900/60 p-2 rounded-lg border border-[#DEE7F2] dark:border-slate-800">
                       <span className="font-semibold text-[#14213D] dark:text-slate-300 block">Modificadores/Extras:</span>
                       {extrasError(product.attributes.modifiers) && (
                         <span className="block font-semibold text-amber-800 dark:text-amber-300">
@@ -915,7 +858,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                   )}
 
                   {store.store_type === 'moda' && product.attributes?.sizes && (
-                    <div className="text-[11px] text-[#52627A] dark:text-slate-400 bg-[#F8FAFC] dark:bg-slate-900/60 p-2 rounded-lg border border-[#DEE7F2] dark:border-slate-800">
+                    <div className="[overflow-wrap:anywhere] text-[11px] text-[#52627A] dark:text-slate-400 bg-[#F8FAFC] dark:bg-slate-900/60 p-2 rounded-lg border border-[#DEE7F2] dark:border-slate-800">
                       <span className="font-semibold text-[#14213D] dark:text-slate-300 block">Tallas:</span>
                       <span className="font-mono">{product.attributes.sizes.join(' • ')}</span>
                     </div>
@@ -928,7 +871,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                     </p>
                   )}
                   {store.store_type === 'servicios' && product.attributes?.duration_minutes && (
-                    <div className="text-[11px] text-[#52627A] dark:text-slate-400 bg-[#F8FAFC] dark:bg-slate-900/60 p-2 rounded-lg border border-[#DEE7F2] dark:border-slate-800">
+                    <div className="[overflow-wrap:anywhere] text-[11px] text-[#52627A] dark:text-slate-400 bg-[#F8FAFC] dark:bg-slate-900/60 p-2 rounded-lg border border-[#DEE7F2] dark:border-slate-800">
                       <span className="font-semibold text-[#14213D] dark:text-slate-300 block">Duración de Sesión:</span>
                       <span>{product.attributes.duration_minutes} minutos</span>
                     </div>
@@ -936,12 +879,12 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                 </div>
 
                 {/* Acciones del Producto */}
-                <div className="pt-4 mt-3 border-t border-[#DEE7F2] dark:border-slate-800/80 flex items-center justify-between gap-2">
+                <div className="pt-2 mt-2 border-t border-[#DEE7F2] dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-1.5">
                   <button
                     type="button"
                     disabled={locked}
                     onClick={() => handleToggleAvailability(product)}
-                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                    className={`min-h-11 text-xs font-semibold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
                       product.is_available
                         ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/30 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-950/50'
                         : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/30 dark:border-emerald-500/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50'
@@ -956,7 +899,8 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                       type="button"
                       onClick={() => copyShareLink(product.id)}
                       title="Copiar enlace directo del producto para compartir"
-                      className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white hover:bg-[#F8FAFC] transition cursor-pointer shadow-2xs"
+                      aria-label={'Copiar enlace ' + product.name}
+                      className="size-11 inline-flex items-center justify-center rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white hover:bg-[#F8FAFC] transition cursor-pointer shadow-2xs"
                     >
                       {copiedId === product.id ? (
                         <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -970,8 +914,9 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                       type="button"
                       disabled={locked}
                       onClick={() => handleOpenEdit(product)}
-                      className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white hover:bg-[#F8FAFC] transition cursor-pointer shadow-2xs"
+                      className="size-11 inline-flex items-center justify-center rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-[#52627A] dark:text-slate-300 hover:text-[#14213D] dark:hover:text-white hover:bg-[#F8FAFC] transition cursor-pointer shadow-2xs"
                       title="Editar producto"
+                      aria-label={'Editar ' + product.name}
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
@@ -981,8 +926,9 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                       type="button"
                       disabled={locked}
                       onClick={() => handleDelete(product.id)}
-                      className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 transition cursor-pointer shadow-2xs"
+                      className="size-11 inline-flex items-center justify-center rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 transition cursor-pointer shadow-2xs"
                       title="Eliminar producto"
+                      aria-label={'Eliminar ' + product.name}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -991,21 +937,28 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
               </div>
             );
           })}
+          </div>
+          {visibleCount < filteredProducts.length && (
+            <button type="button" onClick={() => setVisibleCount(n => n + PAGE_SIZE)}
+              className="min-h-11 w-full rounded-xl border border-blue-200 text-blue-700 dark:border-slate-700 dark:text-blue-300 text-sm font-semibold">
+              Mostrar más ({filteredProducts.length - visibleCount} restantes)
+            </button>
+          )}
         </div>
       )}
 
       {/* Modal / Formulario de Creación / Edición */}
       {isEditing && currentProduct && (
-        <div className="fixed inset-0 z-50 bg-black/60 dark:bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-hidden">
-          <div className="bg-white dark:bg-slate-950 border border-[#DEE7F2] dark:border-slate-800 rounded-2xl w-full max-w-2xl max-h-[92vh] sm:max-h-[90vh] flex flex-col shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 bg-black/60 dark:bg-black/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-hidden">
+          <div className="bg-white dark:bg-slate-950 border border-[#DEE7F2] dark:border-slate-800 rounded-2xl w-full max-w-2xl max-h-[92dvh] sm:max-h-[90vh] flex flex-col shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
             {/* Cabecera visualmente estable */}
-            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-[#DEE7F2] dark:border-slate-800 bg-white dark:bg-slate-950 shrink-0">
+            <div className="flex items-center justify-between px-3 sm:px-6 py-3 border-b border-[#DEE7F2] dark:border-slate-800 bg-white dark:bg-slate-950 shrink-0">
               <h3 className="text-base font-bold text-[#14213D] dark:text-white flex items-center gap-2">
                 <Package className="w-4 h-4 text-[#1769FF] dark:text-indigo-400" />
                 <span>
                   {currentProduct.id && products.some((p) => p.id === currentProduct.id)
-                    ? 'Editar Producto'
-                    : 'Nuevo Producto'}
+                    ? copy.edit
+                    : copy.create}
                 </span>
               </h3>
               <button
@@ -1019,11 +972,11 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
 
             <form onSubmit={handleSaveProduct} className="flex flex-col flex-1 min-h-0 overflow-hidden">
               {/* Contenido desplazable internamente */}
-              <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4 overscroll-contain">
+              <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-3 space-y-4 overscroll-contain">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-[#52627A] dark:text-slate-300 mb-1">
-                    Nombre del Producto *
+                    {copy.nameLabel} *
                   </label>
                   <input
                     type="text"
@@ -1033,7 +986,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                     onChange={(e) =>
                       setCurrentProduct({ ...currentProduct, name: e.target.value })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500"
                     placeholder="Ej. Pizza Margherita Di Bufala"
                   />
                 </div>
@@ -1047,7 +1000,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                     onChange={(e) =>
                       setCurrentProduct({ ...currentProduct, category_id: e.target.value || null })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500"
                   >
                     <option value="">Sin categoría (General)</option>
                     {categories.map((c) => (
@@ -1075,14 +1028,14 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                   onChange={(e) =>
                     setCurrentProduct({ ...currentProduct, description: e.target.value })
                   }
-                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500 resize-none"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500 resize-none"
                   placeholder="Detalles de preparación, ingredientes, materiales o alcance (máx. 1000 caracteres)..."
                 />
               </div>
 
               {/* Precios (Bs) */}
-              <div className="grid grid-cols-3 gap-3">
-                <div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                <div className="col-span-2 sm:col-span-1 min-w-0">
                   <label className="block text-xs font-medium text-[#52627A] dark:text-slate-300 mb-1">
                     Precio Regular (Bs) *
                   </label>
@@ -1095,7 +1048,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                     onChange={(e) =>
                       setCurrentProduct({ ...currentProduct, price: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500"
                   />
                 </div>
 
@@ -1118,7 +1071,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                       })
                     }
                     placeholder="Opcional tachado"
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500"
                   />
                 </div>
 
@@ -1141,7 +1094,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                       })
                     }
                     placeholder="Opcional promocional"
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-indigo-500"
                   />
                 </div>
               </div>
@@ -1233,7 +1186,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                           }
                         }}
                         placeholder="Ej: S, M, L, XL, 38, 40..."
-                        className="flex-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF]"
+                        className="min-w-0 min-h-11 flex-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-[#1769FF]"
                       />
                       <button
                         type="button"
@@ -1249,7 +1202,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                             }
                           }
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer flex items-center gap-1 shadow-2xs"
+                        className="min-h-11 px-3 py-1.5 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer flex items-center gap-1 shadow-2xs"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Añadir</span>
@@ -1293,19 +1246,19 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                         <span className="text-xs text-[#94A3B8] italic">No hay colores agregados</span>
                       )}
                     </div>
-                    <div className="flex gap-2 items-center">
+                    <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center">
                       <input
                         type="text"
                         value={newColorName}
                         onChange={(e) => setNewColorName(e.target.value)}
                         placeholder="Nombre color (Ej: Azul Marino)"
-                        className="flex-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF]"
+                        className="min-w-0 min-h-11 flex-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-[#1769FF]"
                       />
                       <input
                         type="color"
                         value={newColorHex}
                         onChange={(e) => setNewColorHex(e.target.value)}
-                        className="w-9 h-8 rounded-lg bg-white dark:bg-slate-800 border border-[#DEE7F2] dark:border-slate-700 cursor-pointer p-0.5"
+                        className="w-11 h-11 rounded-lg bg-white dark:bg-slate-800 border border-[#DEE7F2] dark:border-slate-700 cursor-pointer p-0.5"
                         title="Seleccionar color"
                       />
                       <button
@@ -1326,7 +1279,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                             }
                           }
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer flex items-center gap-1 shadow-2xs"
+                        className="min-h-11 px-3 py-1.5 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer flex items-center gap-1 shadow-2xs"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Añadir</span>
@@ -1391,14 +1344,14 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                         <span className="text-xs text-[#94A3B8] italic">No hay modificadores agregados</span>
                       )}
                     </div>
-                    <div className="flex gap-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:flex gap-2">
                       <input
                         type="text"
                         maxLength={100}
                         value={newModifierName}
                         onChange={(e) => setNewModifierName(e.target.value)}
                         placeholder="Nombre extra (Ej: Doble Queso, Salsa BBQ)"
-                        className="flex-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF]"
+                        className="col-span-2 min-w-0 min-h-11 flex-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-[#1769FF]"
                       />
                       <input
                         type="number"
@@ -1407,7 +1360,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                         value={newModifierPrice}
                         onChange={(e) => setNewModifierPrice(e.target.value)}
                         placeholder="Precio (Bs)"
-                        className="w-28 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF]"
+                        className="min-w-0 w-full sm:w-28 min-h-11 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-[#1769FF]"
                       />
                       <button
                         type="button"
@@ -1421,7 +1374,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                           setNewModifierName('');
                           setNewModifierPrice('');
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer flex items-center gap-1 whitespace-nowrap shadow-2xs"
+                        className="min-h-11 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer flex items-center gap-1 whitespace-nowrap shadow-2xs"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Añadir</span>
@@ -1506,7 +1459,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                               }
                             }}
                             placeholder="Ej: Hamburguesa doble, Papas fritas medianas, Soda 500ml"
-                            className="flex-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-amber-500"
+                            className="min-w-0 min-h-11 flex-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-amber-500"
                           />
                           <button
                             type="button"
@@ -1582,7 +1535,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                           })
                         }
                         placeholder="Ej: 45"
-                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-teal-500"
+                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-teal-500"
                       />
                     </div>
 
@@ -1603,7 +1556,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                           })
                         }
                         placeholder="Ej: Colorimetría, Masajes, Consulta"
-                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-teal-500"
+                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-teal-500"
                       />
                     </div>
                   </div>
@@ -1791,7 +1744,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                           value={imageSlots[0].url}
                           onChange={(e) => handleSlotUrlChange(0, e.target.value)}
                           placeholder="https://..."
-                          className="w-full mt-1.5 px-2 py-1 text-[11px] rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white"
+                          className="w-full mt-1.5 px-2 py-1 text-base sm:text-[11px] rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white"
                         />
                       </details>
                     </div>
@@ -1884,7 +1837,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                               value={imageSlots[1].url}
                               onChange={(e) => handleSlotUrlChange(1, e.target.value)}
                               placeholder="https://..."
-                              className="w-full mt-1.5 px-2 py-1 text-[11px] rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white"
+                              className="w-full mt-1.5 px-2 py-1 text-base sm:text-[11px] rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white"
                             />
                           </details>
                         </div>
@@ -1974,7 +1927,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                               value={imageSlots[2].url}
                               onChange={(e) => handleSlotUrlChange(2, e.target.value)}
                               placeholder="https://..."
-                              className="w-full mt-1.5 px-2 py-1 text-[11px] rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white"
+                              className="w-full mt-1.5 px-2 py-1 text-base sm:text-[11px] rounded-lg bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white"
                             />
                           </details>
                         </div>
@@ -2013,7 +1966,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                         status: e.target.value as ProductStatus,
                       })
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF]"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-base sm:text-xs focus:outline-none focus:border-[#1769FF]"
                   >
                     <option value="activo">Activo</option>
                     <option value="inactivo">Inactivo</option>
@@ -2067,21 +2020,21 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
 
               {assignmentError && <p role="alert" className="px-5 py-2 text-xs text-rose-700 dark:text-rose-300">{assignmentError}</p>}
               {/* Botones de acción del modal (Fijados y siempre accesibles) */}
-              <div className="flex items-center justify-end gap-3 px-5 sm:px-6 py-3.5 border-t border-[#DEE7F2] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950/95 shrink-0">
+              <div className="flex items-center justify-end gap-2 px-3 sm:px-6 py-3 border-t border-[#DEE7F2] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950/95 shrink-0">
                 <button
                   type="button"
                   onClick={handleCloseModal}
-                  className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-[#DEE7F2] dark:border-transparent text-[#52627A] dark:text-white text-xs font-semibold cursor-pointer transition shadow-2xs"
+                  className="min-h-11 px-4 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-[#DEE7F2] dark:border-transparent text-[#52627A] dark:text-white text-xs font-semibold cursor-pointer transition shadow-2xs"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving || !!savedExtrasError || (isService && !staff.ready)}
-                  className="px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition shadow-2xs"
+                  className="min-h-11 px-4 py-2 rounded-xl bg-[#1769FF] hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition shadow-2xs"
                 >
                   {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{isSaving ? 'Guardando...' : 'Guardar Producto'}</span>
+                  <span>{isSaving ? 'Guardando...' : 'Guardar cambios'}</span>
                 </button>
               </div>
             </form>
