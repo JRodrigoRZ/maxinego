@@ -76,6 +76,12 @@ export function PaymentInstructions({ tenantId, method, version, initial, total,
     }
   }
 
+  // Confirmar un pedido con QR ya es una elección explícita del método. Consultar
+  // automáticamente una vez el destino vigente; cambios y errores aún exigen reintento.
+  useEffect(()=>{
+    if(method==='qr'&&pending&&total>0&&orderNumber&&version)void verify();
+  },[tenantId,method,pending,total,orderNumber,version]);
+
   async function download() {
     if(method!=='qr'||!visible||busy||downloadLock.current||!pending||total<=0)return;
     downloadLock.current=true;setBusy(true);setNotice('');
@@ -95,7 +101,7 @@ export function PaymentInstructions({ tenantId, method, version, initial, total,
       const image=await readQrImage(target,fetch,controller.signal);
       if(run!==sequence.current||controller.signal.aborted)return;
       saveQrImage(image.blob,image.extension,orderNumber);
-      setNotice('QR preparado para descargar. No significa que el pago se haya realizado; si ya pagaste, no repitas el pago.');
+      setNotice('Descarga iniciada. El pago sigue pendiente de verificación.');
     } catch {
       if(run===sequence.current)setNotice('No se pudo descargar la imagen. Puedes mantener pulsado el QR visible para guardarlo; verifica el beneficiario antes de pagar.');
     } finally {
@@ -105,28 +111,37 @@ export function PaymentInstructions({ tenantId, method, version, initial, total,
   }
   if (!pending || total <= 0) return <p>Consulta el estado del pedido antes de realizar cualquier pago.</p>;
   return (
-    <section className="space-y-3 rounded-xl border border-blue-200 p-4 text-sm" aria-live="polite">
-      <strong>Pago de Bs {total.toFixed(2)}</strong>
-      <p>Si ya pagaste, no repitas el pago. Comprueba el beneficiario y el importe en tu banco.</p>
-      {notice && <p role="alert" className="font-semibold">{notice}</p>}
+    <section className="space-y-2 rounded-xl border border-blue-200 p-3 text-sm dark:border-blue-900/70" aria-live="polite">
       {visible ? <>
         {method === 'qr' ? (
-          <div className="space-y-2"><img className="mx-auto w-full max-w-64 rounded-xl bg-white p-2" src={visible.qrImageUrl!}
-            alt="QR de pago del comercio" onError={() => { hide(); setNotice('No se pudo cargar el QR. Reintenta.'); }} />
+          <div className="space-y-2 text-center">
+            <img className="mx-auto w-full max-w-56 rounded-xl bg-white p-2" src={visible.qrImageUrl!}
+              alt="QR de pago del comercio" onError={() => { hide(); setNotice('No se pudo cargar el QR. Reintenta.'); }} />
+            <strong className="block text-lg font-bold">Paga Bs {total.toFixed(2)}</strong>
             <button type="button" disabled={busy} onClick={()=>void download()} className="min-h-11 w-full rounded-xl border border-blue-500 px-3 font-bold text-blue-700 disabled:opacity-50 dark:text-blue-300">{busy?'Verificando QR…':'Descargar QR'}</button>
-            <p className="text-xs">Pedido registrado, pago pendiente de verificación por el comercio.</p></div>
+            <p className="text-xs text-stone-600 dark:text-stone-300">Verifica beneficiario e importe en tu banco. Si ya pagaste, no repitas el pago.</p>
+            {notice && <p role="status" className="text-xs font-semibold">{notice}</p>}
+          </div>
         ) : (
-          <div className="break-words">
+          <div className="break-words space-y-1">
+            <strong>Pago de Bs {total.toFixed(2)}</strong>
             <p>{visible.bankDetails?.bankName}</p>
             <p>Cuenta {visible.bankDetails?.accountNumber}</p>
             <p>{visible.bankDetails?.accountHolder}</p>
+            <p className="text-xs">Verifica beneficiario e importe. Si ya pagaste, no repitas el pago.</p>
+            {notice&&<p role="alert" className="font-semibold">{notice}</p>}
           </div>
         )}
-        <p>{canSend ? 'Adjunta el comprobante al compartir el pedido por WhatsApp.' : 'Conserva el comprobante para coordinar con el comercio.'}</p>
+        {(!canSend||method==='transferencia')&&<p className="text-xs">{canSend?'Adjunta el comprobante al compartir el pedido por WhatsApp.':'Conserva el comprobante para coordinar con el comercio.'}</p>}
       </> : (
-        <button type="button" disabled={busy} onClick={verify} className="rounded-xl bg-blue-700 px-4 py-3 font-bold text-white">
-          {busy ? 'Verificando…' : method === 'qr' ? 'Verificar y ver QR' : 'Verificar y ver cuenta'}
-        </button>
+        <>
+          {notice&&<p role="alert" className="text-xs font-semibold">{notice}</p>}
+          {busy&&method==='qr'?<p role="status" className="min-h-11 text-center font-semibold">Verificando el QR del comercio…</p>:
+            <button type="button" disabled={busy} onClick={verify} className="min-h-11 w-full rounded-xl bg-blue-700 px-4 py-2 font-bold text-white">
+              {busy?'Verificando…':method==='qr'?'Verificar y ver QR':'Verificar y ver cuenta'}
+            </button>}
+          <p className="text-xs">Total del pedido: Bs {total.toFixed(2)}. No pagues hasta verificar el destino.</p>
+        </>
       )}
     </section>
   );

@@ -56,6 +56,6 @@ test('API: menú y precios por tenant, pagos leídos del comercio, sin depender 
  failure=true;r=await ask(a,'¿Cuál es el menú disponible?');assert.equal(r.retry,true);assert.doesNotMatch(r.reply,/Pollito|no hay artículos/);
  failure=false;assert.equal(modelCalls,0);
  process.env.GEMINI_API_KEY='synthetic';
- r=await ask(a,'¿Qué me recomiendas?');assert.match(r.reply,/Catálogo registrado/);assert.doesNotMatch(r.reply,/Abre el carrito/);
+ r=await ask(a,'¿Qué me recomiendas?');assert.match(r.reply,/Pollito crunch/);assert.match(r.reply,/Cuál te llama/);assert.doesNotMatch(r.reply,/Abre el carrito/);assert.equal(r.choices.length,2);
  assert.equal(modelCalls,1);assert.ok(reads>0);
 });

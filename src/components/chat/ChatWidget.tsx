@@ -114,13 +114,6 @@ function renderFormattedInline(inlineText: string, key: string): React.ReactNode
   return <span key={`inline-${key}`}>{parts}</span>;
 }
 
-function ArticleChoice({choices,busy,onChoose}:{choices:{id:string;name:string}[];busy:boolean;onChoose:(id:string)=>void}) {
-  const [id,setId]=useState('');
-  return <div className="space-y-1.5"><select aria-label="Artículo del catálogo" value={id} onChange={e=>setId(e.target.value)} className="min-h-11 w-full min-w-0 rounded-lg border border-stone-300 bg-white px-1 text-xs text-stone-900 dark:border-stone-600 dark:bg-stone-900 dark:text-white">
-    <option value="">Selecciona una opción</option>{choices.map((p)=><option key={p.id} value={p.id}>{p.name}</option>)}
-  </select><button type="button" disabled={busy||!id} onClick={()=>onChoose(id)} className="min-h-11 w-full rounded-lg border border-stone-300 px-2 font-semibold disabled:opacity-50 dark:border-stone-600">{busy?'Verificando…':'Ver detalle'}</button></div>;
-}
-
 export const ChatWidget: React.FC<ChatWidgetProps> = ({
   storeId,
   storeName = 'la tienda',
@@ -151,7 +144,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         {
           id: 'welcome-msg',
           role: 'assistant',
-          content: `¡Hola! 👋 Soy el asistente virtual inteligente de **${storeName}**.\n\n¿En qué puedo ayudarte hoy? Puedes preguntarme sobre productos disponibles, precios, promociones, horarios de atención o métodos de envío.`,
+          content: `¡Hola! 👋 Soy Maxi, el asistente de **${storeName}**.\n\n¿Qué te gustaría encontrar hoy? Puedo ayudarte a elegir, contarte precios y acompañarte paso a paso.`,
           timestamp: new Date(),
         },
       ]);
@@ -308,7 +301,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
       {
         id: `welcome-${Date.now()}`,
         role: 'assistant',
-        content: `¡Conversación reiniciada! 👋 Soy el asistente virtual inteligente de **${storeName}**.\n\n¿En qué puedo ayudarte?`,
+        content: `¡Hola de nuevo! 👋 Soy Maxi de **${storeName}**.\n\n¿Qué te gustaría encontrar?`,
         timestamp: new Date(),
       },
     ]);
@@ -460,13 +453,11 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
                     }`}
                   >
                     <RenderMessageContent content={msg.content} isUser={isUser} />
-                    {!isUser&&onSelectArticle&&!!msg.choices?.length&&<div className="mt-2 space-y-1.5 rounded-lg border border-stone-200 p-2 dark:border-stone-600">
-                      <p className="font-semibold">{storeType==='servicios'?'Elegir servicio':'Elegir artículo'}</p>
-                      {msg.choices.length===1?<button type="button" disabled={actionBusy} onClick={()=>void chooseArticle(msg.choices![0].id)} className="min-h-11 w-full rounded-lg border border-stone-300 px-2 text-left font-semibold dark:border-stone-600">{msg.choices[0].name}</button>:
-                        <ArticleChoice choices={msg.choices} busy={actionBusy} onChoose={chooseArticle}/>}
+                    {!isUser&&onSelectArticle&&!!msg.choices?.length&&msg.choices.length<=3&&<div className="mt-2 flex flex-wrap gap-1.5">
+                      {msg.choices.map(choice=><button type="button" key={choice.id} aria-label={'Ver detalle de '+choice.name} disabled={actionBusy} onClick={()=>void chooseArticle(choice.id)} className="min-h-10 max-w-full rounded-full border border-stone-300 px-3 py-1 text-left text-[11px] font-semibold text-stone-700 dark:border-stone-600 dark:text-stone-200">{choice.name} ↗</button>)}
                     </div>}
-                    {!isUser&&msg.action==='checkout'&&onReviewOrder&&<button type="button" disabled={actionBusy} onClick={reviewOrder} className="mt-2 min-h-11 w-full rounded-lg bg-blue-700 px-2 font-bold text-white">Revisar pedido y pagar</button>}
-                    {!isUser&&msg.action==='booking'&&onBook&&<button type="button" disabled={actionBusy} onClick={openBooking} className="mt-2 min-h-11 w-full rounded-lg bg-blue-700 px-2 font-bold text-white">Ir a reservar cita</button>}
+                    {!isUser&&msg.action==='checkout'&&onReviewOrder&&<button type="button" disabled={actionBusy} onClick={reviewOrder} className="mt-2 min-h-11 rounded-full border border-blue-500 px-3 text-xs font-semibold text-blue-700 dark:text-blue-200">Revisar pedido y pagar</button>}
+                    {!isUser&&msg.action==='booking'&&onBook&&<button type="button" disabled={actionBusy} onClick={openBooking} className="mt-2 min-h-11 rounded-full border border-blue-500 px-3 text-xs font-semibold text-blue-700 dark:text-blue-200">Ir a reservar cita</button>}
                       {msg.retryQuery && (
                         <button type="button" disabled={isLoading} className="mt-2 font-semibold underline"
                           onClick={() => handleSendMessage(msg.retryQuery)}>Reintentar consulta</button>
@@ -526,7 +517,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
           {/* FOOTER / INPUT */}
           <footer className="p-3 bg-white dark:bg-stone-900 border-t border-stone-200/80 dark:border-stone-800 shrink-0">
             {actionNotice&&<p role="status" className="mb-2 text-xs font-semibold text-stone-700 dark:text-stone-200">{actionNotice}</p>}
-            {onReviewOrder&&cartCount>0&&<button type="button" disabled={actionBusy} onClick={reviewOrder} className="mb-2 min-h-11 w-full rounded-xl bg-blue-700 text-xs font-bold text-white">Revisar pedido ({cartCount}) y pagar</button>}
+            {onReviewOrder&&cartCount>0&&<button type="button" disabled={actionBusy} onClick={reviewOrder} className="mb-2 min-h-10 rounded-full border border-blue-500 px-3 text-xs font-semibold text-blue-700 dark:text-blue-200">Ver carrito ({cartCount})</button>}
             <div className="flex items-center gap-2">
               <input
                 ref={inputRef}

@@ -925,14 +925,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 dark:bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
         <motion.div
           {...modalMotionProps}
-          className="w-full max-w-xl rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 p-6 sm:p-8 shadow-2xl space-y-6 text-center max-h-[92vh] overflow-y-auto"
+          className="w-full max-w-xl rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 p-4 sm:p-7 shadow-2xl space-y-4 text-center max-h-[92vh] overflow-y-auto"
         >
           {/* Badge & Icono de Éxito */}
           <div
-            className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto shadow-inner"
+            className="w-11 h-11 rounded-xl flex items-center justify-center mx-auto shadow-inner"
             style={{ backgroundColor: `${primaryColor}12`, color: primaryColor }}
           >
-            <CheckCircle2 className="w-8 h-8" />
+            <CheckCircle2 className="w-6 h-6" />
           </div>
 
           <div className="space-y-1.5">
@@ -947,6 +947,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               {canSend ? 'Puedes coordinar los detalles por WhatsApp.' : 'El comercio tiene tus datos para coordinar contigo.'}
             </p>
           </div>
+
+          {/* Destino verificado antes de las instrucciones y del resumen detallado. */}
+                {(placedOrder.paymentMethod === 'qr' || placedOrder.paymentMethod === 'transferencia') && (
+                  <PaymentInstructions tenantId={placedOrder.tenantId} method={placedOrder.paymentMethod}
+                    version={paymentVersion} total={placedOrder.total} canSend={canSend}
+                    pending={placedOrder.status === 'pendiente'} initial={effectivePaymentSettings} orderNumber={placedOrder.orderNumber} />
+                )}
+
+          <OrderContactActions storeName={store.name} storeWhatsapp={placedOrder.storeWhatsapp}
+            summary={generateWhatsAppMessage(placedOrder)} onClose={onClose}
+            paymentReceipt={placedOrder.paymentMethod==='qr'||placedOrder.paymentMethod==='transferencia'} />
 
           {/* Resumen del pedido con diseño limpio */}
           <div className="rounded-2xl bg-stone-50/80 dark:bg-stone-950/80 border border-stone-200/80 dark:border-stone-800 p-4 text-left space-y-3 text-xs">
@@ -1002,16 +1013,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               ))}
             </div>
 
-                {(placedOrder.paymentMethod === 'qr' || placedOrder.paymentMethod === 'transferencia') && (
-                  <PaymentInstructions tenantId={placedOrder.tenantId} method={placedOrder.paymentMethod}
-                    version={paymentVersion} total={placedOrder.total} canSend={canSend}
-                    pending={placedOrder.status === 'pendiente'} initial={effectivePaymentSettings} orderNumber={placedOrder.orderNumber} />
-                )}
+
           </div>
 
-          <OrderContactActions storeName={store.name} storeWhatsapp={placedOrder.storeWhatsapp}
-            summary={generateWhatsAppMessage(placedOrder)} onClose={onClose}
-            paymentReceipt={placedOrder.paymentMethod==='qr'||placedOrder.paymentMethod==='transferencia'} />
+
         </motion.div>
       </div>
     );
