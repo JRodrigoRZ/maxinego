@@ -8,6 +8,7 @@ import {
   Home,
   Palette,
   ShoppingBag,
+  Users,
   Tag,
   TrendingUp,
   Clock,
@@ -50,6 +51,8 @@ import { MaxiNegoLogo } from './common/MaxiNegoLogo';
 import { CatalogoCategorias } from './storeadmin/CatalogoCategorias';
 import { CatalogoConfigEspecifica } from './storeadmin/CatalogoConfigEspecifica';
 import { StoreAdminPedidos } from './storeadmin/StoreAdminPedidos';
+import { StoreAdminClientes } from './storeadmin/StoreAdminClientes';
+import { canViewCustomerDirectory } from '../lib/customerDirectory';
 import { StoreAdminPromociones } from './storeadmin/StoreAdminPromociones';
 import { StoreAdminEstadisticas } from './storeadmin/StoreAdminEstadisticas';
 import { StoreSubscription } from './SubscriptionLedger';
@@ -241,6 +244,8 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   const catalogLabel = adminCatalogLabel(currentStore.store_type);
   const canReport = user?.profile === 'store_admin' && user.tenantId === currentStore.id && user.storeRole === 'admin';
 
+  const canViewCustomers = canViewCustomerDirectory(user, currentStore.id);
+
   // Navegación jerárquica con grupos
   const isMiTiendaGroup = activeTab.startsWith('tienda_');
   const isCatalogoGroup = activeTab.startsWith('catalogo_') && !(hasAgenda && activeTab === 'catalogo_config_especifica');
@@ -294,6 +299,13 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
         setMobileMenuOpen(false);
       },
     },
+    ...(canViewCustomers ? [{
+      id: 'clientes' as StoreAdminTab,
+      label: 'Clientes',
+      icon: Users,
+      isActive: activeTab === 'clientes',
+      onClick: () => { setActiveTab('clientes'); setMobileMenuOpen(false); },
+    }] : []),
     {
       id: 'promociones' as StoreAdminTab,
       label: 'Promociones',
@@ -594,6 +606,8 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
               {/* PEDIDOS */}
               {activeTab === 'pedidos' && <StoreAdminPedidos key={currentStore.id} store={currentStore} />}
+
+              {activeTab === 'clientes' && canViewCustomers && user && <React.Fragment key={user.id + ':' + currentStore.id}><StoreAdminClientes store={currentStore} userId={user.id} /></React.Fragment>}
 
               {/* PROMOCIONES */}
               {activeTab === 'promociones' && <StoreAdminPromociones store={currentStore} />}
