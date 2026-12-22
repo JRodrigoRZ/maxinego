@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialProgram,validateProgram,verifyPilotState,verifyIssuedCard,qrPayload,canIssueFor} from '../src/lib/fidelizaPilot';
+import {emptyCustomerActivity,type CustomerEntry} from '../src/lib/customerDirectory';
+const id='10000000-0000-4000-8000-000000000001',rev='10000000-0000-4000-8000-000000000002';
+const token='a'.repeat(64),program={...initialProgram,reward:'Beneficio de prueba',revision:rev},issued={...program,id,token};
+test('validates the bounded program',()=>{assert.equal(validateProgram({...program,reward:'  Beneficio  '}).reward,'Beneficio');for(const data of [{goal:1},{goal:11},{goal:4.5},{reward:' '},{reward:'a'.repeat(101)}])assert.throws(()=>validateProgram({...program,...data}));});
+test('verified read requires complete program and unique cards',()=>{assert.deepEqual(verifyPilotState({program:null,cards:[]}),{program:null,cards:[]});const card={id,profile_id:rev,revision:id,goal:5,reward:program.reward,theme:program.theme,consent_at:'2026-12-22T22:00:00Z',revoked_at:null};assert.equal(verifyPilotState({program,cards:[card]}).cards.length,1);assert.throws(()=>verifyPilotState({program,cards:[card,card]}));assert.throws(()=>verifyPilotState({program:null,cards:[card]}));});
+test('new credential validated before QR rendering',()=>{assert.equal(verifyIssuedCard(issued).token,token);assert.equal(qrPayload(token),'MXF1:'+token);for(const bad of [undefined,'123','x'.repeat(64),'A'.repeat(64)]){assert.throws(()=>verifyIssuedCard({...issued,token:bad}));assert.throws(()=>qrPayload(bad as string));}});
+test('only prepared matched profiles can issue',()=>{const base={identity:'manual',key:'demo',profile:{id},name:'Cliente ficticio',phone:'',email:'',operations:[],firstDay:'',lastDay:'',orderAmount:0,completedOrders:0,confirmedAppointments:0,repeated:false,inactive:false,activity:emptyCustomerActivity()} as CustomerEntry;
+assert(canIssueFor(base));assert(!canIssueFor({...base,profile:undefined}));assert(!canIssueFor({...base,identity:'unmatched'}));assert(!canIssueFor(undefined));});

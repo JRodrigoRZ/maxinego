@@ -25,6 +25,7 @@ import {
   Key,
   Ellipsis,
   HelpCircle,
+  Gift,
 } from 'lucide-react';
 import { StorePicker } from './StorePicker';
 import { StoreSession, useAuth } from '../context/AuthContext';
@@ -62,6 +63,8 @@ import { TIRCE_TRIAL_SLUG } from '../lib/panelTirceTrial';
 import { TircePushTrial } from './storeadmin/TircePushTrial';
 import { StoreWebPush } from './storeadmin/StoreWebPush';
 import { StoreAlertSound } from './storeadmin/StoreAlertSound';
+
+const StoreAdminFideliza = React.lazy(() => import('./storeadmin/StoreAdminFideliza').then(m => ({default:m.StoreAdminFideliza})));
 
 interface StoreAdminAreaProps {
   tenantId?: string;
@@ -306,6 +309,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
       isActive: activeTab === 'clientes',
       onClick: () => { setActiveTab('clientes'); setMobileMenuOpen(false); },
     }] : []),
+    ...(canViewCustomers ? [{id: 'fideliza' as StoreAdminTab,label:'Fideliza',icon:Gift,isActive:activeTab==='fideliza',onClick:()=>{setActiveTab('fideliza');setMobileMenuOpen(false);}}] : []),
     {
       id: 'promociones' as StoreAdminTab,
       label: 'Promociones',
@@ -608,6 +612,8 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               {activeTab === 'pedidos' && <StoreAdminPedidos key={currentStore.id} store={currentStore} />}
 
               {activeTab === 'clientes' && canViewCustomers && user && <React.Fragment key={user.id + ':' + currentStore.id}><StoreAdminClientes store={currentStore} userId={user.id} /></React.Fragment>}
+
+              {activeTab === 'fideliza' && canViewCustomers && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Fideliza…</p>}><StoreAdminFideliza key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
 
               {/* PROMOCIONES */}
               {activeTab === 'promociones' && <StoreAdminPromociones store={currentStore} />}
