@@ -23,8 +23,8 @@ function CardPreview({program,storeName,qr}:{program:Pick<ProgramInput,'goal'|'r
   return <div className="min-w-0 rounded-2xl text-white p-4 sm:p-5 space-y-4" style={{background:`linear-gradient(135deg,${from},${to})`}}>
     <header className="flex items-center gap-3"><span className="size-10 shrink-0 grid place-items-center rounded-xl bg-white/15"><Gift className="size-6" aria-hidden/></span><div className="min-w-0"><strong className="block break-words">{storeName}</strong><span className="text-xs text-white/90">MaxiNego Fideliza · Piloto</span></div></header>
     <h3 className="text-xl font-bold break-words">{program.reward||'Tu recompensa'}</h3>
-    <div className="grid grid-cols-5 gap-2 max-w-72" aria-label={`0 de ${program.goal} sellos`}>{Array.from({length:program.goal},(_,i)=><span key={i} className="aspect-square grid place-items-center rounded-full border border-dashed border-white/70 bg-white/10 text-white text-sm">{i===program.goal-1?<Gift className="size-4" aria-hidden/>:i+1}</span>)}</div>
-    <div className="flex justify-between gap-2 text-sm font-medium"><span>0 / {program.goal} sellos</span><span>Solo prueba</span></div>
+    <div className="grid grid-cols-5 gap-2 max-w-72" aria-label={`Meta de ${program.goal} sellos, ilustrativa`}>{Array.from({length:program.goal},(_,i)=><span key={i} className="aspect-square grid place-items-center rounded-full border border-dashed border-white/70 bg-white/10 text-white text-sm">{i===program.goal-1?<Gift className="size-4" aria-hidden/>:i+1}</span>)}</div>
+    <div className="flex justify-between gap-2 text-sm font-medium"><span>Meta: {program.goal} sellos</span><span>Solo prueba</span></div>
     {qr&&<img className="block w-44 max-w-full h-auto rounded-lg bg-white mx-auto" src={qr} alt="QR de identificación de la tarjeta, sin datos personales"/>}
   </div>
 }
@@ -66,7 +66,7 @@ export function FidelizaPilotView({state,customers,storeName,actions}:{state:Fid
   const reload=()=>{setIssued(null);setManage(null);setManageChecked(false);setConsent(false);setChecked(false);setError('');actions.refresh()};
   return <div className="space-y-4 min-w-0">
     <header className="flex flex-wrap justify-between items-start gap-3"><div><h2 className="text-xl sm:text-2xl font-bold">MaxiNego Fideliza</h2><p className="text-sm text-slate-500 dark:text-slate-400">Configurá la recompensa y emití tarjetas de fidelidad.</p></div><button type="button" disabled={busy} className={button} onClick={reload}><RefreshCw className="size-4 inline mr-2" aria-hidden/>Actualizar</button></header>
-    <div className="flex items-start gap-2 rounded-lg border border-blue-400/40 bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-200 p-3 text-sm"><ShieldCheck className="size-5 shrink-0" aria-hidden/><span>Piloto exclusivo del Laboratorio. Solo personas ficticias. No hay sellos, canjes, acceso público ni mensajes reales.</span></div>
+    <div className="flex items-start gap-2 rounded-lg border border-blue-400/40 bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-200 p-3 text-sm"><ShieldCheck className="size-5 shrink-0" aria-hidden/><span>Piloto exclusivo del Laboratorio. Solo personas ficticias. Esta vista prepara tarjetas; sellos y canjes están en su propia sección. No hay acceso público ni mensajes reales.</span></div>
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2"><div className={box}><span className="text-xs text-slate-500 dark:text-slate-400">Tarjetas activas</span><strong className="block text-2xl">{active}</strong></div><div className={box}><span className="text-xs text-slate-500 dark:text-slate-400">Fichas por inscribir</span><strong className="block text-2xl">{eligible.length}</strong></div><div className={box+' col-span-2 sm:col-span-1'}><span className="text-xs text-slate-500 dark:text-slate-400">Programa</span><strong className="block text-lg">{program?.enabled?'Habilitado para prueba':program?'Pausado':'Sin configurar'}</strong></div></div>
     {error&&<p role="alert" className="text-sm text-red-700 dark:text-red-300 rounded-lg border border-red-400/40 p-3">{error}</p>}
     {feedback&&<p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{feedback}</p>}
@@ -75,7 +75,7 @@ export function FidelizaPilotView({state,customers,storeName,actions}:{state:Fid
       <div className="max-w-sm"><CardPreview storeName={storeName} program={issued} qr={qr||undefined}/></div>
       {qr?<a className={primary+' inline-flex items-center gap-2'} href={qr} download="maxinego-fideliza-piloto.png"><Download className="size-4" aria-hidden/>Descargar QR de tarjeta</a>:<p role="status" className="text-sm">{qrError||'Generando QR…'}</p>}
       <button className={button+' block'} onClick={()=>setIssued(null)}>Ocultar tarjeta</button>
-      <p className="text-xs text-slate-500 dark:text-slate-400">El QR contiene una credencial aleatoria. Nunca incluye el teléfono, nombre, correo o historial. En esta etapa aún no se puede consultar ni usar públicamente.</p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">El QR contiene una credencial aleatoria. Nunca incluye el teléfono, nombre, correo o historial. El comercio puede leer el QR desde Sellos y canjes. No tiene acceso público.</p>
     </section>}
     <div className="grid gap-4 xl:grid-cols-2">
       <section className={box+' space-y-3'}><h3 className="font-bold">Programa de fidelidad</h3>
@@ -117,11 +117,11 @@ export function FidelizaPilotView({state,customers,storeName,actions}:{state:Fid
         })}>{manage.action==='rotate'?'Confirmar reemisión':'Confirmar revocación'}</button></div>
       </div>}
     </section>
-    <p className="text-xs text-slate-500 dark:text-slate-400">Sin sellos ni premios registrados. La eliminación y revisión de datos, recuperación de respaldos y canjes seguros deben verificarse antes de habilitar comercios reales.</p>
+    <p className="text-xs text-slate-500 dark:text-slate-400">Los sellos y canjes de prueba se registran por separado. Antes de habilitar comercios reales deben verificarse revisión y eliminación de datos, respaldo y restauración.</p>
   </div>
 }
 
-export function StoreAdminFideliza({store,userId}:{store:Store;userId:string}){
+function StoreAdminFidelizaEnrollment({store,userId}:{store:Store;userId:string}){
   const [state,setState]=useState<Awaited<ReturnType<typeof loadFidelizaPilot>>|null>(null);
   const [error,setError]=useState(false);
   const [version,refresh]=useState(0);
@@ -140,4 +140,11 @@ export function StoreAdminFideliza({store,userId}:{store:Store;userId:string}){
     rotate:async(card,v,s)=>{const issued=await rotateFidelizaCard(store.id,userId,card,v,s);await update(s);return issued},
     revoke:async(card,s)=>{await revokeFidelizaCard(store.id,userId,card,s);await update(s)},
   }}/>;
+}
+
+const StoreFidelizaVisits=React.lazy(()=>import('./StoreFidelizaVisits'));
+export function StoreAdminFideliza({store,userId}:{store:Store;userId:string}){
+ const [section,setSection]=useState<'enrollment'|'visits'>('enrollment');
+ return <div className="space-y-4"><nav aria-label="Secciones de Fideliza" className="grid sm:flex grid-cols-2 gap-2">{([['enrollment','Programa y tarjetas'],['visits','Sellos y canjes']] as const).map(([key,label])=><button key={key} type="button" aria-current={section===key?'page':undefined} onClick={()=>setSection(key)} className={section===key?primary:button}>{label}</button>)}</nav>
+ {section==='enrollment'?<StoreAdminFidelizaEnrollment store={store} userId={userId}/>:<React.Suspense fallback={<p role="status" className="p-6">Cargando sellos y canjes…</p>}><StoreFidelizaVisits store={store} userId={userId}/></React.Suspense>}</div>;
 }
