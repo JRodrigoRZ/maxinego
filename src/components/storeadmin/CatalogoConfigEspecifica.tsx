@@ -6,6 +6,7 @@ import { appointmentEmail } from '../../lib/appointmentReceipt';
 import React, { useState, useEffect } from 'react';
 import { useBookingClock } from '../../lib/useBookingClock';
 import { AgendaAvailability, AgendaReadNotice, useAgendaList } from './AgendaRead';
+import { agendaRequestCounts, filterAgendaRequests, type AgendaView, type AppointmentFilter } from '../../lib/agendaWorkspace';
 import {
   Sparkles,
   ChefHat,
@@ -31,6 +32,7 @@ import {
   ShieldCheck,
   Layers,
   ChevronRight,
+  RefreshCw,
 } from 'lucide-react';
 import {
   Store,
@@ -113,6 +115,13 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   const { items: reservedSlots, setItems: setReservedSlots } = blocks;
   const { items: appointments, setItems: setAppointments } = requests;
   const agendaReady = staff.ready && blocks.ready && requests.ready;
+  const [agendaView,setAgendaView] = useState<AgendaView>('requests');
+  const [requestFilter,setRequestFilter] = useState<AppointmentFilter>('pending');
+  const [requestLimit,setRequestLimit] = useState(12);
+  const [requestsToday,setRequestsToday] = useState(false);
+  const [onlyOccupied,setOnlyOccupied] = useState(true);
+  const changeRequestFilter=(filter:AppointmentFilter)=>{setRequestFilter(filter);setRequestsToday(false);setRequestLimit(12)};
+
 
   // Configuración de catálogo independiente de las lecturas de agenda.
   useEffect(() => {
@@ -145,6 +154,9 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   // Profesional seleccionado para gestionar su agenda y disponibilidad
   const [selectedProfId, setSelectedProfId] = useState<string>(() => professionals[0]?.id || '');
   const currentProf = professionals.find((p) => p.id === selectedProfId) || professionals[0];
+  // Daily consultation must not discard another professional's unsaved schedule.
+  const [calendarProfId,setCalendarProfId]=useState('');
+  const calendarProf=professionals.find(p=>p.id===calendarProfId) || professionals[0];
   useEffect(() => {
     setSelectedProfId(previous =>
       professionals.some(prof => prof.id === previous) ? previous : professionals[0]?.id || ''
@@ -164,6 +176,10 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   // Fecha para visualizar la agenda diaria del profesional
   const clock = useBookingClock();
   const { today: todayStr, tomorrow: tomorrowStr } = clock;
+  const requestCounts = requests.ready ? agendaRequestCounts(appointments,todayStr) : null;
+  const requestScope = requestsToday ? appointments.filter(a=>a.date===todayStr) : appointments;
+  const scopedCounts = requests.ready ? agendaRequestCounts(requestScope,todayStr) : null;
+  const filteredRequests = filterAgendaRequests(requestScope,requestFilter);
   const upcoming = requests.ready && currentProf ? appointments.filter(a =>
     a.professionalId === currentProf.id && a.status !== 'rejected' && a.status !== 'rechazada' &&
     isFutureSlot(a.date, a.time, clock)
@@ -373,11 +389,11 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
 
   // Bloqueo rápido de una franja directamente desde la grilla de turnos
   const handleQuickBlockSlot = async (time: string) => {
-    if (!agendaReady || !currentProf) return;
+    if (!agendaReady || !calendarProf) return;
     const newSlot: ReservedTimeSlot = {
       id: crypto.randomUUID(),
       tenant_id: store.id,
-      professionalId: currentProf.id,
+      professionalId: calendarProf.id,
       date: agendaDate,
       time,
       durationMinutes: agendaDuration,
@@ -387,7 +403,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
     const res = await saveBlock(newSlot);
     if (res.success && res.block) {
       setReservedSlots((prev) => [res.block!, ...prev.filter((s) => s.id !== res.block!.id)]);
-      showNotification(`Horario ${time} marcado como no disponible para ${currentProf.name}.`);
+      showNotification(`Horario ${time} marcado como no disponible para ${calendarProf.name}.`);
     } else {
       showNotification(res.error || 'Error al guardar el bloqueo de horario.', true);
     }
@@ -424,12 +440,12 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
 
   // Calcular turnos en tiempo real para la agenda del profesional en la fecha seleccionada
   const [agendaServiceId, setAgendaServiceId] = useState('');
-  const assigned = services.filter(s => currentProf?.serviceIds.includes(s.id) &&
+  const assigned = services.filter(s => calendarProf?.serviceIds.includes(s.id) &&
     s.is_available && s.status === 'activo');
   const selectedService = assigned.find(s => s.id === agendaServiceId) ?? assigned[0];
   const agendaDuration = selectedService ? getServiceDurationMinutes(selectedService) : 60;
-  const currentProfSlots: ProfessionalAgendaSlot[] = agendaReady && currentProf
-    ? agendaEntries(store.id, currentProf, agendaDate, agendaDuration, reservedSlots, appointments)
+  const currentProfSlots: ProfessionalAgendaSlot[] = agendaReady && calendarProf
+    ? agendaEntries(store.id, calendarProf, agendaDate, agendaDuration, reservedSlots, appointments)
         .filter(slot => slot.status !== 'disponible' || isFutureSlot(agendaDate, slot.time, clock))
     : [];
 
@@ -490,12 +506,14 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#DEE7F2] dark:border-slate-800">
         <div>
           <h2 className="text-lg font-bold text-[#14213D] dark:text-white flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" />
-            <span>Configuración Específica de Catálogo</span>
+            {store.store_type === 'servicios' ? <Calendar className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" /> : <Sparkles className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" />}
+            <span>{store.store_type === 'servicios' ? 'Agenda y citas' : 'Configuración Específica de Catálogo'}</span>
           </h2>
           <p className="text-xs text-[#52627A] dark:text-slate-400 mt-0.5">
-            Configuración adaptada para el modelo de negocio:{' '}
-            <strong className="text-[#1769FF] dark:text-indigo-300 uppercase">{store.store_type}</strong>
+            {store.store_type === 'servicios' ? 'Atendé solicitudes y organizá la disponibilidad de tus profesionales.' : <>
+              Configuración adaptada para el modelo de negocio:{' '}
+              <strong className="text-[#1769FF] dark:text-indigo-300 uppercase">{store.store_type}</strong>
+            </>}
           </p>
         </div>
       </div>
@@ -514,41 +532,437 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
       {/* ==================================================================== */}
       {store.store_type === 'servicios' && (
         <fieldset disabled={savingAgenda} aria-busy={savingAgenda} className="min-w-0 space-y-6">
-          {/* Reglas de Servicio y Políticas CentralBo */}
-          <div className="p-4 rounded-2xl bg-[#EEF4FF] dark:bg-indigo-950/40 border border-blue-100 dark:border-indigo-500/30 text-xs text-[#14213D] dark:text-indigo-200 space-y-2 shadow-2xs">
-            <div className="flex items-center gap-2 font-bold text-[#1769FF] dark:text-indigo-300">
-              <UserCheck className="w-4 h-4" />
-              <span>Reglas Operativas del Vertical Servicios</span>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Resumen de agenda">
+              {[
+                {label:'Solicitudes pendientes',value:requestCounts?.pending,action:()=>{changeRequestFilter('pending');setAgendaView('requests')}},
+                {label:'Confirmadas hoy',value:requestCounts?.today,action:()=>{changeRequestFilter('confirmed');setRequestsToday(true);setAgendaView('requests')}},
+                {label:'Profesionales activos',value:staff.ready?professionals.filter(p=>p.isActive).length:undefined,action:()=>setAgendaView('staff')},
+                {label:'Bloqueos registrados',value:blocks.ready?reservedSlots.length:undefined,action:()=>setAgendaView('blocks')},
+              ].map(item=><button type="button" key={item.label} onClick={item.action} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-left dark:border-slate-700 dark:bg-slate-900">
+                <span className="block text-xs text-slate-600 dark:text-slate-300">{item.label}</span><strong className="block text-xl font-extrabold mt-1">{item.value ?? '—'}</strong>
+              </button>)}
             </div>
-            <ul className="list-disc list-inside space-y-1 text-[#52627A] dark:text-slate-300 text-[11px]">
-              <li>
-                <strong>Citas no automáticas:</strong> Toda solicitud ingresa como{' '}
-                <span className="text-amber-600 dark:text-amber-400 font-bold">Pendiente</span>. El profesional
-                a cargo debe confirmarla o rechazarla manualmente.
-              </li>
-              <li>
-                <strong>Anticipación estricta:</strong> Solo se permiten citas para el{' '}
-                <strong>mismo día</strong> o el <strong>día siguiente</strong> para evitar
-                ausencias.
-              </li>
-              <li>
-                <strong>Bloqueo preventivo:</strong> Los profesionales pueden bloquear
-                horarios manuales (ej. citas externas, traslados) para evitar doble reserva.
-              </li>
-              <li>
-                <strong>Privacidad:</strong> No se solicitan ni almacenan historias clínicas o
-                antecedentes médicos.
-              </li>
-            </ul>
+            <nav aria-label="Vistas de agenda" className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-900">
+              {([{id:'requests',label:'Solicitudes',Icon:UserCheck},{id:'daily',label:'Agenda diaria',Icon:Calendar},{id:'staff',label:'Profesionales y horarios',Icon:User},{id:'blocks',label:'Bloqueos',Icon:Lock}] as const).map(({id,label,Icon})=>
+                <button key={id} type="button" aria-pressed={agendaView===id} onClick={()=>setAgendaView(id)}
+                  className={'flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs sm:text-sm font-semibold text-center '+(agendaView===id?'bg-blue-600 text-white':'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800')}>
+                  <Icon className="size-4 shrink-0" aria-hidden/>{label}
+                </button>)}
+            </nav>
           </div>
+          <section hidden={agendaView!=='requests'} aria-label="Solicitudes de citas" className="space-y-3">
+          {/* 5. Solicitudes de Citas Generales de Clientes */}
+          <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-[#1769FF] dark:text-indigo-400" />
+                  <span>Solicitudes de citas</span>
+                </h3>
+                <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
+                  Revisa las solicitudes nuevas. Confirma o rechaza desde aquí.
+                </p>
+              </div>
 
+              {requests.ready && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] border border-blue-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">
+                {appointments.filter((a) => a.status === 'pendiente' || a.status === 'pending').length} Pendientes
+              </span>}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar solicitudes">
+                {([
+                  ['pending','Pendientes'],['confirmed','Confirmadas'],['rejected','Rechazadas'],['all','Todas']
+                ] as const).map(([key,label])=><button key={key} type="button" aria-pressed={requestFilter===key}
+                  onClick={()=>changeRequestFilter(key)} className={'min-h-11 rounded-xl px-3 text-xs font-semibold border '+(requestFilter===key?'bg-blue-600 border-blue-600 text-white':'border-slate-200 dark:border-slate-700')}>
+                  {label}{scopedCounts ? ' ('+(key==='all'?requestScope.length:scopedCounts[key])+')':''}
+                </button>)}
+              </div>
+              <button type="button" aria-pressed={requestsToday} onClick={()=>{setRequestsToday(v=>!v);setRequestLimit(12)}} className={'min-h-11 rounded-xl px-3 text-xs font-semibold border '+(requestsToday?'bg-blue-600 border-blue-600 text-white':'border-slate-200 dark:border-slate-700')}>Solo hoy</button>
+              <button type="button" disabled={requests.status==='loading'} onClick={()=>requests.retry()} className="min-h-11 inline-flex items-center gap-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold disabled:opacity-50"><RefreshCw className="size-4" aria-hidden/>Actualizar citas</button>
+            </div>
+            <AgendaReadNotice label="citas" source={requests} />
+            {!agendaReady && <AgendaAvailability sources={[staff,requests,blocks]}>{null}</AgendaAvailability>}
+            <div className="space-y-2.5">
+              {requests.ready && filteredRequests.length === 0 ? (
+                <p className="text-sm text-[#52627A] dark:text-slate-400 py-3">
+                  {requestsToday?'No hay citas de hoy con este filtro.':requestFilter==='pending'?'No hay solicitudes pendientes.':requestFilter==='all'?'No hay solicitudes de citas registradas aún.':'No hay citas en este estado.'}
+                </p>
+              ) : (
+                filteredRequests.slice(0,requestLimit).map((apt) => (
+                  <div
+                    key={apt.id}
+                    className={`p-3 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs ${
+                      apt.status === 'pendiente' || apt.status === 'pending'
+                        ? 'bg-amber-50/70 border-amber-200 dark:bg-amber-950/20 dark:border-amber-500/40'
+                        : apt.status === 'confirmada' || apt.status === 'confirmed'
+                        ? 'bg-emerald-50/70 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-500/30'
+                        : 'bg-rose-50/70 border-rose-200 dark:bg-rose-950/20 dark:border-rose-500/30'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-[#14213D] dark:text-white">
+                          {apt.serviceName}
+                          {apt.durationMinutes ? ` (${apt.durationMinutes} min)` : ''}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase border ${
+                            apt.status === 'pending' || apt.status === 'pendiente'
+                              ? 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40'
+                              : apt.status === 'confirmed' || apt.status === 'confirmada'
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
+                              : 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/40'
+                          }`}
+                        >
+                          {apt.status === 'confirmed' || apt.status === 'confirmada'
+                            ? 'Confirmada'
+                            : apt.status === 'rejected' || apt.status === 'rechazada'
+                            ? 'Rechazada'
+                            : 'Pendiente'}
+                        </span>
+                      </div>
+
+                      <div className="text-xs text-[#52627A] dark:text-slate-300 flex items-center gap-4 flex-wrap">
+                        <span className="flex items-center gap-1 font-mono">
+                          <Clock className="w-3.5 h-3.5 text-[#1769FF] dark:text-indigo-400" />
+                          <span>Fecha: {apt.date} a las {apt.time}</span>
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <User className="w-3.5 h-3.5 text-[#52627A] dark:text-slate-400" />
+                          <span>Profesional: <strong className="text-[#14213D] dark:text-white">{apt.professionalName}</strong></span>
+                        </span>
+                      </div>
+
+                      <div className="text-[11px] text-[#52627A] dark:text-slate-400 flex items-center gap-x-3 gap-y-1 flex-wrap break-words">
+                        <span>Cliente: <strong className="text-[#14213D] dark:text-slate-200">{apt.customerName}</strong></span>
+                        <span>Tel: <strong className="text-emerald-600 dark:text-emerald-400">{apt.customerPhone}</strong></span>
+                        <span className="inline-flex min-w-0 items-center gap-1 break-all">
+                          <Mail aria-hidden className="size-3.5 shrink-0" />
+                          {appointmentEmail(apt.customerEmail) || 'Sin correo registrado'}
+                        </span>
+                      </div>
+
+                      {apt.notes && (
+                        <details className="text-xs text-[#52627A] dark:text-slate-400">
+                          <summary className="cursor-pointer font-semibold">Ver nota de la solicitud</summary>
+                          <p className="mt-1 whitespace-pre-wrap break-words">{apt.notes}</p>
+                        </details>
+                      )}
+                    </div>
+
+                    {/* Acciones para el Profesional */}
+                    <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:self-auto">
+                      {staff.ready && apt.status!=='rejected' && apt.status!=='rechazada' && professionals.some(p=>p.id===apt.professionalId) && <button type="button"
+                        className="min-h-11 rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-slate-700"
+                        onClick={()=>{setCalendarProfId(apt.professionalId);setAgendaDate(apt.date);setOnlyOccupied(true);setAgendaView('daily')}}>Ver turno</button>}
+                      {!requests.ready ? (
+                      <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Estado sin verificar</span>
+                    ) : apt.status === 'pending' || apt.status === 'pendiente' ? (
+                        <>
+                          <button
+                            type="button"
+                          disabled={!agendaReady}
+                          title={!agendaReady ? 'Verifica la agenda antes de confirmar' : undefined}
+                            onClick={() => handleUpdateAppointmentStatus(apt.id, 'confirmed')}
+                            className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Confirmar Cita</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateAppointmentStatus(apt.id, 'rejected')}
+                            className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-600/20 dark:hover:bg-rose-600/30 dark:text-rose-300 dark:border-rose-500/40 text-xs font-semibold transition cursor-pointer shadow-2xs"
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>Rechazar</span>
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-xs text-[#52627A] dark:text-slate-400 italic">
+                          {apt.status === 'confirmed' || apt.status === 'confirmada' ? 'Cita Agendada' : 'Cita Desestimada'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            {filteredRequests.length>requestLimit && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <span>Mostrando {requestLimit} de {filteredRequests.length}{requests.ready?'':' (sin verificar)'}</span>
+              <button type="button" className="min-h-11 rounded-lg border px-3 font-semibold" onClick={()=>setRequestLimit(n=>n+12)}>Mostrar más citas</button>
+            </div>}
+          </div>
+          </section>
+          <section hidden={agendaView!=='daily'} aria-label="Agenda diaria" className="space-y-3">
+          {/* 3. Agenda diaria por profesional */}
+          {!calendarProf && !staff.ready && (
+            <AgendaAvailability sources={[staff, requests, blocks]}>{null}</AgendaAvailability>
+          )}
+          {!calendarProf && staff.ready && <p className="rounded-xl border border-dashed p-4 text-sm">No hay profesionales registrados. <button type="button" onClick={()=>setAgendaView('staff')} className="underline font-semibold">Configurar profesionales</button></p>}
+          {calendarProf && (
+            <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#DEE7F2] dark:border-slate-800">
+                <div>
+                  <h3 className="text-xs font-bold text-[#1769FF] dark:text-indigo-300 uppercase tracking-wider flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-[#1769FF] dark:text-indigo-400" />
+                    <span>Agenda diaria de {calendarProf.name}</span>
+                  </h3>
+                  <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
+                  Consulta los turnos de la fecha seleccionada y gestiona las solicitudes.
+                  </p>
+                </div>
+
+                {/* Selector de fecha de agenda */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAgendaDate(todayStr)}
+                    className={`min-h-11 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                      agendaDate === todayStr
+                        ? 'bg-[#1769FF] text-white border-[#1769FF] dark:bg-indigo-600 dark:border-indigo-500 shadow-2xs'
+                        : 'bg-white text-[#52627A] border-[#DEE7F2] hover:bg-[#F8FAFC] dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:border-slate-600'
+                    }`}
+                  >
+                    Hoy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAgendaDate(tomorrowStr)}
+                    className={`min-h-11 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                      agendaDate === tomorrowStr
+                        ? 'bg-[#1769FF] text-white border-[#1769FF] dark:bg-indigo-600 dark:border-indigo-500 shadow-2xs'
+                        : 'bg-white text-[#52627A] border-[#DEE7F2] hover:bg-[#F8FAFC] dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:border-slate-600'
+                    }`}
+                  >
+                    Mañana
+                  </button>
+                  <input
+                    type="date" aria-label="Fecha de la agenda"
+                    value={agendaDate}
+                    onChange={(e) => e.target.value && setAgendaDate(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-mono focus:outline-none focus:border-[#1769FF]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold">Profesional
+                  <select aria-label="Profesional de la agenda" value={calendarProf.id} onChange={e=>setCalendarProfId(e.target.value)} className="min-h-11 min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900">
+                    {professionals.map(p=><option key={p.id} value={p.id}>{p.name}{p.isActive ? '' : ' (Pausado)'}</option>)}
+                  </select>
+                </label>
+                <button type="button" onClick={()=>{setBlockProfId(calendarProf.id);setBlockDate(agendaDate);setAgendaView('blocks')}} className="min-h-11 rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-slate-700">Gestionar bloqueos</button>
+              </div>
+              <CatalogNotice label="servicios" source={catalog} />
+              <AgendaAvailability sources={[staff, requests, blocks, {status:catalog.status,retry:()=>void catalog.reload()}]}>
+              {assigned.length ? (
+                <label className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                  Servicio para calcular turnos
+                  <select className="max-w-full rounded-lg border bg-white p-2 dark:bg-slate-900"
+                    value={selectedService?.id} onChange={e => setAgendaServiceId(e.target.value)}>
+                    {assigned.map(s => <option key={s.id} value={s.id}>
+                      {s.name} · {getServiceDurationMinutes(s)} min
+                    </option>)}
+                  </select>
+                </label>
+              ) : <p className="text-xs">Sin servicio activo asignado. Vista de referencia de 60 minutos para bloqueos.</p>}
+                {/* Leyenda de Estados Obligatorios */}
+                <div className="flex items-center gap-4 flex-wrap text-[11px] p-2.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/60 border border-[#DEE7F2] dark:border-slate-800">
+                  <span className="text-[#52627A] dark:text-slate-400 font-semibold">Estados de Agenda:</span>
+                  <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
+                    <strong>Disponible</strong> ({currentProfSlots.filter((s) => s.status === 'disponible').length})
+                  </span>
+                  <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+                    <strong>Pendiente</strong> ({currentProfSlots.filter((s) => s.status === 'pendiente').length})
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[#1769FF] dark:text-blue-300">
+                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span>
+                    <strong>Confirmada</strong> ({currentProfSlots.filter((s) => s.status === 'confirmada').length})
+                  </span>
+                  <span className="flex items-center gap-1.5 text-rose-700 dark:text-rose-300">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>
+                    <strong>Bloqueada / Externa</strong> ({currentProfSlots.filter((s) => s.status === 'bloqueada').length})
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2" aria-label="Filtrar turnos">
+                  {[false,true].map(occupied=><button type="button" key={String(occupied)} aria-pressed={onlyOccupied===occupied}
+                    onClick={()=>setOnlyOccupied(occupied)} className={'min-h-10 rounded-xl px-3 text-xs font-semibold border '+(onlyOccupied===occupied?'bg-blue-600 text-white border-blue-600':'border-slate-200 dark:border-slate-700')}>
+                    {occupied?'Citas y bloqueos':'Todos los turnos'}
+                  </button>)}
+                </div>
+                {/* Grilla interactiva de turnos de la agenda */}
+                {currentProfSlots.length === 0 ? (
+                  <div className="p-6 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/40 border border-dashed border-[#DEE7F2] dark:border-slate-800 text-center space-y-1">
+                    <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                      No hay turnos configurados para {calendarProf.name} en esta fecha ({agendaDate})
+                    </p>
+                    <p className="text-[11px] text-[#52627A] dark:text-slate-400">
+                      Verifica que el día de la semana esté habilitado en la sección "Disponibilidad y Horarios".
+                    </p>
+                  </div>
+                ) : onlyOccupied && currentProfSlots.every(s=>s.status==='disponible') ? (
+                  <div className="p-4 text-sm text-slate-600 dark:text-slate-300 rounded-xl border border-dashed"><p>No hay citas ni bloqueos en esta fecha.</p>
+                    <button type="button" className="mt-2 min-h-10 underline font-semibold" onClick={()=>setOnlyOccupied(false)}>Ver turnos disponibles</button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {currentProfSlots.filter(s=>!onlyOccupied || s.status!=='disponible').map((slot) => {
+                      const isAvailable = slot.status === 'disponible';
+                      const isPending = slot.status === 'pendiente';
+                      const isConfirmed = slot.status === 'confirmada';
+                      const isBlocked = slot.status === 'bloqueada';
+
+                      return (
+                        <div
+                      key={slot.appointment?.id ?? slot.reservedSlot?.id ?? slot.time}
+                          className={`p-3 rounded-xl border flex flex-col justify-between gap-2 transition shadow-2xs ${
+                            isAvailable
+                              ? 'bg-[#F8FAFC] dark:bg-slate-900/70 border-emerald-200 dark:border-emerald-500/30'
+                              : isPending
+                              ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-300 dark:border-amber-500/50'
+                              : isConfirmed
+                              ? 'bg-blue-50/70 dark:bg-blue-950/25 border-blue-200 dark:border-blue-500/40'
+                              : 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-500/30'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-sm font-bold text-[#14213D] dark:text-white">
+                              {slot.time}
+                            </span>
+                            <span
+                              className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase tracking-wider border ${
+                                isAvailable
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
+                                  : isPending
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40'
+                                  : isConfirmed
+                                  ? 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-500/40'
+                                  : 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/40'
+                              }`}
+                            >
+                              {slot.status === 'bloqueada'
+                                ? slot.reason?.includes('Externa')
+                                  ? 'Cita Externa'
+                                  : 'Bloqueado'
+                                : slot.status}
+                            </span>
+                          </div>
+
+                          {/* Detalles del turno según estado */}
+                          <div className="text-[11px] min-h-[32px]">
+                            {isAvailable && (
+                              <p className="text-[#52627A] dark:text-slate-400">
+                                Turno libre para solicitudes de clientes desde la tienda.
+                              </p>
+                            )}
+
+                            {isPending && slot.appointment && (
+                              <div className="space-y-0.5 text-amber-900 dark:text-amber-200">
+                                <p className="font-semibold text-[#14213D] dark:text-white truncate">
+                                  {slot.appointment.customerName}
+                                </p>
+                                <p className="text-[10px] text-amber-800 dark:text-amber-300/90 truncate">
+                                  {slot.appointment.serviceName} • Tel: {slot.appointment.customerPhone}
+                                </p>
+                              </div>
+                            )}
+
+                            {isConfirmed && slot.appointment && (
+                              <div className="space-y-0.5 text-blue-900 dark:text-blue-200">
+                                <p className="font-semibold text-[#14213D] dark:text-white truncate">
+                                  {slot.appointment.customerName}
+                                </p>
+                                <p className="text-[10px] text-blue-800 dark:text-blue-300/90 truncate">
+                                  {slot.appointment.serviceName} • Confirmada
+                                </p>
+                              </div>
+                            )}
+
+                            {isBlocked && (
+                              <div className="space-y-0.5 text-rose-800 dark:text-rose-300">
+                                <p className="text-[10px] text-[#52627A] dark:text-slate-300 truncate">
+                                  Motivo: {slot.reason || 'Bloqueo manual'}
+                                </p>
+                                <p className="text-[9px] text-rose-600 dark:text-rose-400">
+                                  No visible ni solicitante en tienda pública
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Acciones para el turno */}
+                          <div className="pt-2 border-t border-[#DEE7F2] dark:border-slate-800/80 flex items-center justify-end gap-1.5">
+                            {isAvailable && (
+                              <button
+                                type="button"
+                                onClick={() => handleQuickBlockSlot(slot.time)}
+                                className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-600/20 dark:hover:bg-rose-600/30 dark:text-rose-300 dark:border-rose-500/30 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
+                                title="Bloquear este horario para citas externas"
+                              >
+                                <Lock className="w-3 h-3" />
+                                <span>+ Cita Externa / Bloqueo</span>
+                              </button>
+                            )}
+
+                            {isPending && slot.appointment && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateAppointmentStatus(slot.appointment!.id, 'confirmed')
+                                  }
+                                  className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>Confirmar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateAppointmentStatus(slot.appointment!.id, 'rejected')
+                                  }
+                                  className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-600/20 dark:hover:bg-rose-600/30 dark:text-rose-300 dark:border-rose-500/30 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
+                                >
+                                  <Ban className="w-3 h-3" />
+                                  <span>Rechazar</span>
+                                </button>
+                              </>
+                            )}
+
+                            {isBlocked && slot.reservedSlot?.professionalId === calendarProf.id && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveReservedSlot(slot.reservedSlot!.id)}
+                                className="px-2 py-1 rounded-lg bg-white hover:bg-slate-50 text-[#52627A] border border-[#DEE7F2] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
+                              >
+                                <span>Liberar bloqueo de las {slot.reservedSlot.time}</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </AgendaAvailability>
+            </div>
+          )}
+
+          </section>
+          <section hidden={agendaView!=='staff'} aria-label="Profesionales y horarios" className="space-y-3">
           {/* 1. Profesionales del Establecimiento */}
           <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
                   <User className="w-4 h-4 text-[#1769FF] dark:text-indigo-400" />
-                  <span>1. Profesionales y Especialistas del Establecimiento</span>
+                  <span>Profesionales del establecimiento</span>
                 </h3>
                 <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
                   Selecciona un profesional para configurar su agenda individual, horarios por día y servicios
@@ -712,7 +1126,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                 <div>
                   <h3 className="text-xs font-bold text-[#1769FF] dark:text-indigo-300 uppercase tracking-wider flex items-center gap-2">
                     <Clock className="w-4 h-4 text-[#1769FF] dark:text-indigo-400" />
-                    <span>2. Disponibilidad y Horarios de {currentProf.name}</span>
+                    <span>Disponibilidad y horarios de {currentProf.name}</span>
                   </h3>
                   <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
                     Define los días de atención, hora de inicio, hora de fin y horarios diferenciados por día
@@ -737,7 +1151,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                   <summary className="cursor-pointer font-semibold">Próximas citas de {currentProf.name} ({upcoming.length})</summary>
                   <ul className="max-h-40 overflow-y-auto">
                     {upcoming.map(a => <li key={a.id}>
-                      <button type="button" className="py-1 underline" onClick={() => setAgendaDate(a.date)}>
+                      <button type="button" className="py-1 underline" onClick={() => {setCalendarProfId(a.professionalId);setAgendaDate(a.date);setAgendaView('daily')}}>
                         {a.date} · {a.time} · {a.serviceName}
                       </button>
                     </li>)}
@@ -886,249 +1300,42 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
             </div>
           )}
 
-          {/* 3. Agenda diaria por profesional */}
-          {!currentProf && !staff.ready && (
-            <AgendaAvailability sources={[staff, requests, blocks]}>{null}</AgendaAvailability>
-          )}
-          {currentProf && (
-            <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#DEE7F2] dark:border-slate-800">
-                <div>
-                  <h3 className="text-xs font-bold text-[#1769FF] dark:text-indigo-300 uppercase tracking-wider flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-[#1769FF] dark:text-indigo-400" />
-                    <span>3. Agenda diaria de {currentProf.name}</span>
-                  </h3>
-                  <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
-                  Consulta los turnos de la fecha seleccionada y gestiona las solicitudes.
-                  </p>
-                </div>
+          {/* Reglas de Servicio y Políticas CentralBo */}
+          <details className="p-3 rounded-xl bg-[#EEF4FF] dark:bg-indigo-950/40 border border-blue-100 dark:border-indigo-500/30 text-xs text-[#14213D] dark:text-indigo-200 space-y-2 shadow-2xs">
+            <summary className="cursor-pointer flex items-center gap-2 font-bold text-[#1769FF] dark:text-indigo-300">
+              <UserCheck className="w-4 h-4" />
+              <span>Reglas de las citas</span>
+            </summary>
+            <ul className="list-disc list-inside space-y-1 text-[#52627A] dark:text-slate-300 text-[11px]">
+              <li>
+                <strong>Citas no automáticas:</strong> Toda solicitud ingresa como{' '}
+                <span className="text-amber-600 dark:text-amber-400 font-bold">Pendiente</span>. El profesional
+                a cargo debe confirmarla o rechazarla manualmente.
+              </li>
+              <li>
+                <strong>Anticipación estricta:</strong> Solo se permiten citas para el{' '}
+                <strong>mismo día</strong> o el <strong>día siguiente</strong> para evitar
+                ausencias.
+              </li>
+              <li>
+                <strong>Bloqueo preventivo:</strong> Los profesionales pueden bloquear
+                horarios manuales (ej. citas externas, traslados) para evitar doble reserva.
+              </li>
+              <li>
+                <strong>Privacidad:</strong> No se solicitan ni almacenan historias clínicas o
+                antecedentes médicos.
+              </li>
+            </ul>
+          </details>
 
-                {/* Selector de fecha de agenda */}
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAgendaDate(todayStr)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                      agendaDate === todayStr
-                        ? 'bg-[#1769FF] text-white border-[#1769FF] dark:bg-indigo-600 dark:border-indigo-500 shadow-2xs'
-                        : 'bg-white text-[#52627A] border-[#DEE7F2] hover:bg-[#F8FAFC] dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:border-slate-600'
-                    }`}
-                  >
-                    Hoy
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAgendaDate(tomorrowStr)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                      agendaDate === tomorrowStr
-                        ? 'bg-[#1769FF] text-white border-[#1769FF] dark:bg-indigo-600 dark:border-indigo-500 shadow-2xs'
-                        : 'bg-white text-[#52627A] border-[#DEE7F2] hover:bg-[#F8FAFC] dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:border-slate-600'
-                    }`}
-                  >
-                    Mañana
-                  </button>
-                  <input
-                    type="date"
-                    value={agendaDate}
-                    onChange={(e) => e.target.value && setAgendaDate(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-mono focus:outline-none focus:border-[#1769FF]"
-                  />
-                </div>
-              </div>
-
-              <AgendaAvailability sources={[staff, requests, blocks]}>
-              {assigned.length ? (
-                <label className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                  Servicio para calcular turnos
-                  <select className="max-w-full rounded-lg border bg-white p-2 dark:bg-slate-900"
-                    value={selectedService?.id} onChange={e => setAgendaServiceId(e.target.value)}>
-                    {assigned.map(s => <option key={s.id} value={s.id}>
-                      {s.name} · {getServiceDurationMinutes(s)} min
-                    </option>)}
-                  </select>
-                </label>
-              ) : <p className="text-xs">Sin servicio activo asignado. Vista de referencia de 60 minutos para bloqueos.</p>}
-                {/* Leyenda de Estados Obligatorios */}
-                <div className="flex items-center gap-4 flex-wrap text-[11px] p-2.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/60 border border-[#DEE7F2] dark:border-slate-800">
-                  <span className="text-[#52627A] dark:text-slate-400 font-semibold">Estados de Agenda:</span>
-                  <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
-                    <strong>Disponible</strong> ({currentProfSlots.filter((s) => s.status === 'disponible').length})
-                  </span>
-                  <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
-                    <strong>Pendiente</strong> ({currentProfSlots.filter((s) => s.status === 'pendiente').length})
-                  </span>
-                  <span className="flex items-center gap-1.5 text-[#1769FF] dark:text-blue-300">
-                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span>
-                    <strong>Confirmada</strong> ({currentProfSlots.filter((s) => s.status === 'confirmada').length})
-                  </span>
-                  <span className="flex items-center gap-1.5 text-rose-700 dark:text-rose-300">
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>
-                    <strong>Bloqueada / Externa</strong> ({currentProfSlots.filter((s) => s.status === 'bloqueada').length})
-                  </span>
-                </div>
-
-                {/* Grilla interactiva de turnos de la agenda */}
-                {currentProfSlots.length === 0 ? (
-                  <div className="p-6 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/40 border border-dashed border-[#DEE7F2] dark:border-slate-800 text-center space-y-1">
-                    <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                      No hay turnos configurados para {currentProf.name} en esta fecha ({agendaDate})
-                    </p>
-                    <p className="text-[11px] text-[#52627A] dark:text-slate-400">
-                      Verifica que el día de la semana esté habilitado en la sección "Disponibilidad y Horarios".
-                    </p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {currentProfSlots.map((slot) => {
-                      const isAvailable = slot.status === 'disponible';
-                      const isPending = slot.status === 'pendiente';
-                      const isConfirmed = slot.status === 'confirmada';
-                      const isBlocked = slot.status === 'bloqueada';
-
-                      return (
-                        <div
-                      key={slot.appointment?.id ?? slot.reservedSlot?.id ?? slot.time}
-                          className={`p-3 rounded-xl border flex flex-col justify-between gap-2 transition shadow-2xs ${
-                            isAvailable
-                              ? 'bg-[#F8FAFC] dark:bg-slate-900/70 border-emerald-200 dark:border-emerald-500/30'
-                              : isPending
-                              ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-300 dark:border-amber-500/50'
-                              : isConfirmed
-                              ? 'bg-blue-50/70 dark:bg-blue-950/25 border-blue-200 dark:border-blue-500/40'
-                              : 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-500/30'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-sm font-bold text-[#14213D] dark:text-white">
-                              {slot.time}
-                            </span>
-                            <span
-                              className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase tracking-wider border ${
-                                isAvailable
-                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
-                                  : isPending
-                                  ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40'
-                                  : isConfirmed
-                                  ? 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-500/40'
-                                  : 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/40'
-                              }`}
-                            >
-                              {slot.status === 'bloqueada'
-                                ? slot.reason?.includes('Externa')
-                                  ? 'Cita Externa'
-                                  : 'Bloqueado'
-                                : slot.status}
-                            </span>
-                          </div>
-
-                          {/* Detalles del turno según estado */}
-                          <div className="text-[11px] min-h-[32px]">
-                            {isAvailable && (
-                              <p className="text-[#52627A] dark:text-slate-400">
-                                Turno libre para solicitudes de clientes desde la tienda.
-                              </p>
-                            )}
-
-                            {isPending && slot.appointment && (
-                              <div className="space-y-0.5 text-amber-900 dark:text-amber-200">
-                                <p className="font-semibold text-[#14213D] dark:text-white truncate">
-                                  {slot.appointment.customerName}
-                                </p>
-                                <p className="text-[10px] text-amber-800 dark:text-amber-300/90 truncate">
-                                  {slot.appointment.serviceName} • Tel: {slot.appointment.customerPhone}
-                                </p>
-                              </div>
-                            )}
-
-                            {isConfirmed && slot.appointment && (
-                              <div className="space-y-0.5 text-blue-900 dark:text-blue-200">
-                                <p className="font-semibold text-[#14213D] dark:text-white truncate">
-                                  {slot.appointment.customerName}
-                                </p>
-                                <p className="text-[10px] text-blue-800 dark:text-blue-300/90 truncate">
-                                  {slot.appointment.serviceName} • Confirmada
-                                </p>
-                              </div>
-                            )}
-
-                            {isBlocked && (
-                              <div className="space-y-0.5 text-rose-800 dark:text-rose-300">
-                                <p className="text-[10px] text-[#52627A] dark:text-slate-300 truncate">
-                                  Motivo: {slot.reason || 'Bloqueo manual'}
-                                </p>
-                                <p className="text-[9px] text-rose-600 dark:text-rose-400">
-                                  No visible ni solicitante en tienda pública
-                                </p>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Acciones para el turno */}
-                          <div className="pt-2 border-t border-[#DEE7F2] dark:border-slate-800/80 flex items-center justify-end gap-1.5">
-                            {isAvailable && (
-                              <button
-                                type="button"
-                                onClick={() => handleQuickBlockSlot(slot.time)}
-                                className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-600/20 dark:hover:bg-rose-600/30 dark:text-rose-300 dark:border-rose-500/30 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
-                                title="Bloquear este horario para citas externas"
-                              >
-                                <Lock className="w-3 h-3" />
-                                <span>+ Cita Externa / Bloqueo</span>
-                              </button>
-                            )}
-
-                            {isPending && slot.appointment && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleUpdateAppointmentStatus(slot.appointment!.id, 'confirmed')
-                                  }
-                                  className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
-                                >
-                                  <Check className="w-3 h-3" />
-                                  <span>Confirmar</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleUpdateAppointmentStatus(slot.appointment!.id, 'rejected')
-                                  }
-                                  className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-600/20 dark:hover:bg-rose-600/30 dark:text-rose-300 dark:border-rose-500/30 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
-                                >
-                                  <Ban className="w-3 h-3" />
-                                  <span>Rechazar</span>
-                                </button>
-                              </>
-                            )}
-
-                            {isBlocked && slot.reservedSlot?.professionalId === currentProf.id && (
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveReservedSlot(slot.reservedSlot!.id)}
-                                className="px-2 py-1 rounded-lg bg-white hover:bg-slate-50 text-[#52627A] border border-[#DEE7F2] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer shadow-2xs"
-                              >
-                                <span>Liberar bloqueo de las {slot.reservedSlot.time}</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </AgendaAvailability>
-            </div>
-          )}
-
+          </section>
+          <section hidden={agendaView!=='blocks'} aria-label="Bloqueos y citas externas" className="space-y-3">
           {/* 4. BLOQUEO MANUAL Y REGISTRO DE CITAS EXTERNAS */}
           <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-4">
             <div>
               <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
                 <Lock className="w-4 h-4 text-amber-500 dark:text-amber-400" />
-                <span>4. Bloqueo Manual de Horarios y Citas Externas</span>
+                <span>Bloqueos y citas externas</span>
               </h3>
               <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
                 Cada bloqueo manual dura 60 minutos. Si cruza la medianoche también ocupará el día siguiente.
@@ -1136,14 +1343,12 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
             </div>
 
             <AgendaReadNotice label="bloqueos" source={blocks} />
-            {!agendaReady && (
-              <p className="text-xs text-amber-800 dark:text-amber-300">Verifica la agenda antes de añadir un bloqueo.</p>
-            )}
+            {!agendaReady && <AgendaAvailability sources={[staff,requests,blocks]}>{null}</AgendaAvailability>}
             <form
               onSubmit={handleAddReservedSlot}
-              className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 p-3 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-3 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-800"
             >
-              <select
+              <select aria-label="Profesional del bloqueo"
                 value={blockProfId}
                 onChange={(e) => setBlockProfId(e.target.value)}
                 className="px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs focus:outline-none focus:border-[#1769FF]"
@@ -1156,14 +1361,14 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
               </select>
 
               <input
-                      type="date" required
+                      type="date" required aria-label="Fecha del bloqueo"
                 value={blockDate}
                 onChange={(e) => setBlockDate(e.target.value)}
                 className="px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-mono focus:outline-none focus:border-[#1769FF]"
               />
 
               <input
-                      type="time" required
+                      type="time" required aria-label="Hora del bloqueo"
                 value={blockTime}
                 onChange={(e) => setBlockTime(e.target.value)}
                 className="px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-mono focus:outline-none focus:border-[#1769FF]"
@@ -1198,7 +1403,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                       key={slot.id}
                       className="p-3 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/60 border border-[#DEE7F2] dark:border-slate-800 flex items-center justify-between text-xs shadow-2xs"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap min-w-0 items-center gap-2">
                         <span className="font-mono text-amber-700 dark:text-amber-400 font-bold">
                           {slot.date} @ {slot.time}
                           {!blocks.ready && <span className="ml-2 text-amber-700 dark:text-amber-300">Sin verificar</span>}
@@ -1227,126 +1432,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
             </div>
           </div>
 
-          {/* 5. Solicitudes de Citas Generales de Clientes */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
-                  <UserCheck className="w-4 h-4 text-[#1769FF] dark:text-indigo-400" />
-                  <span>5. Todas las Solicitudes de Citas Registradas</span>
-                </h3>
-                <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
-                  Confirmación o rechazo directo por el profesional a cargo
-                </p>
-              </div>
-
-              {requests.ready && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#1769FF] border border-blue-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">
-                {appointments.filter((a) => a.status === 'pendiente' || a.status === 'pending').length} Pendientes
-              </span>}
-            </div>
-
-            <AgendaReadNotice label="citas" source={requests} />
-            <div className="space-y-3">
-              {requests.ready && appointments.length === 0 ? (
-                <p className="text-xs text-[#52627A] dark:text-slate-400 italic">No hay solicitudes de citas registradas aún.</p>
-              ) : (
-                appointments.map((apt) => (
-                  <div
-                    key={apt.id}
-                    className={`p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs ${
-                      apt.status === 'pendiente' || apt.status === 'pending'
-                        ? 'bg-amber-50/70 border-amber-200 dark:bg-amber-950/20 dark:border-amber-500/40'
-                        : apt.status === 'confirmada' || apt.status === 'confirmed'
-                        ? 'bg-emerald-50/70 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-500/30'
-                        : 'bg-rose-50/70 border-rose-200 dark:bg-rose-950/20 dark:border-rose-500/30'
-                    }`}
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold text-[#14213D] dark:text-white">
-                          {apt.serviceName}
-                          {apt.durationMinutes ? ` (${apt.durationMinutes} min)` : ''}
-                        </span>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase border ${
-                            apt.status === 'pending' || apt.status === 'pendiente'
-                              ? 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40'
-                              : apt.status === 'confirmed' || apt.status === 'confirmada'
-                              ? 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
-                              : 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/40'
-                          }`}
-                        >
-                          {apt.status === 'confirmed' || apt.status === 'confirmada'
-                            ? 'Confirmada'
-                            : apt.status === 'rejected' || apt.status === 'rechazada'
-                            ? 'Rechazada'
-                            : 'Pendiente'}
-                        </span>
-                      </div>
-
-                      <div className="text-xs text-[#52627A] dark:text-slate-300 flex items-center gap-4 flex-wrap">
-                        <span className="flex items-center gap-1 font-mono">
-                          <Clock className="w-3.5 h-3.5 text-[#1769FF] dark:text-indigo-400" />
-                          <span>Fecha: {apt.date} a las {apt.time}</span>
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <User className="w-3.5 h-3.5 text-[#52627A] dark:text-slate-400" />
-                          <span>Profesional: <strong className="text-[#14213D] dark:text-white">{apt.professionalName}</strong></span>
-                        </span>
-                      </div>
-
-                      <div className="text-[11px] text-[#52627A] dark:text-slate-400 flex items-center gap-4 flex-wrap">
-                        <span>Cliente: <strong className="text-[#14213D] dark:text-slate-200">{apt.customerName}</strong></span>
-                        <span>Tel: <strong className="text-emerald-600 dark:text-emerald-400">{apt.customerPhone}</strong></span>
-                        <span className="inline-flex min-w-0 items-center gap-1 break-all">
-                          <Mail aria-hidden className="size-3.5 shrink-0" />
-                          {appointmentEmail(apt.customerEmail) || 'Sin correo registrado'}
-                        </span>
-                      </div>
-
-                      {apt.notes && (
-                        <p className="text-[11px] text-[#52627A] dark:text-slate-400 italic bg-white dark:bg-slate-900/80 p-2 rounded-lg border border-[#DEE7F2] dark:border-slate-800">
-                          "{apt.notes}"
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Acciones para el Profesional */}
-                    <div className="flex items-center gap-2 flex-shrink-0 self-end md:self-auto">
-                      {!requests.ready ? (
-                      <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Estado sin verificar</span>
-                    ) : apt.status === 'pending' || apt.status === 'pendiente' ? (
-                        <>
-                          <button
-                            type="button"
-                          disabled={!agendaReady}
-                          title={!agendaReady ? 'Verifica la agenda antes de confirmar' : undefined}
-                            onClick={() => handleUpdateAppointmentStatus(apt.id, 'confirmed')}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>Confirmar Cita</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateAppointmentStatus(apt.id, 'rejected')}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-600/20 dark:hover:bg-rose-600/30 dark:text-rose-300 dark:border-rose-500/40 text-xs font-semibold transition cursor-pointer shadow-2xs"
-                          >
-                            <Ban className="w-3.5 h-3.5" />
-                            <span>Rechazar</span>
-                          </button>
-                        </>
-                      ) : (
-                        <span className="text-xs text-[#52627A] dark:text-slate-400 italic">
-                          {apt.status === 'confirmed' || apt.status === 'confirmada' ? 'Cita Agendada' : 'Cita Desestimada'}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+          </section>
         </fieldset>
       )}
 
