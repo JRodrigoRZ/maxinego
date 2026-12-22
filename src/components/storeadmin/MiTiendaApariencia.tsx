@@ -55,6 +55,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
   const canUseBanners = plan === 'basic' || plan === 'pro';
   const { setTheme: setAppTheme } = useTheme();
 
+  const [appearanceView,setAppearanceView] = useState<'design'|'banners'|'stories'|'brand'|'extras'>('design');
   const [appearance, setAppearance] = useState<StoreAppearanceSettings>(() =>
     getCachedStoreAppearance(store)
   );
@@ -324,7 +325,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
             <span>Apariencia y Estilo Visual</span>
           </h2>
           <p className="text-xs text-[#52627A] dark:text-slate-400 mt-0.5">
-            Personaliza el tema, la paleta cromática y la experiencia de instalación de tu tienda
+            Personalizá tu tienda por secciones. Los cambios se conservan entre estas pestañas; guardalos antes de salir de Apariencia.
           </p>
         </div>
 
@@ -341,8 +342,8 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
 
           <button
             type="submit"
-            disabled={isSaving}
-            className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-white text-xs font-semibold shadow-xs transition cursor-pointer ${
+            disabled={isSaving || isUploadingBanner || isUploadingStory}
+            className={`inline-flex min-h-11 items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-white text-xs font-semibold shadow-xs transition cursor-pointer ${
               isSaving
                 ? 'bg-blue-400 opacity-60 cursor-not-allowed'
                 : 'bg-[#1769FF] hover:bg-blue-700 active:scale-[0.98]'
@@ -356,7 +357,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
 
       {/* Alerta de error de guardado */}
       {saveError && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 dark:bg-red-950/60 dark:border-red-500/40 dark:text-red-300 text-xs flex items-center gap-2 animate-fadeIn shadow-2xs">
+        <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 dark:bg-red-950/60 dark:border-red-500/40 dark:text-red-300 text-xs flex items-center gap-2 animate-fadeIn shadow-2xs">
           <AlertTriangle className="w-4 h-4 flex-shrink-0 text-rose-600 dark:text-red-400" />
           <span>{saveError}</span>
         </div>
@@ -374,28 +375,37 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
       )}
 
       {savedSuccess && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-500/40 dark:text-emerald-300 text-xs flex items-center gap-2 animate-fadeIn shadow-2xs">
+        <div role="status" className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-500/40 dark:text-emerald-300 text-xs flex items-center gap-2 animate-fadeIn shadow-2xs">
           <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span>Configuración visual guardada correctamente en Supabase.</span>
         </div>
       )}
 
+      <nav aria-label="Secciones de apariencia" className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-900">
+        {([{id:'design',label:'Diseño',Icon:Palette},{id:'banners',label:'Banners',Icon:ImageIcon},{id:'stories',label:'Estados',Icon:Film},{id:'brand',label:'Marca y dominio',Icon:Globe},{id:'extras',label:'Destacados y app',Icon:Smartphone}] as const).map(({id,label,Icon})=>
+          <button key={id} type="button" aria-pressed={appearanceView===id} onClick={()=>setAppearanceView(id)}
+            disabled={isSaving || isUploadingBanner || isUploadingStory}
+            className={'min-h-12 min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-lg px-1.5 text-xs text-center font-semibold '+(appearanceView===id?'bg-blue-600 text-white':'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800')}>
+            <Icon className="size-4 shrink-0" aria-hidden/>{label}{!isPro&&(id==='stories'||id==='brand')&&<Lock className="size-3 shrink-0" aria-label="Plan Pro"/>}
+          </button>)}
+      </nav>
+      <section hidden={appearanceView!=='design'} aria-label="Diseño y modelo" className="space-y-3">
       {/* 1. Tema Claro / Oscuro (Disponible en ambos planes) */}
-      <div className="p-5 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-4">
+      <div className="p-3 sm:p-5 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-4">
         <div>
           <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider">
-            1. Modo de Visualización (Disponible para todos los planes)
+            Modo de visualización (todos los planes)
           </h3>
           <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
             Selecciona el fondo visual predeterminado para tus clientes
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 max-w-md">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 max-w-md">
           <button
             type="button"
             onClick={() => handleSelectTheme('dark')}
-            className={`p-3.5 rounded-xl border flex items-center gap-3 transition cursor-pointer text-left ${
+            className={`min-w-0 p-2.5 sm:p-3.5 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center gap-2 transition cursor-pointer text-left ${
               appearance.theme === 'dark'
                 ? 'bg-[#EEF4FF] border-[#1769FF] text-[#14213D] shadow-2xs dark:bg-indigo-950/40 dark:border-indigo-500 dark:text-white'
                 : 'bg-white border-[#DEE7F2] text-[#52627A] hover:text-[#14213D] hover:border-[#CBD5E1] dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -415,7 +425,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
           <button
             type="button"
             onClick={() => handleSelectTheme('light')}
-            className={`p-3.5 rounded-xl border flex items-center gap-3 transition cursor-pointer text-left ${
+            className={`min-w-0 p-2.5 sm:p-3.5 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center gap-2 transition cursor-pointer text-left ${
               appearance.theme === 'light'
                 ? 'bg-[#EEF4FF] border-[#1769FF] text-[#14213D] shadow-2xs dark:bg-indigo-950/40 dark:border-indigo-500 dark:text-white'
                 : 'bg-white border-[#DEE7F2] text-[#52627A] hover:text-[#14213D] hover:border-[#CBD5E1] dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -447,8 +457,10 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
         isSaving={isSaving}
       />
 
+      </section>
+      <section hidden={appearanceView!=='banners'} aria-label="Banners" className="space-y-3">
       {/* 2. Banners de mi tienda (Exclusivo Planes BASIC y PRO) */}
-      <div className="p-5 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-4">
+      <div className="p-3 sm:p-5 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
@@ -626,8 +638,10 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
         )}
       </div>
 
+      </section>
+      <section hidden={appearanceView!=='stories'} aria-label="Estados multimedia" className="space-y-3">
       {/* Estados de mi tienda (Exclusivo Plan PRO) */}
-      <div className="p-5 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-4">
+      <div className="p-3 sm:p-5 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
@@ -884,7 +898,9 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
         </div>
       )}
 
-      {/* 3. Colores de Marca (Exclusivo Plan Pro) */}
+      </section>
+      <section hidden={appearanceView!=='brand'} aria-label="Marca y dominio" className="space-y-3">
+      {/* Colores de marca (Exclusivo Plan Pro) */}
       <div
         className={`p-5 rounded-2xl border space-y-4 relative overflow-hidden ${
           isPro
@@ -895,7 +911,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
-              <span>3. Colores de Marca</span>
+              <span>Colores de marca</span>
               {isPro ? (
                 <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30">
                   Desbloqueado (Pro)
@@ -1031,7 +1047,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
           <div>
             <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
               <Globe className="w-4 h-4 text-[#1769FF] dark:text-cyan-400" />
-              <span>4. Dominio Propio</span>
+              <span>Dominio propio</span>
               {isPro ? (
                 <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30">
                   Incluido en Pro
@@ -1044,7 +1060,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
               )}
             </h3>
             <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
-              Conecta tu propio dominio .bo o .com sin referencias de subdominio
+              Configurá tu dominio propio. Debe verificarse antes de considerarlo activo.
             </p>
           </div>
         </div>
@@ -1054,7 +1070,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
             <label className="block text-xs font-medium text-[#14213D] dark:text-slate-300 mb-1.5">
               Subdominio Oficial MAXINEGO (Gratuito en todos los planes)
             </label>
-            <div className="px-3.5 py-2.5 rounded-xl bg-[#EEF4FF] dark:bg-slate-900/80 border border-[#DEE7F2] dark:border-slate-800 text-[#14213D] dark:text-slate-300 text-xs font-mono shadow-2xs select-all">
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#EEF4FF] dark:bg-slate-900/80 border border-[#DEE7F2] dark:border-slate-800 text-[#14213D] dark:text-slate-300 text-xs font-mono shadow-2xs select-all break-all">
               maxinego.app/tienda/{store.slug}
             </div>
           </div>
@@ -1063,23 +1079,23 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
             <label className="block text-xs font-medium text-[#14213D] dark:text-slate-300 mb-1.5">
               Dominio Propio Personalizado (Solo Plan Pro)
             </label>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
                 disabled={!isPro}
                 value={appearance.customDomain}
                 onChange={(e) =>
                   isPro
-                    ? setAppearance({ ...appearance, customDomain: e.target.value })
+                    ? setAppearance({ ...appearance, customDomain: e.target.value, domainVerified: false })
                     : handleProFeatureAttempt('Dominio Propio')
                 }
                 placeholder="ejemplo: www.mitienda.bo"
-                className="flex-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white placeholder-[#94A3B8] text-xs font-mono focus:outline-none focus:border-[#1769FF] focus:ring-1 focus:ring-[#1769FF]/20 transition shadow-2xs disabled:opacity-50"
+                className="min-w-0 flex-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white placeholder-[#94A3B8] text-xs font-mono focus:outline-none focus:border-[#1769FF] focus:ring-1 focus:ring-[#1769FF]/20 transition shadow-2xs disabled:opacity-50"
               />
               {isPro && appearance.customDomain && (
-                <span className="px-2.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 text-[10px] font-bold flex items-center gap-1 shadow-2xs">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>DNS Activo</span>
+                <span className={'max-w-full px-2.5 py-2 rounded-xl border text-[10px] font-bold flex items-center gap-1 shadow-2xs '+(appearance.domainVerified?'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30':'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700')}>
+                  {appearance.domainVerified ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+                  <span>{appearance.domainVerified ? 'Verificado' : 'Pendiente de verificar'}</span>
                 </span>
               )}
             </div>
@@ -1087,13 +1103,15 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
         </div>
       </div>
 
-      {/* 5. Destacados del Comercio (Vitrina Superior) */}
-      <div className="p-5 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-5">
+      </section>
+      <section hidden={appearanceView!=='extras'} aria-label="Destacados y aplicación" className="space-y-3">
+      {/* Destacados de la vitrina */}
+      <div className="p-3 sm:p-5 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-500 dark:text-amber-400" />
-              <span>5. Destacados del Comercio (Vitrina Superior)</span>
+              <span>Destacados de la vitrina</span>
             </h3>
             <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
               Personaliza los sellos, compromisos o atributos clave que resaltan en la parte superior de tu tienda
@@ -1320,12 +1338,12 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
       </div>
 
       {/* 6. PWA (Disponible para ambos planes) */}
-      <div className="p-5 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-4">
+      <div className="p-3 sm:p-5 rounded-2xl bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-xs font-bold text-[#14213D] dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
               <Smartphone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>6. Aplicación Web Progresiva (PWA Instalable)</span>
+              <span>Aplicación web instalable (PWA)</span>
             </h3>
             <p className="text-[11px] text-[#52627A] dark:text-slate-400 mt-0.5">
               Tus clientes pueden instalar tu tienda como icono en su pantalla de inicio en Android, iOS y PC
@@ -1351,7 +1369,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
               Caché Offline Seguro
             </span>
             <p className="text-[10px] text-[#52627A] dark:text-slate-400 leading-relaxed">
-              Carga instantánea de catálogo e imágenes incluso con señal intermitente.
+              El contenido guardado puede seguir visible con señal intermitente. Los cambios requieren conexión.
             </p>
           </div>
           <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900/90 border border-[#DEE7F2] dark:border-slate-800 space-y-1 shadow-2xs">
@@ -1364,6 +1382,7 @@ export const MiTiendaApariencia: React.FC<MiTiendaAparienciaProps> = ({ store })
           </div>
         </div>
       </div>
+      </section>
     </form>
   );
 };

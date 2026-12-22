@@ -84,7 +84,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
 
     try {
       const result = await saveStoreProfile(store.id, profile, remoteProfileRef.current,
-        ['phone','whatsapp','instagram','facebook','tiktok','youtube']);
+        ['phone','whatsapp','email','instagram','facebook','tiktok','youtube']);
       if (result.success) {
         setProfile(result.profile);
         remoteProfileRef.current = result.profile;
@@ -137,7 +137,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
         <div>
           <h2 className="text-lg font-bold text-[#14213D] dark:text-[#F8FAFC] flex items-center gap-2">
             <Share2 className="w-5 h-5 text-[#1769FF] dark:text-[#3B82F6]" />
-            <span>Canales de Contacto y Redes Sociales</span>
+            <span>Contacto y redes</span>
             {isLoading && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EEF4FF] text-[10px] text-[#1769FF] font-normal border border-[#DEE7F2] dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
                 <Loader2 className="w-3 h-3 animate-spin text-[#1769FF] dark:text-indigo-400" />
@@ -146,7 +146,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
             )}
           </h2>
           <p className="text-xs text-[#52627A] dark:text-[#B8C6DA] mt-0.5">
-            Administra y prueba los botones directos que verán los clientes en tu tienda
+            Gestioná todos los datos de contacto público y comprobá los enlaces.
           </p>
         </div>
 
@@ -186,8 +186,8 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
               <MessageCircle className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-[#14213D] dark:text-white">WhatsApp de Pedidos y Atención</h3>
-              <p className="text-[11px] text-[#52627A] dark:text-slate-400">Canal principal de confirmación y envíos en Bolivia</p>
+              <h3 className="text-sm font-bold text-[#14213D] dark:text-white">Datos de contacto público</h3>
+              <p className="text-[11px] text-[#52627A] dark:text-slate-400">WhatsApp, teléfono y correo que verán tus clientes.</p>
             </div>
           </div>
 
@@ -209,7 +209,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
               Número con código de país
             </label>
             <input
-              type="text"
+              type="tel"
               value={profile.whatsapp || ''}
               onChange={(e) => setProfile({ ...profile, whatsapp: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-mono focus:outline-none focus:border-emerald-500 transition shadow-2xs"
@@ -219,15 +219,22 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
 
           <div>
             <label className="block text-xs font-medium text-[#52627A] dark:text-slate-300 mb-1.5">
-              Teléfono Fijo / Centralita
+              Teléfono fijo o móvil
             </label>
             <input
-              type="text"
+              type="tel"
               value={profile.phone || ''}
               onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-xs font-mono focus:outline-none focus:border-[#1769FF] transition shadow-2xs"
               placeholder="+591 2 2789012"
             />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="store-public-email" className="block text-xs font-medium text-[#52627A] dark:text-slate-300 mb-1.5">Correo electrónico público</label>
+            <input id="store-public-email" type="email" value={profile.email || ''}
+              onChange={e=>setProfile({...profile,email:e.target.value})}
+              className="w-full min-h-11 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DEE7F2] dark:border-slate-700 text-[#14213D] dark:text-white text-sm focus:outline-none focus:border-blue-500"
+              placeholder="contacto@mitienda.bo" />
           </div>
         </div>
       </div>
@@ -250,7 +257,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
                 <button
                   type="button"
                   onClick={() => openTestLink(profile.socials.instagram, 'instagram')}
-                  className="text-pink-600 dark:text-pink-400 hover:text-pink-700 dark:hover:text-pink-300 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                  className="text-pink-600 dark:text-pink-400 hover:text-pink-700 dark:hover:text-pink-300 text-xs font-semibold inline-flex min-h-10 items-center gap-1 cursor-pointer"
                 >
                   <span>Abrir</span>
                   <ExternalLink className="w-3 h-3" />
@@ -282,7 +289,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
                 <button
                   type="button"
                   onClick={() => openTestLink(profile.socials.facebook, 'facebook')}
-                  className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                  className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 text-xs font-semibold inline-flex min-h-10 items-center gap-1 cursor-pointer"
                 >
                   <span>Abrir</span>
                   <ExternalLink className="w-3 h-3" />
@@ -314,7 +321,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
                 <button
                   type="button"
                   onClick={() => openTestLink(profile.socials.tiktok, 'tiktok')}
-                  className="text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                  className="text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 text-xs font-semibold inline-flex min-h-10 items-center gap-1 cursor-pointer"
                 >
                   <span>Abrir</span>
                   <ExternalLink className="w-3 h-3" />
@@ -346,7 +353,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
                 <button
                   type="button"
                   onClick={() => openTestLink(profile.socials.youtube, 'youtube')}
-                  className="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                  className="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 text-xs font-semibold inline-flex min-h-10 items-center gap-1 cursor-pointer"
                 >
                   <span>Abrir</span>
                   <ExternalLink className="w-3 h-3" />

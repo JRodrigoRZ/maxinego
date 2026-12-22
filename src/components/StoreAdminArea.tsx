@@ -37,6 +37,7 @@ import { getStorePlan } from '../lib/storeAdminService';
 import { ChangePasswordModal } from './storeadmin/ChangePasswordModal';
 import { adminCatalogLabel, InicioResumen } from './storeadmin/InicioResumen';
 import { MiTiendaPerfil } from './storeadmin/MiTiendaPerfil';
+import { StoreSettingsNav } from './storeadmin/StoreSettingsNav';
 import { MiTiendaApariencia } from './storeadmin/MiTiendaApariencia';
 import { MiTiendaHorarios } from './storeadmin/MiTiendaHorarios';
 import { MiTiendaEnvios } from './storeadmin/MiTiendaEnvios';
@@ -273,15 +274,6 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
         if (!isMiTiendaGroup) setActiveTab('tienda_perfil');
         setMobileMenuOpen(false);
       },
-      subItems: [
-        { id: 'tienda_perfil' as StoreAdminTab, label: 'Perfil', icon: null },
-        { id: 'tienda_apariencia' as StoreAdminTab, label: 'Apariencia', icon: Palette },
-        { id: 'tienda_horarios' as StoreAdminTab, label: 'Horarios', icon: Clock },
-        { id: 'tienda_envios' as StoreAdminTab, label: 'Envíos', icon: Truck },
-        { id: 'tienda_programados' as StoreAdminTab, label: 'Pedidos Programados', icon: CalendarClock },
-        { id: 'tienda_pagos' as StoreAdminTab, label: 'Métodos de Pago', icon: CreditCard },
-        { id: 'tienda_contacto' as StoreAdminTab, label: 'Contacto y Redes', icon: Share2 },
-      ],
     },
     {
       id: 'catalogo_productos' as StoreAdminTab,
@@ -603,104 +595,8 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
             </div>
           )}
 
-          {/* Submenú secundario compacto horizontal para MI TIENDA */}
-          {isMiTiendaGroup && (
-            <div className="p-1.5 rounded-xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] flex flex-wrap items-center gap-1 shadow-2xs">
-              <span className="text-[10px] uppercase font-bold text-[#475569] dark:text-[#B8C6DA] px-2 flex-shrink-0">
-                Mi Tienda:
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('tienda_perfil')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  activeTab === 'tienda_perfil'
-                    ? 'bg-[#EEF4FF] dark:bg-[#17243D] text-[#1769FF] dark:text-[#3B82F6] border border-[#DEE7F2] dark:border-[#263653]'
-                    : 'text-[#475569] dark:text-[#B8C6DA] hover:text-[#14213D] dark:hover:text-[#F8FAFC]'
-                }`}
-              >
-                <span>Perfil</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('tienda_apariencia')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  activeTab === 'tienda_apariencia'
-                    ? 'bg-[#EEF4FF] dark:bg-[#17243D] text-[#1769FF] dark:text-[#3B82F6] border border-[#DEE7F2] dark:border-[#263653]'
-                    : 'text-[#475569] dark:text-[#B8C6DA] hover:text-[#14213D] dark:hover:text-[#F8FAFC]'
-                }`}
-              >
-                <Palette className="w-3 h-3" />
-                <span>Apariencia</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('tienda_horarios')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  activeTab === 'tienda_horarios'
-                    ? 'bg-[#EEF4FF] dark:bg-[#17243D] text-[#1769FF] dark:text-[#3B82F6] border border-[#DEE7F2] dark:border-[#263653]'
-                    : 'text-[#475569] dark:text-[#B8C6DA] hover:text-[#14213D] dark:hover:text-[#F8FAFC]'
-                }`}
-              >
-                <Clock className="w-3 h-3" />
-                <span>Horarios</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('tienda_envios')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  activeTab === 'tienda_envios'
-                    ? 'bg-[#EEF4FF] dark:bg-[#17243D] text-[#1769FF] dark:text-[#3B82F6] border border-[#DEE7F2] dark:border-[#263653]'
-                    : 'text-[#475569] dark:text-[#B8C6DA] hover:text-[#14213D] dark:hover:text-[#F8FAFC]'
-                }`}
-              >
-                <Truck className="w-3 h-3" />
-                <span>Envíos</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('tienda_programados')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  activeTab === 'tienda_programados'
-                    ? 'bg-[#EEF4FF] dark:bg-[#17243D] text-[#1769FF] dark:text-[#3B82F6] border border-[#DEE7F2] dark:border-[#263653]'
-                    : 'text-[#475569] dark:text-[#B8C6DA] hover:text-[#14213D] dark:hover:text-[#F8FAFC]'
-                }`}
-              >
-                <CalendarClock className="w-3 h-3" />
-                <span>Pedidos Programados</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('tienda_pagos')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  activeTab === 'tienda_pagos'
-                    ? 'bg-[#EEF4FF] dark:bg-[#17243D] text-[#1769FF] dark:text-[#3B82F6] border border-[#DEE7F2] dark:border-[#263653]'
-                    : 'text-[#475569] dark:text-[#B8C6DA] hover:text-[#14213D] dark:hover:text-[#F8FAFC]'
-                }`}
-              >
-                <CreditCard className="w-3 h-3" />
-                <span>Métodos de Pago</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('tienda_contacto')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  activeTab === 'tienda_contacto'
-                    ? 'bg-[#EEF4FF] dark:bg-[#17243D] text-[#1769FF] dark:text-[#3B82F6] border border-[#DEE7F2] dark:border-[#263653]'
-                    : 'text-[#475569] dark:text-[#B8C6DA] hover:text-[#14213D] dark:hover:text-[#F8FAFC]'
-                }`}
-              >
-                <Share2 className="w-3 h-3" />
-                <span>Contacto y Redes</span>
-              </button>
-            </div>
-          )}
+          {/* Un solo menú para configurar la tienda, idéntico en escritorio y móvil. */}
+          {isMiTiendaGroup && <StoreSettingsNav activeTab={activeTab} onNavigate={setActiveTab} />}
 
           {/* Submenú secundario compacto horizontal para CATÁLOGO */}
           {isCatalogoGroup && (

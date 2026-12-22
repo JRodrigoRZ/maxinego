@@ -2,14 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Store as StoreIcon,
   MapPin,
-  Phone,
-  MessageCircle,
-  Mail,
   Clock,
-  Instagram,
-  Facebook,
-  Video,
-  Youtube,
   CheckCircle2,
   Save,
   Image as ImageIcon,
@@ -318,7 +311,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
         profileToSave.logoUrl = uploadRes.publicUrl;
       }
 
-      const result = await saveStoreProfile(store.id, profileToSave, baseline.current);
+      const result = await saveStoreProfile(store.id, profileToSave, baseline.current, ['name','logoUrl','description','address','attentionInfo']);
       if (result.success) {
         baseline.current = result.profile;
         setProfile(result.profile);
@@ -359,13 +352,13 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
         <div>
           <h2 className="text-lg font-bold text-[#14213D] dark:text-[#F8FAFC] flex items-center gap-2">
             <StoreIcon className="w-5 h-5 text-[#1769FF] dark:text-[#3B82F6]" />
-            <span>Perfil del Comercio</span>
+            <span>Perfil y ubicación</span>
             {isLoading && (
               <Loader2 className="w-4 h-4 text-[#1769FF] dark:text-[#3B82F6] animate-spin ml-2" title="Sincronizando con Supabase..." />
             )}
           </h2>
           <p className="text-xs text-[#475569] dark:text-[#B8C6DA] mt-0.5">
-            Información de identidad pública, ubicación y canales de contacto directo
+            Nombre, logo, descripción, dirección y mapa de tu comercio.
           </p>
         </div>
 
@@ -416,7 +409,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
       <div className="p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-5 shadow-2xs">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider">
-            1. Identidad Principal
+            Identidad principal
           </h3>
           <span className="text-[11px] text-[#475569] dark:text-[#B8C6DA] flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-[#1769FF] dark:text-[#3B82F6]" />
@@ -694,7 +687,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
       {/* 2. Ubicación y Canales de Contacto Directo */}
       <div className="p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
         <h3 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider">
-          2. Ubicación y Contacto Oficial
+          Ubicación y atención
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -716,7 +709,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
           <div className="sm:col-span-2 p-4 sm:p-5 rounded-2xl bg-[#F8FAFC] dark:bg-[#17243D]/60 border border-[#DEE7F2] dark:border-[#263653] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h4 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider flex items-center gap-2">
+                <h4 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider flex flex-wrap items-center gap-2">
                   <Compass className="w-4 h-4 text-[#1769FF] dark:text-[#3B82F6]" />
                   <span>Ubicación de mi comercio</span>
                   {profile.location?.isConfigured && (
@@ -798,6 +791,8 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
                     <span className="italic text-[11px]">«{profile.location.referenceNotes}»</span>
                   )}
                 </div>
+                <details className="rounded-xl border border-slate-200 p-2 dark:border-slate-700">
+                  <summary className="cursor-pointer min-h-10 py-2 text-xs font-semibold">Ver mapa de la ubicación guardada</summary>
                 <div className="w-full h-48 sm:h-56 rounded-xl overflow-hidden border border-[#DEE7F2] dark:border-[#263653] bg-white dark:bg-[#101B32]">
                   <iframe
                     title="Vista previa del mapa del comercio"
@@ -806,6 +801,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
                     loading="lazy"
                   />
                 </div>
+                </details>
               </div>
             )}
 
@@ -939,49 +935,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
             )}
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[#52627A] dark:text-[#B8C6DA] mb-1.5 flex items-center gap-1.5">
-              <Phone className="w-3.5 h-3.5 text-[#1769FF] dark:text-[#3B82F6]" />
-              <span>Teléfono Fijo / Móvil</span>
-            </label>
-            <input
-              type="text"
-              value={profile.phone}
-              onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-[#14213D] dark:text-[#F8FAFC] placeholder-[#94A3B8] dark:placeholder-[#7E90B0] text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-[#3B82F6] focus:ring-1 focus:ring-[#1769FF]/20 shadow-2xs transition"
-              placeholder="+591 2 2789012"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#52627A] dark:text-[#B8C6DA] mb-1.5 flex items-center gap-1.5">
-              <MessageCircle className="w-3.5 h-3.5 text-emerald-500" />
-              <span>WhatsApp de Atención Oficial (Prioritario)</span>
-            </label>
-            <input
-              type="text"
-              value={profile.whatsapp}
-              onChange={(e) => setProfile({ ...profile, whatsapp: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-[#14213D] dark:text-[#F8FAFC] placeholder-[#94A3B8] dark:placeholder-[#7E90B0] text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-[#3B82F6] focus:ring-1 focus:ring-[#1769FF]/20 shadow-2xs transition"
-              placeholder="+591 71023456"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#52627A] dark:text-[#B8C6DA] mb-1.5 flex items-center gap-1.5">
-              <Mail className="w-3.5 h-3.5 text-cyan-500" />
-              <span>Email de Contacto</span>
-            </label>
-            <input
-              type="email"
-              value={profile.email}
-              onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-[#14213D] dark:text-[#F8FAFC] placeholder-[#94A3B8] dark:placeholder-[#7E90B0] text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-[#3B82F6] focus:ring-1 focus:ring-[#1769FF]/20 shadow-2xs transition"
-              placeholder="contacto@mitienda.bo"
-            />
-          </div>
-
-          <div>
+          <div className="sm:col-span-2">
             <label className="block text-xs font-medium text-[#52627A] dark:text-[#B8C6DA] mb-1.5 flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-amber-500" />
               <span>Información Breve de Atención</span>
@@ -997,99 +951,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
         </div>
       </div>
 
-      {/* 3. Redes Sociales */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653] space-y-4 shadow-2xs">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold text-[#14213D] dark:text-[#F8FAFC] uppercase tracking-wider">
-            3. Redes Sociales (Prioridad Oficial)
-          </h3>
-          <span className="text-[10px] text-[#1769FF] dark:text-[#3B82F6] font-semibold bg-[#EEF4FF] dark:bg-[#17243D] px-2 py-0.5 rounded border border-[#DEE7F2] dark:border-[#263653]">
-            Instagram • Facebook • TikTok
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {/* Instagram */}
-          <div>
-            <label className="block text-xs font-medium text-[#52627A] dark:text-[#B8C6DA] mb-1.5 flex items-center gap-1.5">
-              <Instagram className="w-3.5 h-3.5 text-pink-500" />
-              <span>Instagram (Prioritario)</span>
-            </label>
-            <input
-              type="text"
-              value={profile.socials.instagram || ''}
-              onChange={(e) =>
-                setProfile({
-                  ...profile,
-                  socials: { ...profile.socials, instagram: e.target.value },
-                })
-              }
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-[#14213D] dark:text-[#F8FAFC] placeholder-[#94A3B8] dark:placeholder-[#7E90B0] text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-[#3B82F6] focus:ring-1 focus:ring-[#1769FF]/20 shadow-2xs transition"
-              placeholder="@mitienda_bo"
-            />
-          </div>
-
-          {/* Facebook */}
-          <div>
-            <label className="block text-xs font-medium text-[#52627A] dark:text-[#B8C6DA] mb-1.5 flex items-center gap-1.5">
-              <Facebook className="w-3.5 h-3.5 text-blue-500" />
-              <span>Facebook (Prioritario)</span>
-            </label>
-            <input
-              type="text"
-              value={profile.socials.facebook || ''}
-              onChange={(e) =>
-                setProfile({
-                  ...profile,
-                  socials: { ...profile.socials, facebook: e.target.value },
-                })
-              }
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-[#14213D] dark:text-[#F8FAFC] placeholder-[#94A3B8] dark:placeholder-[#7E90B0] text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-[#3B82F6] focus:ring-1 focus:ring-[#1769FF]/20 shadow-2xs transition"
-              placeholder="MiTiendaBolivia"
-            />
-          </div>
-
-          {/* TikTok */}
-          <div>
-            <label className="block text-xs font-medium text-[#52627A] dark:text-[#B8C6DA] mb-1.5 flex items-center gap-1.5">
-              <Video className="w-3.5 h-3.5 text-cyan-500" />
-              <span>TikTok (Prioritario)</span>
-            </label>
-            <input
-              type="text"
-              value={profile.socials.tiktok || ''}
-              onChange={(e) =>
-                setProfile({
-                  ...profile,
-                  socials: { ...profile.socials, tiktok: e.target.value },
-                })
-              }
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-[#14213D] dark:text-[#F8FAFC] placeholder-[#94A3B8] dark:placeholder-[#7E90B0] text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-[#3B82F6] focus:ring-1 focus:ring-[#1769FF]/20 shadow-2xs transition"
-              placeholder="@mitienda.bolivia"
-            />
-          </div>
-
-          {/* YouTube */}
-          <div>
-            <label className="block text-xs font-medium text-[#52627A] dark:text-[#B8C6DA] mb-1.5 flex items-center gap-1.5">
-              <Youtube className="w-3.5 h-3.5 text-rose-500" />
-              <span>YouTube (Opcional)</span>
-            </label>
-            <input
-              type="text"
-              value={profile.socials.youtube || ''}
-              onChange={(e) =>
-                setProfile({
-                  ...profile,
-                  socials: { ...profile.socials, youtube: e.target.value },
-                })
-              }
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-[#14213D] dark:text-[#F8FAFC] placeholder-[#94A3B8] dark:placeholder-[#7E90B0] text-xs focus:outline-none focus:border-[#1769FF] dark:focus:border-[#3B82F6] focus:ring-1 focus:ring-[#1769FF]/20 shadow-2xs transition"
-              placeholder="https://youtube.com/@mitiendabo"
-            />
-          </div>
-        </div>
-      </div>
+      <p className="text-xs text-slate-500 dark:text-slate-400">El teléfono, WhatsApp, correo público y las redes sociales se actualizan en <strong>Contacto y redes</strong>.</p>
       </fieldset>
     </form>
   );
