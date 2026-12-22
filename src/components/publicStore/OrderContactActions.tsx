@@ -7,6 +7,7 @@ interface Props {
   storeWhatsapp: string;
   summary: string;
   onClose: () => void;
+  paymentReceipt?:boolean;
 }
 
 export async function copyOrderSummary(summary: string, clipboard?: Pick<Clipboard, 'writeText'>) {
@@ -19,7 +20,7 @@ export async function copyOrderSummary(summary: string, clipboard?: Pick<Clipboa
   }
 }
 
-export function OrderContactActions({ storeName, storeWhatsapp, summary, onClose }: Props) {
+export function OrderContactActions({ storeName, storeWhatsapp, summary, onClose, paymentReceipt=false }: Props) {
   const number = whatsappNumber(storeWhatsapp);
   const [copy, setCopy] = useState<'idle' | 'done' | 'manual'>('idle');
 
@@ -40,13 +41,15 @@ export function OrderContactActions({ storeName, storeWhatsapp, summary, onClose
           target="_blank" rel="noopener noreferrer"
           className="w-full py-3.5 px-5 rounded-2xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs shadow-md shadow-[#25D366]/20 flex items-center justify-center gap-2 transition-all">
           <MessageCircle className="w-4 h-4 fill-white" />
-          <span>Enviar pedido a {storeName} por WhatsApp</span>
+          <span>{paymentReceipt?'Enviar pedido y comprobante a '+storeName+' por WhatsApp':'Enviar pedido a '+storeName+' por WhatsApp'}</span>
         </a>
       ) : (
         <p role="status" className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs">
           El comercio no tiene un WhatsApp disponible para este pedido. Puedes copiar el resumen y conservar el número de pedido.
         </p>
       )}
+
+      {paymentReceipt&&number&&<p className="text-xs text-stone-600 dark:text-stone-300">Si ya pagaste, adjunta manualmente el comprobante al abrir WhatsApp. El pago no se confirma automáticamente.</p>}
 
       {copy === 'manual' && (
         <label className="block text-left text-xs text-stone-700 dark:text-stone-200">

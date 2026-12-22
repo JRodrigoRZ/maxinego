@@ -18,6 +18,8 @@ export interface ChatMessage {
   content: string;
   timestamp: Date;
   retryQuery?: string;
+  choices?: {id:string;name:string}[];
+  action?: 'checkout' | 'booking';
 }
 
 interface ChatWidgetProps {
@@ -29,6 +31,10 @@ interface ChatWidgetProps {
   featuredLauncher?: boolean;
   className?: string;
   storeWhatsapp?: string;
+  onSelectArticle?: (id:string)=>Promise<boolean>;
+  onReviewOrder?: ()=>boolean;
+  onBook?: ()=>boolean;
+  cartCount?: number;
 }
 
 
@@ -108,6 +114,13 @@ function renderFormattedInline(inlineText: string, key: string): React.ReactNode
   return <span key={`inline-${key}`}>{parts}</span>;
 }
 
+function ArticleChoice({choices,busy,onChoose}:{choices:{id:string;name:string}[];busy:boolean;onChoose:(id:string)=>void}) {
+  const [id,setId]=useState('');
+  return <div className="space-y-1.5"><select aria-label="Artículo del catálogo" value={id} onChange={e=>setId(e.target.value)} className="min-h-11 w-full min-w-0 rounded-lg border border-stone-300 bg-white px-1 text-xs text-stone-900 dark:border-stone-600 dark:bg-stone-900 dark:text-white">
+    <option value="">Selecciona una opción</option>{choices.map((p)=><option key={p.id} value={p.id}>{p.name}</option>)}
+  </select><button type="button" disabled={busy||!id} onClick={()=>onChoose(id)} className="min-h-11 w-full rounded-lg border border-stone-300 px-2 font-semibold disabled:opacity-50 dark:border-stone-600">{busy?'Verificando…':'Ver detalle'}</button></div>;
+}
+
 export const ChatWidget: React.FC<ChatWidgetProps> = ({
   storeId,
   storeName = 'la tienda',
@@ -117,11 +130,15 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
   featuredLauncher = false,
   className = '',
   storeWhatsapp,
+  onSelectArticle, onReviewOrder, onBook, cartCount=0,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [actionBusy,setActionBusy]=useState(false);
+  const [actionNotice,setActionNotice]=useState('');
+  const actionLock=useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -204,7 +221,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
     const timeout = setTimeout(() => controller.abort(), 40000);
     try {
       // Preparar historial para enviar al endpoint
-      const historyPayload = newMessages
+      const historyPayload = messages
         .filter((m) => m.id !== 'welcome-msg')
         .slice(-6)
         .map((m) => ({
@@ -233,10 +250,12 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         );
       }
 
+      const choices=Array.isArray(data.choices)?data.choices.filter((item:unknown):item is {id:string;name:string}=>!!item&&typeof item==='object'&&typeof (item as any).id==='string'&&typeof (item as any).name==='string').slice(0,24):undefined;
       const botMessage: ChatMessage = {
         id: `bot-${Date.now()}`,
         role: 'assistant',
         retryQuery: data.retry === true ? text : undefined,
+        choices, action:data.action==='checkout'||data.action==='booking'?data.action:undefined,
         content: data.reply || 'Disculpa, no pude procesar la consulta.',
         timestamp: new Date(),
       };
@@ -247,9 +266,9 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
 
       if (/\b(q\.?r|pag\w*|transfer\w*|pedido\w*)\b/i.test(text)) {
         const content = storeType === 'servicios'
-          ? 'Usa Reservar Cita y espera la confirmación. El chat no procesa pagos.'
-          : 'Abre el carrito y espera el número de pedido antes de pagar. El chat no registra pedidos ni procesa pagos.';
-        setMessages(prev => [...prev, { id: 'bot-' + Date.now(), role: 'assistant', content, timestamp: new Date() }]);
+          ? 'No pude verificar los métodos de pago en este momento. Consulta con el profesional; usa Reservar Cita y espera la confirmación.'
+          : 'No pude verificar las opciones de pago en este momento. Consulta el carrito y espera el número de pedido antes de pagar. El chat no procesa pagos.';
+        setMessages(prev => [...prev, { id: 'bot-' + Date.now(), role: 'assistant', content, retryQuery:text, timestamp: new Date() }]);
         return;
       }
 
@@ -284,6 +303,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
   };
 
   const handleResetChat = () => {
+    setActionNotice('');
     setMessages([
       {
         id: `welcome-${Date.now()}`,
@@ -295,6 +315,25 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
     setErrorMessage(null);
   };
 
+  async function chooseArticle(id:string) {
+    if(!onSelectArticle||actionLock.current)return;
+    actionLock.current=true;setActionBusy(true);setActionNotice('');
+    try {
+      if(await onSelectArticle(id))setIsOpen(false);
+      else setActionNotice('No pude verificar este artículo. Consulta nuevamente el catálogo.');
+    } catch {setActionNotice('No pude verificar este artículo. Inténtalo de nuevo.');}
+    finally {actionLock.current=false;setActionBusy(false);}
+  }
+  function reviewOrder() {
+    setActionNotice('');
+    if(onReviewOrder?.())setIsOpen(false);
+    else setActionNotice('Tu carrito aún está vacío. Elige un artículo del catálogo y agrégalo antes de pagar.');
+  }
+  function openBooking() {
+    setActionNotice('');
+    if(onBook?.())setIsOpen(false);
+    else setActionNotice('Consulta los servicios disponibles y elige uno para reservar.');
+  }
   // Posicionamiento dinámico: si el carrito flotante está activo, elevamos el botón
   const bottomPositionClass = hasFloatingCart
     ? 'bottom-24 sm:bottom-24'
@@ -421,6 +460,13 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
                     }`}
                   >
                     <RenderMessageContent content={msg.content} isUser={isUser} />
+                    {!isUser&&onSelectArticle&&!!msg.choices?.length&&<div className="mt-2 space-y-1.5 rounded-lg border border-stone-200 p-2 dark:border-stone-600">
+                      <p className="font-semibold">{storeType==='servicios'?'Elegir servicio':'Elegir artículo'}</p>
+                      {msg.choices.length===1?<button type="button" disabled={actionBusy} onClick={()=>void chooseArticle(msg.choices![0].id)} className="min-h-11 w-full rounded-lg border border-stone-300 px-2 text-left font-semibold dark:border-stone-600">{msg.choices[0].name}</button>:
+                        <ArticleChoice choices={msg.choices} busy={actionBusy} onChoose={chooseArticle}/>}
+                    </div>}
+                    {!isUser&&msg.action==='checkout'&&onReviewOrder&&<button type="button" disabled={actionBusy} onClick={reviewOrder} className="mt-2 min-h-11 w-full rounded-lg bg-blue-700 px-2 font-bold text-white">Revisar pedido y pagar</button>}
+                    {!isUser&&msg.action==='booking'&&onBook&&<button type="button" disabled={actionBusy} onClick={openBooking} className="mt-2 min-h-11 w-full rounded-lg bg-blue-700 px-2 font-bold text-white">Ir a reservar cita</button>}
                       {msg.retryQuery && (
                         <button type="button" disabled={isLoading} className="mt-2 font-semibold underline"
                           onClick={() => handleSendMessage(msg.retryQuery)}>Reintentar consulta</button>
@@ -479,6 +525,8 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
 
           {/* FOOTER / INPUT */}
           <footer className="p-3 bg-white dark:bg-stone-900 border-t border-stone-200/80 dark:border-stone-800 shrink-0">
+            {actionNotice&&<p role="status" className="mb-2 text-xs font-semibold text-stone-700 dark:text-stone-200">{actionNotice}</p>}
+            {onReviewOrder&&cartCount>0&&<button type="button" disabled={actionBusy} onClick={reviewOrder} className="mb-2 min-h-11 w-full rounded-xl bg-blue-700 text-xs font-bold text-white">Revisar pedido ({cartCount}) y pagar</button>}
             <div className="flex items-center gap-2">
               <input
                 ref={inputRef}

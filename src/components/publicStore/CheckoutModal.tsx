@@ -1005,12 +1005,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 {(placedOrder.paymentMethod === 'qr' || placedOrder.paymentMethod === 'transferencia') && (
                   <PaymentInstructions tenantId={placedOrder.tenantId} method={placedOrder.paymentMethod}
                     version={paymentVersion} total={placedOrder.total} canSend={canSend}
-                    pending={placedOrder.status === 'pendiente'} initial={effectivePaymentSettings} />
+                    pending={placedOrder.status === 'pendiente'} initial={effectivePaymentSettings} orderNumber={placedOrder.orderNumber} />
                 )}
           </div>
 
           <OrderContactActions storeName={store.name} storeWhatsapp={placedOrder.storeWhatsapp}
-            summary={generateWhatsAppMessage(placedOrder)} onClose={onClose} />
+            summary={generateWhatsAppMessage(placedOrder)} onClose={onClose}
+            paymentReceipt={placedOrder.paymentMethod==='qr'||placedOrder.paymentMethod==='transferencia'} />
         </motion.div>
       </div>
     );

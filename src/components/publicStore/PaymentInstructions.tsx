@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { StorePaymentSettings } from '../../types';
 import { checkoutPayments } from '../../lib/checkoutOptions';
 import { readCheckoutSetting } from '../../lib/storeAdminService';
+import {readQrImage,saveQrImage} from '../../lib/qrDownload';
 
 type Method = 'qr' | 'transferencia';
 type Props = {
   tenantId: string; method: Method; version: string; initial: StorePaymentSettings;
-  total: number; canSend: boolean; pending: boolean;
+  total: number; canSend: boolean; pending: boolean; orderNumber?:string;
 };
 
 function destination(value: StorePaymentSettings, method: Method) {
@@ -20,15 +21,19 @@ function destination(value: StorePaymentSettings, method: Method) {
 }
 
 // Nunca montar instrucciones desde la caché del formulario. La orden ya tiene comprobante.
-export function PaymentInstructions({ tenantId, method, version, initial, total, canSend, pending }: Props) {
+export function PaymentInstructions({ tenantId, method, version, initial, total, canSend, pending, orderNumber }: Props) {
   const [visible, setVisible] = useState<StorePaymentSettings | null>(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const expected = useRef({ version, target: destination(initial, method) });
   const sequence = useRef(0);
+  const downloadLock=useRef(false);
+  const downloadController=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{sequence.current++;downloadController.current?.abort();},[]);
 
   function hide() {
     sequence.current++;
+    downloadController.current?.abort();
     setVisible(null);
     setBusy(false);
   }
@@ -71,6 +76,33 @@ export function PaymentInstructions({ tenantId, method, version, initial, total,
     }
   }
 
+  async function download() {
+    if(method!=='qr'||!visible||busy||downloadLock.current||!pending||total<=0)return;
+    downloadLock.current=true;setBusy(true);setNotice('');
+    const run=++sequence.current;
+    const controller=new AbortController();downloadController.current=controller;
+    const timeout=window.setTimeout(()=>controller.abort(),15000);
+    try {
+      let current;
+      try {current=await readCheckoutSetting(tenantId,'payment_settings');}
+      catch {if(run===sequence.current){hide();setNotice('No se pudo verificar el QR actual. No pagues todavía.');}return;}
+      if(run!==sequence.current||controller.signal.aborted)return;
+      const target=destination(current.value,'qr');
+      if (!target||!['activo','prueba'].includes(current.status)||current.version!==expected.current.version||target!==expected.current.target||target!==destination(visible,'qr')) {
+        hide();expected.current={version:current.version,target};
+        setNotice('La configuración cambió. Descarta el QR anterior y verifica nuevamente el destino actual.');return;
+      }
+      const image=await readQrImage(target,fetch,controller.signal);
+      if(run!==sequence.current||controller.signal.aborted)return;
+      saveQrImage(image.blob,image.extension,orderNumber);
+      setNotice('QR preparado para descargar. No significa que el pago se haya realizado; si ya pagaste, no repitas el pago.');
+    } catch {
+      if(run===sequence.current)setNotice('No se pudo descargar la imagen. Puedes mantener pulsado el QR visible para guardarlo; verifica el beneficiario antes de pagar.');
+    } finally {
+      window.clearTimeout(timeout);downloadLock.current=false;
+      if(run===sequence.current)setBusy(false);
+    }
+  }
   if (!pending || total <= 0) return <p>Consulta el estado del pedido antes de realizar cualquier pago.</p>;
   return (
     <section className="space-y-3 rounded-xl border border-blue-200 p-4 text-sm" aria-live="polite">
@@ -79,8 +111,10 @@ export function PaymentInstructions({ tenantId, method, version, initial, total,
       {notice && <p role="alert" className="font-semibold">{notice}</p>}
       {visible ? <>
         {method === 'qr' ? (
-          <img className="mx-auto w-full max-w-64 rounded-xl bg-white p-2" src={visible.qrImageUrl!}
+          <div className="space-y-2"><img className="mx-auto w-full max-w-64 rounded-xl bg-white p-2" src={visible.qrImageUrl!}
             alt="QR de pago del comercio" onError={() => { hide(); setNotice('No se pudo cargar el QR. Reintenta.'); }} />
+            <button type="button" disabled={busy} onClick={()=>void download()} className="min-h-11 w-full rounded-xl border border-blue-500 px-3 font-bold text-blue-700 disabled:opacity-50 dark:text-blue-300">{busy?'Verificando QR…':'Descargar QR'}</button>
+            <p className="text-xs">Pedido registrado, pago pendiente de verificación por el comercio.</p></div>
         ) : (
           <div className="break-words">
             <p>{visible.bankDetails?.bankName}</p>

@@ -3,6 +3,7 @@ import { readPages } from '../src/lib/readPages.js';
 import { whatsappNumber } from '../src/lib/orderContact.js';
 import { productPricing } from '../src/lib/productPricing.js';
 import { promotionDay } from '../src/lib/promotionDates.js';
+import { transactionalRequest, paymentQuestion, catalogQuestion, priceQuestion, deliveryQuestion, paymentAvailability, catalogReply, exactArticles, unsafeModelReply, articleDuration, normalizeChat, cleanChatText } from '../src/lib/agenteMaxReplies.js';
 import { createClient } from '@supabase/supabase-js';
 import { GoogleGenAI } from '@google/genai';
 
@@ -26,17 +27,9 @@ function isValidUUID(str: unknown): boolean {
   return typeof str === 'string' && UUID_REGEX.test(str.trim());
 }
 
-function requiresCheckout(query: string): boolean {
-  const normalized = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  return /\b(q\.?r|pag(?:ar|o|os|a|alo|ue|ado|ando)|cobro|transfer\w*|efectivo|cuenta bancaria|pedido\w*|delivery|envio\w*|retiro|domicilio|contraentrega|comprar|pedir|ordenar|confirm\w*|anota\w*)\b/.test(normalized);
-}
+type Candidate = { id: string; name: string; category_id?: string; description?: string; specialty?: string; price?: number; attributes?: Record<string,unknown> };
 
-type Candidate = { id: string; name: string; category_id?: string; description?: string; specialty?: string };
-
-function normalize(text: string) {
-  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ').trim();
-}
+const normalize=normalizeChat;
 
 // Examinar todas las páginas, conservando solo las mejores coincidencias para el modelo.
 async function candidates(
@@ -122,7 +115,7 @@ export default async function handler(req: any, res: any) {
     // 2. Consultar información de la tienda en Supabase
     let storeQuery = supabase
       .from('stores')
-      .select('id, name, slug, store_type, status, plan_id, logo_url, profile, appearance, schedule, shipping, vertical_config');
+      .select('id, name, slug, store_type, status, plan_id, logo_url, profile, appearance, schedule, shipping, vertical_config, payment_settings');
 
     if (isValidUUID(storeIdentifier)) {
       storeQuery = storeQuery.eq('id', storeIdentifier.trim());
@@ -158,9 +151,26 @@ export default async function handler(req: any, res: any) {
     const checkoutGuide = store.store_type === 'servicios'
       ? 'Para agendar usa Reservar Cita y espera el comprobante. El chat no registra citas ni gestiona pagos.'
       : 'Abre el carrito para consultar las opciones de entrega y pago de la tienda. Confirma allí el pedido y espera su número antes de pagar. El chat no registra pedidos ni recibe pagos.';
-    if (requiresCheckout(userMessage)) {
-      return res.status(200).json({ success: true, reply: checkoutGuide });
+    const servicesStore=store.store_type==='servicios';
+    const checkoutAction=servicesStore?'booking':'checkout';
+    // En Bolivia "cancelar" también significa pagar. No confundir anulación con cobro.
+    const normalizedMessage=normalize(userMessage);
+    if (/\b(?:anula|anular|cancela|cancelar)\b.{0,28}\b(?:pedido|orden|cita|reserva|turno)\b/.test(normalizedMessage)) {
+      return res.status(200).json({success:true,reply:servicesStore
+        ? 'Si deseas anular una cita, consulta con el profesional. Si deseas pagar, consulta sus métodos de pago. No he modificado ninguna reserva.'
+        : 'Si deseas anular un pedido, consulta con el comercio. Si deseas pagar, puedes revisar tu carrito y el total antes de confirmarlo. No he modificado ningún pedido.',
+        action:servicesStore?undefined:'checkout'});
     }
+    const selectionRequest=/\b(?:quiero|deseo|necesito) (?:comprar|pedir|ordenar)\b/.test(normalize(userMessage))&&!paymentQuestion(userMessage)&&!deliveryQuestion(userMessage);
+    if (transactionalRequest(userMessage)&&!selectionRequest) {
+      return res.status(200).json({ success: true, reply: checkoutGuide, action:checkoutAction });
+    }
+    const isPayment=paymentQuestion(userMessage);
+    const isCatalog=catalogQuestion(userMessage);
+    const isPrice=priceQuestion(userMessage);
+    const methods=isPayment?paymentAvailability(store.payment_settings,store.store_type==='servicios',checkoutGuide):'';
+    if (isPayment&&!isCatalog&&!isPrice) return res.status(200).json({success:true,reply:methods,action:checkoutAction});
+    if (deliveryQuestion(userMessage)&&!isCatalog&&!isPrice&&!isPayment) return res.status(200).json({success:true,reply:checkoutGuide});
 
     const categoryMap = new Map<string, string>();
     let categoriesFailed = false;
@@ -192,6 +202,20 @@ export default async function handler(req: any, res: any) {
     }
     const selected = catalog.partial || staff?.partial;
     const products = catalog.rows;
+    const exact=exactArticles(userMessage,products);
+    const choices=(list:Candidate[])=>list.slice(0,24).map(p=>({id:p.id,name:cleanChatText(p.name)})).filter(p=>p.name);
+    const trustedCatalog=(specific=false)=>{
+      const summary=catalogReply(specific?exact:products,catalog.count,isServices,categoryMap,link,specific);
+      // Una lista de profesionales activos no acredita que cada profesional realiza cada servicio.
+      const people=staff?.rows.slice(0,10).map(p=>cleanChatText(p.name)).filter(Boolean)??[];
+      return summary+(people.length?'\n\nProfesionales activos: '+people.join(', ')+'. Selecciona el servicio en Reservar Cita para consultar la disponibilidad real.':'');
+    };
+    // Preguntas de lista o precio exacto salen directamente del catálogo del tenant,
+    // de modo que la respuesta no depende de Gemini ni de sus palabras de cierre.
+    if ((exact.length&&(isPrice||selectionRequest||/\b(?:quiero|deseo|necesito|agregar|anadir|elegir)\b/.test(normalize(userMessage))))||isCatalog||selectionRequest) {
+      const visible=exact.length?exact:products;
+      return res.status(200).json({success:true,reply:trustedCatalog(!!exact.length)+(methods?'\n\n'+methods:''),choices:choices(visible),action:methods?checkoutAction:undefined});
+    }
     const scope = selected
       ? 'Selección parcial por relevancia. Se muestran ' + products.length + ' de ' + catalog.count +
         ' artículos' + (staff ? ' y ' + staff.rows.length + ' de ' + staff.count + ' profesionales' : '') +
@@ -247,16 +271,8 @@ export default async function handler(req: any, res: any) {
           const desc = p.description ? ` - ${String(p.description).slice(0, 350).replace(/\n/g, ' ')}` : '';
 
           // Extracción segura de duración registrada para servicios (AM-03)
-          let durationStr = '';
-          const rawDuration = p.attributes?.duration_minutes ?? p.attributes?.duration;
-          if (typeof rawDuration === 'number' && Number.isFinite(rawDuration) && rawDuration > 0) {
-            durationStr = ` | Duración: ${rawDuration} min`;
-          } else if (typeof rawDuration === 'string' && /^\d+$/.test(rawDuration.trim())) {
-            const parsed = parseInt(rawDuration.trim(), 10);
-            if (parsed > 0) {
-              durationStr = ` | Duración: ${parsed} min`;
-            }
-          }
+          const duration=articleDuration(p);
+          const durationStr=duration?' | Duración: '+duration+' min':'';
 
           return `• ${p.name} | Precio: Bs. ${productPricing(p).price}${durationStr} | Categoría: ${catName}${desc}`;
         }).join('\n')
@@ -346,10 +362,7 @@ ${promotionsSummary || 'No hay promociones vigentes verificadas.'}`;
     const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     if (!apiKey) {
       console.warn('[Chat API] GEMINI_API_KEY no encontrada en process.env.');
-      return res.status(500).json({
-        success: false,
-        error: 'La clave de API de Gemini (GEMINI_API_KEY) no está configurada en el servidor. Por favor agrégala al archivo de variables de entorno (.env).',
-      });
+      return res.status(200).json({success:true,retry:true,reply:'La respuesta inteligente no está disponible en este momento. Estos son los datos verificados del comercio:\n\n'+trustedCatalog()+(methods?'\n\n'+methods:'')});
     }
 
     // 9. Ejecutar llamada al SDK @google/genai
@@ -358,7 +371,8 @@ ${promotionsSummary || 'No hay promociones vigentes verificadas.'}`;
     // Preparar historial de conversación
     const contents: any[] = [];
     if (Array.isArray(history) && history.length > 0) {
-      for (const item of history.slice(-8)) { // Mantener últimos 8 mensajes para contexto óptimo
+      const prior=history[history.length-1]?.role==='user'&&history[history.length-1]?.content===userMessage ? history.slice(0,-1):history;
+      for (const item of prior.slice(-8)) { // Mantener últimos 8 mensajes para contexto óptimo
         const role = item.role === 'assistant' || item.role === 'model' ? 'model' : 'user';
         const text = item.content || item.text || '';
         if (text) {
@@ -415,13 +429,16 @@ ${promotionsSummary || 'No hay promociones vigentes verificadas.'}`;
         }
       }
 
-      if (!succeeded) throw modelErr;
+      if (!succeeded) return res.status(200).json({success:true,retry:true,reply:'La respuesta inteligente no está disponible en este momento. Estos son los datos verificados del comercio:\n\n'+trustedCatalog()+(methods?'\n\n'+methods:'')});
     }
 
     return res.status(200).json({
       success: true,
-      reply: requiresCheckout(replyText) || /!\[|data:image|\b(?:registrad[oa]|reservad[oa]|agendad[oa]|orden|carrito listo)\b/i.test(replyText)
-        ? checkoutGuide : replyText + (selected ? '\n\nTe muestro una selección. Puedes precisar el nombre o revisar el catálogo.' + link : ''),
+      reply: unsafeModelReply(replyText)
+        ? (isPrice||isCatalog?trustedCatalog():checkoutGuide)+(methods?'\n\n'+methods:'')
+        : replyText + (selected ? '\n\nTe muestro una selección. Puedes precisar el nombre o revisar el catálogo.' + link : '') + (methods?'\n\n'+methods:''),
+      choices: exact.length?choices(exact):undefined,
+      action:methods?checkoutAction:undefined,
       store: {
         id: store.id,
         name: store.name,

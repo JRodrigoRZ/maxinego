@@ -560,6 +560,18 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     setIsBookingOpen(true);
   };
 
+  const handleChatArticle = async (id:string) => {
+    if (!store) return false;
+    const rows=await catalog.reload();
+    const product=rows?.find(p=>p.id===id&&p.tenant_id===store.id&&p.status==='activo'&&p.is_available===true);
+    if (!product) return false;
+    if (isTirceStorefront(store, import.meta.env.VITE_DISABLE_TIRCE_CUSTOM_VIEW === 'true')) {
+      if (!listTirceServices(store.id,[product]).length || directoryState!=='ready' || !staffForService(product,professionals).length) return false;
+      handleRequestAppointment(product.id);
+    } else setSelectedProduct(product);
+    return true;
+  };
+
   if (isLoading) {
     return <RouteSkeleton kind="store" />;
   }
@@ -642,7 +654,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           onViewPanel={storeAccess(user, store.id) ? () => navigate(`/admin/${store.id}`) : undefined}
         />
         <React.Suspense fallback={<div role="status" className="fixed bottom-6 left-1/2 z-[100] -translate-x-1/2 rounded-xl bg-slate-900 px-5 py-3 text-sm text-white">Cargando…</div>}>
-        {isBookingOpen && bookableServices.some((service) => service.id === bookingServiceId) && (
+        {isBookingOpen && bookableServices.length>0 && (!bookingServiceId||bookableServices.some((service) => service.id === bookingServiceId)) && (
           <ServiceBookingModal
             tenantId={store.id}
             storeName={profile.name || store.name}
@@ -664,6 +676,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           />
         )}
         </React.Suspense>
+        {showAgenteMax&&<ChatWidget key={store.id} storeId={store.id} storeName={profile.name||store.name} storeType={store.store_type} primaryColor={color} featuredLauncher storeWhatsapp={whatsapp} onSelectArticle={handleChatArticle} onBook={()=>{if(!bookableServices.length)return false;handleRequestAppointment();return true;}}/>}
       </>
     );
   }
@@ -1362,11 +1375,16 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       {/* CHATBOT DE ATENCIÓN INTELIGENTE (GOOGLE GEMINI + SUPABASE) */}
       {store && showAgenteMax && (
         <ChatWidget
+          key={store.id}
           storeId={store.id}
           storeName={profile?.name || store.name}
           storeType={store.store_type}
           primaryColor={primaryColor}
           hasFloatingCart={cartItems.length > 0}
+          cartCount={totalCartCount}
+          onSelectArticle={handleChatArticle}
+          onReviewOrder={!isServices||totalCartCount>0?()=>{if(!cartItems.length)return false;setIsCartOpen(true);return true;}:undefined}
+          onBook={isServices?()=>{if(!products.some(p=>p.tenant_id===store.id&&p.status==='activo'&&p.is_available&&p.attributes?.is_service!==false))return false;handleRequestAppointment();return true;}:undefined}
           featuredLauncher={sushiBill}
           className={sushiBill ? 'sbill-chat' : undefined}
           storeWhatsapp={profile?.whatsapp?.trim() || profile?.phone || ''}
