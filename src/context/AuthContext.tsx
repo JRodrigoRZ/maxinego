@@ -47,6 +47,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let mounted = true;
     let version = 0;
+    let verifiedAccountId: string | null = null;
     let pending: ReturnType<typeof setTimeout> | undefined;
 
     async function initSession() {
@@ -78,7 +79,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             data.session.user.id,
             data.session.user.email || ''
           );
-          if (mounted && version === 0) setUser(resolved);
+          if (mounted && version === 0) {
+            verifiedAccountId = resolved.id;
+            setUser(resolved);
+          }
         } else if (mounted) {
           setUser(null);
         }
@@ -104,6 +108,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearTimeout(pending);
         if (event === 'PASSWORD_RECOVERY') setIsPasswordRecovery(true);
         if (event === 'SIGNED_OUT' || !session?.user) {
+          verifiedAccountId = null;
           setUser(null);
           setIsLoading(false);
           setIsPasswordRecovery(false);
@@ -111,13 +116,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
         const { id, email } = session.user;
-        setIsLoading(true);
+        // Supabase can confirm a session again on focus. Recheck the role and
+        // memberships, but do not unmount the panel for the same verified user.
+        const sameVerifiedAccount = event === 'SIGNED_IN' && id === verifiedAccountId;
+        if (!sameVerifiedAccount) {
+          verifiedAccountId = null;
+          setIsLoading(true);
+        }
         // Consultar los vínculos fuera de la notificación de Auth.
         pending = setTimeout(async () => {
-          const resolved = await resolveUserProfile(id, email || '');
-          if (!mounted || version !== current) return;
-          setUser(resolved);
-          setIsLoading(false);
+          try {
+            const resolved = await resolveUserProfile(id, email || '');
+            if (!mounted || version !== current) return;
+            verifiedAccountId = resolved.id;
+            setUser(resolved);
+          } catch {
+            if (!mounted || version !== current) return;
+            verifiedAccountId = null;
+            setUser(null);
+          } finally {
+            if (mounted && version === current) setIsLoading(false);
+          }
         }, 0);
       }
     );
