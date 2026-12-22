@@ -572,7 +572,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
             </details>
 
             {user.id && (user.profile === 'superadmin' || (user.profile === 'store_admin' && user.tenantId === currentStore.id)) && (
-              <><StoreAlertSound key={'sound/' + user.id + '/' + currentStore.id} tenantId={currentStore.id} agenda={hasAgenda} />
+              <><StoreAlertSound key={'sound/' + user.id + '/' + currentStore.id} accountId={user.id} tenantId={currentStore.id} agenda={hasAgenda} />
                 {currentStore.slug === PANEL_PUSH_PILOT_SLUG && <StoreWebPush key={'push/' + user.id + '/' + currentStore.id} tenantId={currentStore.id} configured={import.meta.env.VITE_PANEL_PUSH_UI === '1'} />}</>
             )}
             {user.profile === 'superadmin' && currentStore.slug === TIRCE_TRIAL_SLUG &&
