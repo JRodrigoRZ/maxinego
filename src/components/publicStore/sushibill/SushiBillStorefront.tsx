@@ -176,7 +176,7 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
           {!!schedule.length&&<details><summary>Horarios de atención</summary><dl>{schedule.map(day=><div key={day.dayOfWeek}><dt>{day.dayName}</dt><dd>{day.isOpen?day.periods.map(p=>p.open+'–'+p.close).join(' / '):'Cerrado'}</dd></div>)}</dl></details>}
           {!!socials.length&&<nav aria-label="Redes sociales de SushiBill" className="sbill-socials">{socials.map(s=><a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer"><s.icon size={18}/>{s.name}</a>)}</nav>}
         </div>
-        <div className="sbill-credit"><a href="/"><strong>MaxiNego</strong><span aria-hidden="true"> · </span><span>Crea tu tienda</span></a></div>
+        <div className="sbill-credit"><a href="https://www.maxinego.app/"><strong>MaxiNego</strong><span aria-hidden="true"> · </span><span>Crea tu tienda</span></a></div>
       </footer>
     </div>
   </div>;

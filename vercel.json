@@ -222,6 +222,11 @@
       "destination": "/assets/legal/privacidad.html"
     },
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "sushibill\\.maxinego\\.app" }],
+      "destination": "/api/store-page?slug=sushibill"
+    },
+    {
       "source": "/(.+)",
       "destination": "/assets/share/app.html"
     }

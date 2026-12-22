@@ -25,7 +25,12 @@ test('homepage social copy is early, unique, and leaves the app shell unchanged'
 test('fallback and storefront routes still use the original application shell', () => {
   const config = JSON.parse(read('vercel.json'));
   const { rewrites } = config;
-  assert(!rewrites.some(r => r.source === '/'));
+  const rootRoutes = rewrites.filter(r => r.source === '/');
+  assert.equal(rootRoutes.length, 1);
+  assert.deepEqual(rootRoutes[0], { source: '/', has: [{ type: 'host', value: 'sushibill\\.maxinego\\.app' }], destination: '/api/store-page?slug=sushibill' });
+  const pattern = new RegExp('^(?:' + rootRoutes[0].has[0].value + ')$');
+  assert(pattern.test('sushibill.maxinego.app'));
+  for (const host of ['maxinego.app','www.maxinego.app','tirce.maxinego.app','sushibill-maxinego.app','sushibill.maxinego.app.evil.test']) assert(!pattern.test(host));
   assert.equal(rewrites.find(r => r.source === '/tienda/:slug').destination, '/api/store-page?slug=:slug');
   assert.equal(rewrites.find(r => r.source === '/demos').destination, '/demos/index.html');
   assert.deepEqual(rewrites.at(-1), { source: '/(.+)', destination: '/assets/share/app.html' });
