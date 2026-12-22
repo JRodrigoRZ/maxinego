@@ -75,3 +75,22 @@
 .sbill-location section>div{background:#fffaf3;border-color:var(--sb-line);box-shadow:none}
 .sbill-location section :is(h3,p){color:var(--sb-ink)}
 .sbill-location section [class*="text-stone-"]{color:#554b43}
+
+/* Portada ilustrada original; el carrusel es una sección independiente del menú. */
+.sbill-hero-copy{position:relative;max-width:min(66%,38rem)}
+.sbill-hero-copy h1{white-space:normal}
+.sbill-promo{padding-top:1.1rem!important;padding-bottom:.75rem}
+.sbill-promo-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:.7rem}
+.sbill-promo-heading h2{font-size:clamp(1.4rem,4.8vw,2rem);line-height:1.1}
+.sbill-promo .sbill-banner-area section{border-color:var(--sb-line);border-radius:.85rem;box-shadow:none}
+.sbill-promo .sbill-banner-area section>div:first-child{aspect-ratio:16/9!important}
+.sbill-promo .sbill-banner-link{color:var(--sb-red);text-decoration:none;min-height:2.75rem;margin-top:.45rem;border-bottom:1px solid var(--sb-line);font-weight:750;padding:.45rem .15rem}
+.sbill-stories{border-bottom:1px solid var(--sb-line);padding:.2rem 0 .65rem;margin:0 0 .6rem}
+.sbill-stories section{margin:0;padding:0}
+.sbill-stories section>div{padding-inline:0}
+.sbill-stories button>div:first-child{background:linear-gradient(135deg,#ff674f,#9e3423)!important}
+.sbill-stories button span{color:var(--sb-ink)!important}
+.sbill-highlights{margin-top:1.8rem}
+@media(min-width:48rem){.sbill-promo .sbill-banner-area section>div:first-child{aspect-ratio:2.5/1!important}.sbill-promo .sbill-banner-area img{object-position:center 65%}}
+@media(max-width:47rem){.sbill-hero-copy{max-width:none}.sbill-hero-copy p{max-width:73%}.sbill-hero-copy h1{max-width:83%}.sbill-hero-actions{position:relative;gap:.45rem}.sbill-hours{max-width:90%}.sbill-promo .sbill-banner-area section h3{font-size:.91rem}}
+.sbill-hero .sbill-outline{background:var(--sb-ink)}

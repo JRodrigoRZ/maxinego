@@ -68,6 +68,7 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
   const wa = number ? 'https://wa.me/' + number : '';
   const quoteUrl=wa?wa+'?text='+encodeURIComponent('Hola SushiBill, quisiera cotizar un envío a domicilio.'): '';
   const quote=shipping?.quoteByWhatsapp===true&&!shipping.offersShipping;
+  const promoUrl=wa?wa+'?text='+encodeURIComponent('Hola SushiBill, quisiera consultar la promoción del banner.'): '';
   const clock=useBookingClock();
   const status=calculateScheduleStatus(schedule,clock);
   const [active,setActive]=useState('bandejas');
@@ -101,26 +102,29 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
           <button type="button" onClick={onCart} aria-label={`Ver canasta (${cartCount})`} title="Ver canasta"><ShoppingBag size={18} />{cartCount > 0 && <span>{cartCount}</span>}</button>
         </div>
       </header>
-      <div className={'sbill-hero sbill-wrap'+(banners?' sbill-has-banner':'')}>
-        {!banners&&<img className="sbill-art" src={sushiIllustration} alt="" width="320" height="320" fetchPriority="high" />}
+      <div className="sbill-hero sbill-wrap">
+        <img className="sbill-art" src={sushiIllustration} alt="" width="320" height="320" fetchPriority="high" />
         <div className="sbill-hero-copy">
           <div className="sbill-eyebrow">Sushi · Bandejas y combos</div>
           <h1>Disfruta el amor<br />en cada <em>pieza.</em></h1>
-          <p>Elegí tu roll favorito o armá un combo para compartir.</p>
+          <p>Elegí tu roll favorito o armá<br/> un combo para compartir.</p>
           <div className="sbill-hero-actions"><button className="sbill-cta" type="button" onClick={() => go('sbill-carta')}>Ver la carta</button>
           {quote&&quoteUrl&&<a className="sbill-outline" href={quoteUrl} target="_blank" rel="noopener noreferrer"><MessageCircle size={17}/> Cotizar envío</a>}</div>
           {!!schedule.length&&<div className="sbill-hours"><Clock size={15}/><strong>{status.statusLabel}</strong><span>{status.nextOpeningInfo}</span></div>}
         </div>
-        {banners&&<div className="sbill-banner-area">{banners}{quote&&quoteUrl&&<a className="sbill-banner-link" href={quoteUrl} target="_blank" rel="noopener noreferrer">Promociones y envíos: consultá por WhatsApp <MessageCircle size={16}/></a>}</div>}
       </div>
     </div>
     <main className="sbill-body sbill-wrap" id="sbill-carta">
-      {stories&&<div className="sbill-module sbill-stories">{stories}</div>}
       <nav className="sbill-nav" aria-label="Secciones de la carta">
         {groups.map(s => <button type="button" key={s.key} aria-pressed={active===s.key} onClick={() => {setActive(s.key);go('sbill-' + s.key);}}>{s.tab}</button>)}
         <button type="button" onClick={()=>go('sbill-pedidos')}>Contacto</button>
       </nav>
-      {highlights&&<div className="sbill-module sbill-highlights">{highlights}</div>}
+      {banners&&<section className="sbill-promo" aria-label="Promociones de SushiBill">
+        <div className="sbill-promo-heading"><h2>Promociones</h2></div>
+        <div className="sbill-banner-area">{banners}</div>
+        {promoUrl&&<a className="sbill-banner-link" href={promoUrl} target="_blank" rel="noopener noreferrer">Consultar promoción por WhatsApp <MessageCircle size={16}/></a>}
+      </section>}
+      {stories&&<div className="sbill-module sbill-stories">{stories}</div>}
       {promotions&&<div className="sbill-module">{promotions}</div>}
       {groups.length === 0 && <p className="sbill-empty">Por ahora no hay productos para mostrar. Consultanos por WhatsApp.</p>}
       {groups.map(s => <section id={'sbill-' + s.key} key={s.key} aria-labelledby={'sbill-title-' + s.key}>
@@ -142,6 +146,7 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
         </div>
         {s.key === 'combos' && wa && <p className="sbill-note">Para elegir sabores y consultar las coberturas de tu combo, escribinos por <a href={wa} target="_blank" rel="noreferrer">WhatsApp</a>.</p>}
       </section>)}
+      {highlights&&<div className="sbill-module sbill-highlights">{highlights}</div>}
       {location&&<div className="sbill-module sbill-location">{location}</div>}
     </main>
     <div className="sbill-dark">
