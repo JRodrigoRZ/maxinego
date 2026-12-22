@@ -29,6 +29,7 @@ import { MotionToggle, useMotionPreference } from './landing/MotionToggle';
 import { AgenteMaxShowcaseSection } from './landing/AgenteMaxShowcaseSection';
 import { PlanesPreciosSection } from './landing/PlanesPreciosSection';
 import { StoreDirectoryRail } from './landing/StoreDirectoryRail';
+import { CommercialMaxWidget } from './landing/CommercialMaxWidget';
 import { trackCommercialEvent } from '../lib/commercialTrackingService';
 
 interface StoreCardMetadata {
@@ -911,6 +912,10 @@ export const PortalHome: React.FC = () => {
       {/* Formulario íntegro de contacto con WhatsApp oficial y llamada clara a la acción */}
       {/* ========================================================================= */}
       <ContactSection choice={inquiryChoice} onChoiceChange={updateInquiryChoice} />
+      <CommercialMaxWidget onOpenForm={choice => {
+        if (choice) updateInquiryChoice(choice);
+        handleCreateStore('agente_max_comercial');
+      }} />
     </main>
   );
 };

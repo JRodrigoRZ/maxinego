@@ -7,20 +7,17 @@ import { productPricing } from '../src/lib/productPricing.js';
 import { promotionDay } from '../src/lib/promotionDates.js';
 import { transactionalRequest, paymentQuestion, catalogQuestion, priceQuestion, deliveryQuestion, paymentAvailability, catalogReply, exactArticles, unsafeModelReply, articleDuration, normalizeChat, cleanChatText, recommendationQuestion, recommendationReply, deliveryAvailability, canPreviewQR, paymentProofQuestion } from '../src/lib/agenteMaxReplies.js';
 import { createClient } from '@supabase/supabase-js';
+import { COMMERCIAL_MAX_MODE, handleCommercialMax } from '../src/server/commercialMaxChat.js';
 import { GoogleGenAI } from '@google/genai';
 
 const supabaseUrl =
   process.env.VITE_SUPABASE_URL ||
-  process.env.SUPABASE_URL ||
-  'https://wuerdwkcpurbtcwyqjep.supabase.co';
+  process.env.SUPABASE_URL;
 
 const supabaseServiceRoleKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
 
-const supabaseAnonKey =
-  process.env.VITE_SUPABASE_ANON_KEY ||
-  process.env.SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind1ZXJkd2tjcHVyYnRjd3lxamVwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg3NDk3NjksImV4cCI6MjEwNDMyNTc2OX0.H-lIv4hMO8ER3JhosGy6FSlNceWEvSEdja9FWBVfN8c';
+const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -86,6 +83,7 @@ export default async function handler(req: any, res: any) {
 
   try {
     const body = req.body || {};
+    if (body.mode === COMMERCIAL_MAX_MODE || req.query?.mode === COMMERCIAL_MAX_MODE) return await handleCommercialMax(req, res);
     const storeIdentifier =
       body.store_id || body.storeId || body.tenant_id || body.tenantId || body.slug || req.query?.store_id;
     const userMessage =
@@ -112,6 +110,7 @@ export default async function handler(req: any, res: any) {
 
     // 1. Inicializar cliente de Supabase
     const clientKey = supabaseServiceRoleKey || supabaseAnonKey;
+    if (!supabaseUrl || !clientKey) return res.status(503).json({ success: false, error: 'No se pudo consultar la tienda. Reintenta.' });
     const supabase = createClient(supabaseUrl, clientKey);
 
     // 2. Consultar información de la tienda en Supabase
