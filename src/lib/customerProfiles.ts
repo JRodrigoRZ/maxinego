@@ -1,6 +1,6 @@
 import { bookingClock } from './bookingTime';
 import { whatsappNumber } from './orderContact';
-import { declaredContactKey, type CustomerEntry } from './customerDirectory';
+import { declaredContactKey, emptyCustomerActivity, type CustomerEntry } from './customerDirectory';
 
 export const CUSTOMER_TAGS = ['VIP','Frecuente','Nuevo','Preferente'] as const;
 export type CustomerTag = typeof CUSTOMER_TAGS[number];
@@ -41,7 +41,7 @@ export async function attachCustomerProfiles(tenantId:string,entries:readonly Cu
       if(await profileKeyHash(tenantId,contact.key)!==p.key_hash)throw new Error('Ficha manual no válida.');
       if(existing){const manualDay=bookingClock(Date.parse(p.created_at)).today;byHash.set(p.key_hash,{...existing,firstDay:existing.firstDay<manualDay?existing.firstDay:manualDay,profile:p});}
       else byHash.set(p.key_hash,{key:contact.key,name:contact.name,phone:contact.phone,email:contact.email??'',identity:'manual',profile:p,
-        operations:[],firstDay:bookingClock(Date.parse(p.created_at)).today,lastDay:'',completedOrders:0,orderAmount:0,confirmedAppointments:0,repeated:false,inactive:false});
+        operations:[],firstDay:bookingClock(Date.parse(p.created_at)).today,lastDay:'',completedOrders:0,orderAmount:0,confirmedAppointments:0,repeated:false,inactive:false,activity:emptyCustomerActivity()});
     }else if(p.name!==null||p.phone!==null||p.email!==null)throw new Error('Ficha de historial no válida.');
     else if(existing)byHash.set(p.key_hash,{...existing,profile:p});
     // Una etiqueta sin historial vigente no se convierte en una identidad nueva.

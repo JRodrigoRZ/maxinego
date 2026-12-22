@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CUSTOMER_DIRECTORY_PILOT_ID as lab,buildCustomerDirectory,type CustomerOperation} from '../src/lib/customerDirectory';
+import {CUSTOMER_DIRECTORY_PILOT_ID as lab,buildCustomerDirectory,matchesCustomer,type CustomerOperation} from '../src/lib/customerDirectory';
 import {attachCustomerProfiles,profileKeyHash,validateManualContact,validateTags,type CustomerProfile} from '../src/lib/customerProfiles';
 const buyer='20000000-0000-4000-8000-000000000001';
 const other='10000000-0000-4000-8000-000000000002';
@@ -13,6 +13,8 @@ const order=(overrides:Partial<CustomerOperation>={}):CustomerOperation=>({id:cr
 test('registro manual normaliza contacto y no inventa ventas, citas o actividad',async()=>{
  const [c]=await attachCustomerProfiles(lab,[],[await profile()]);
  assert.equal(c.identity,'manual');assert.equal(c.phone,'59170000001');assert.equal(c.operations.length,0);assert.equal(c.orderAmount,0);assert.equal(c.lastDay,'');assert.equal(c.inactive,false);assert.deepEqual(c.profile?.tags,['VIP']);
+ assert.equal(c.activity.daysSinceLastRequest,null);assert.equal(c.activity.recentCompletedOrders,0);assert.equal(c.activity.upcomingConfirmedAppointments,0);
+ assert.equal(matchesCustomer(c,'no_operations',''),true);assert.equal(matchesCustomer(c,'inactive',''),false);assert.equal(matchesCustomer(c,'upcoming',''),false);
 });
 test('coincidencia declarada exacta une ficha, sin fusionar otra cuenta ni teléfono compartido',async()=>{
  const entries=buildCustomerDirectory(lab,[order(),order({customer_id:buyer}),order({customer_name:'Otra persona'}),order({customer_email:'other@example.invalid'})]);

@@ -1,6 +1,6 @@
-// Etapa 1A: una proyección de solo lectura de las operaciones persistidas.
+// Clientes: proyección de solo lectura de las operaciones persistidas.
 // No crea identidades, no cambia customer_id y nunca acredita recompensas.
-import { bookingClock } from './bookingTime';
+import { bookingClock, validBookingDate, validBookingTime } from './bookingTime';
 import { whatsappNumber } from './orderContact';
 import type { AuthenticatedUser } from '../types';
 
@@ -16,7 +16,49 @@ export type CustomerEntry = {
   profile?: import('./customerProfiles').CustomerProfile;
   operations: CustomerOperation[]; firstDay: string; lastDay: string; completedOrders: number;
   orderAmount: number; confirmedAppointments: number; repeated: boolean; inactive: boolean;
+  activity: CustomerActivity;
 };
+export type CustomerActivity = {
+  // Ventana civil de 90 días incluyendo hoy. Pedidos por fecha de solicitud;
+  // citas por fecha y hora programadas, nunca como asistencia o pago.
+  recentCompletedOrders: number;
+  recentPastConfirmedAppointments: number;
+  upcomingConfirmedAppointments: number;
+  nextAppointment: { date: string; time: string } | null;
+  daysSinceLastRequest: number | null;
+};
+export const emptyCustomerActivity = ():CustomerActivity => ({
+  recentCompletedOrders:0, recentPastConfirmedAppointments:0,
+  upcomingConfirmedAppointments:0, nextAppointment:null, daysSinceLastRequest:null,
+});
+const civilDayNumber = (day:string) => Date.parse(day+'T00:00:00Z')/86400000;
+export function summarizeCustomerActivity(operations:readonly CustomerOperation[],now=Date.now()):CustomerActivity {
+  const clock=bookingClock(now), today=civilDayNumber(clock.today);
+  const result=emptyCustomerActivity();
+  for(const row of operations) {
+    const created=Date.parse(row.created_at);
+    if(created>now) continue; // Una solicitud futura no constituye actividad observada.
+    const requestDay=civilDayNumber(bookingClock(created).today);
+    const age=today-requestDay;
+    if(result.daysSinceLastRequest===null||age<result.daysSinceLastRequest)result.daysSinceLastRequest=age;
+    if(row.kind==='order'&&row.status==='completado'&&age>=0&&age<90)result.recentCompletedOrders++;
+    if(row.kind==='appointment'&&row.status==='confirmed'){
+      const slot={date:row.date,time:row.start_time.slice(0,5)};
+      const slotAge=today-civilDayNumber(slot.date);
+      if(slot.date>clock.today||(slot.date===clock.today&&slot.time>=clock.time)){
+        result.upcomingConfirmedAppointments++;
+        if(!result.nextAppointment||slot.date+'T'+slot.time<result.nextAppointment.date+'T'+result.nextAppointment.time)result.nextAppointment=slot;
+      }else if(slotAge>=0&&slotAge<90)result.recentPastConfirmedAppointments++;
+    }
+  }
+  return result;
+}
+export function activityIsRepeated(a:CustomerActivity) {
+  return a.recentCompletedOrders>=2||a.recentPastConfirmedAppointments>=2;
+}
+export function activityIsInactive(a:CustomerActivity) {
+  return a.daysSinceLastRequest!==null&&a.daysSinceLastRequest>=30&&a.upcomingConfirmedAppointments===0;
+}
 const orderStatuses = new Set(['pendiente','recibido','pagado','en_preparacion','despachado','completado','cancelado']);
 const appointmentStatuses = new Set(['pending','confirmed','rejected']);
 const uuid = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
@@ -50,12 +92,11 @@ export function buildCustomerDirectory(tenantId: string, rows: readonly Customer
   if (!uuid(tenantId)) throw new Error('Comercio no válido.');
   const groups = new Map<string,CustomerEntry>();
   const seen = new Set<string>();
-  const today = bookingClock(now).today;
   for (const row of rows) {
     if (row.tenant_id !== tenantId || !uuid(row.id) || !Number.isFinite(Date.parse(row.created_at)) ||
         (row.customer_id !== null && !uuid(row.customer_id)) ||
         (row.kind === 'order' ? !orderStatuses.has(row.status) || !Number.isFinite(row.total) || row.total < 0 :
-         row.kind !== 'appointment' || !appointmentStatuses.has(row.status) || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !/^\d{2}:\d{2}(?::\d{2})?$/.test(row.start_time))) {
+         row.kind !== 'appointment' || !appointmentStatuses.has(row.status) || !validBookingDate(row.date) || !/^\d{2}:\d{2}(?::[0-5]\d)?$/.test(row.start_time) || !validBookingTime(row.start_time.slice(0,5)))) {
       throw new Error('No se pudo verificar el historial del comercio.');
     }
     const operationKey = row.kind + ':' + row.id;
@@ -66,7 +107,7 @@ export function buildCustomerDirectory(tenantId: string, rows: readonly Customer
     let c = groups.get(key);
     if (!c) {
       c = {key,name:'',phone:'',email:'',identity,operations:[],firstDay:'',lastDay:'',
-        completedOrders:0,orderAmount:0,confirmedAppointments:0,repeated:false,inactive:false};
+        completedOrders:0,orderAmount:0,confirmedAppointments:0,repeated:false,inactive:false,activity:emptyCustomerActivity()};
       groups.set(key,c);
     }
     c.operations.push(row);
@@ -86,18 +127,21 @@ export function buildCustomerDirectory(tenantId: string, rows: readonly Customer
       if (row.kind === 'appointment' && row.status === 'confirmed') c.confirmedAppointments++;
     }
     c.orderAmount=cents/100;
-    c.repeated=c.completedOrders>=2 || c.confirmedAppointments>=2;
-    c.inactive=Date.parse(today+'T00:00:00Z')-Date.parse(c.lastDay+'T00:00:00Z')>=30*86400000;
+    c.activity=summarizeCustomerActivity(c.operations,now);
+    c.repeated=activityIsRepeated(c.activity);
+    c.inactive=activityIsInactive(c.activity);
   }
   return [...groups.values()].sort((a,b) => Date.parse(b.operations[0].created_at)-Date.parse(a.operations[0].created_at) || a.key.localeCompare(b.key));
 }
 
-export type CustomerFilter = 'all'|'new'|'repeated'|'inactive';
+export type CustomerFilter = 'all'|'new'|'repeated'|'inactive'|'upcoming'|'no_operations';
 const searchKey = (s:string) => s.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es');
 export function matchesCustomer(c: CustomerEntry, filter:CustomerFilter, search:string, now=Date.now()) {
   if (filter==='new' && !c.firstDay.startsWith(bookingClock(now).today.slice(0,7))) return false;
   if (filter==='repeated' && !c.repeated) return false;
   if (filter==='inactive' && !c.inactive) return false;
+  if (filter==='upcoming' && !c.activity.upcomingConfirmedAppointments) return false;
+  if (filter==='no_operations' && c.operations.length!==0) return false;
   const q=searchKey(search.trim());
   return !q || searchKey(c.name+' '+c.phone).includes(q) ||
     (/^\+?[\d ().-]+$/.test(q) && q.replace(/\D/g,'').length>0 && c.phone.replace(/\D/g,'').includes(q.replace(/\D/g,'')));

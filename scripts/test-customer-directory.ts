@@ -81,3 +81,52 @@ test('el piloto se limita al UUID del Laboratorio incluso para SuperAdmin',()=>{
   assert.equal(canViewCustomerDirectory({...admin,profile:'superadmin',storeRole:'superadmin'},other),false);
   assert.equal(canViewCustomerDirectory({...admin,profile:'superadmin',storeRole:'superadmin'},CUSTOMER_DIRECTORY_PILOT_ID),true);
 });
+
+const slot=(i:number,date:string,start_time:string,status='confirmed',created_at='2026-12-21T22:00:00Z'):CustomerOperation=>({
+  ...make(i,{created_at}),kind:'appointment',date,start_time,status
+});
+test('recurrencia usa ventana de 90 días civiles y no cuenta pedidos pendientes o cancelados',()=>{
+  const [c]=buildCustomerDirectory(tenant,[
+    make(1,{created_at:'2026-09-24T04:00:00Z'}), // 89 días: inclusive
+    make(2,{created_at:'2026-09-23T23:00:00Z'}), // 90 días: excluido
+    make(3,{status:'pendiente'}),make(4,{status:'cancelado'}),
+  ],today);
+  assert.equal(c.completedOrders,2);assert.equal(c.activity.recentCompletedOrders,1);
+  assert.equal(c.repeated,false);
+  const [repeat]=buildCustomerDirectory(tenant,[make(1),make(2)],today);
+  assert.equal(repeat.repeated,true);assert.equal(repeat.activity.recentCompletedOrders,2);
+});
+test('cita futura no cuenta como recurrencia, no acredita asistencia, venta ni cobro',()=>{
+  const [c]=buildCustomerDirectory(tenant,[slot(1,'2026-12-20','10:00'),slot(2,'2026-12-27','11:00'),slot(3,'2026-12-23','09:00'),slot(4,'2026-12-24','10:00','pending')],today);
+  assert.equal(c.confirmedAppointments,3);
+  assert.equal(c.activity.recentPastConfirmedAppointments,1);
+  assert.equal(c.activity.upcomingConfirmedAppointments,2);
+  assert.deepEqual(c.activity.nextAppointment,{date:'2026-12-23',time:'09:00'});
+  assert.equal(c.repeated,false);assert.equal(c.orderAmount,0);
+  assert.equal(matchesCustomer(c,'upcoming','',today),true);
+  assert.equal(matchesCustomer(c,'no_operations','',today),false);
+});
+test('dos citas confirmadas pasadas cuentan como recurrencia de agenda aunque no se acredite asistencia',()=>{
+  const [c]=buildCustomerDirectory(tenant,[slot(1,'2026-12-20','10:00'),slot(2,'2026-12-21','09:00'),slot(3,'2026-12-19','10:00','rejected')],today);
+  assert.equal(c.activity.recentPastConfirmedAppointments,2);
+  assert.equal(c.repeated,true);assert.equal(c.orderAmount,0);
+});
+test('inactividad excluye próxima cita confirmada aun cuando la solicitud tenga más de 30 días',()=>{
+  const rows=[slot(1,'2026-12-27','11:00','confirmed','2026-11-22T04:00:00Z')];
+  const [c]=buildCustomerDirectory(tenant,rows,today);
+  assert.equal(c.activity.daysSinceLastRequest,30);assert.equal(c.inactive,false);
+  const [pending]=buildCustomerDirectory(tenant,[{...rows[0],status:'pending'}],today);
+  assert.equal(pending.inactive,true);
+  const [recent]=buildCustomerDirectory(tenant,[make(2,{created_at:'2026-11-23T04:00:00Z'})],today);
+  assert.equal(recent.activity.daysSinceLastRequest,29);assert.equal(recent.inactive,false);
+});
+test('el corte de cita de hoy usa la hora Bolivia, no UTC (8:00 local)',()=>{
+  const [c]=buildCustomerDirectory(tenant,[slot(1,'2026-12-22','07:59'),slot(2,'2026-12-22','08:00'),slot(3,'2026-12-22','08:01')],today);
+  assert.equal(c.activity.recentPastConfirmedAppointments,1);
+  assert.equal(c.activity.upcomingConfirmedAppointments,2);
+  assert.deepEqual(c.activity.nextAppointment,{date:'2026-12-22',time:'08:00'});
+});
+test('fecha u hora imposible de agenda no genera métricas parciales',()=>{
+  assert.throws(()=>buildCustomerDirectory(tenant,[slot(1,'2026-02-30','10:00')],today));
+  assert.throws(()=>buildCustomerDirectory(tenant,[slot(1,'2026-12-22','25:00')],today));
+});
