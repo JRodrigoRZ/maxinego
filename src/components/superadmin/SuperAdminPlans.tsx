@@ -13,105 +13,69 @@ import {
 } from 'lucide-react';
 import { MAXINEGO_PLANS } from '../../lib/superadminService';
 import { PlanBillingCycle } from '../../types';
+import { OFFER_PRICES, type OfferPlan, type OfferPeriod } from '../../lib/commercialInquiry';
+
+const PERIODS: Record<PlanBillingCycle, {months: OfferPeriod; paidMonths: number; label: string; benefit: string}> = {
+  mensual: {months: 1, paidMonths: 1, label: 'Mensual', benefit: 'Sin bonificación'},
+  semestral: {months: 6, paidMonths: 5, label: 'Semestral', benefit: '1 mes bonificado'},
+  anual: {months: 12, paidMonths: 10, label: 'Anual', benefit: '2 meses bonificados'},
+};
+const average = new Intl.NumberFormat('es-BO', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+export function planPricing(plan: OfferPlan, cycle: PlanBillingCycle) {
+  const period = PERIODS[cycle];
+  const total = OFFER_PRICES[plan][period.months];
+  return { ...period, total, monthlyAverage: total / period.months, savings: OFFER_PRICES[plan][1] * period.months - total };
+}
+
+export function PlanPrice({plan, cycle}: {plan: OfferPlan; cycle: PlanBillingCycle}) {
+  const price = planPricing(plan, cycle);
+  return <div className="mb-6 min-w-0 rounded-2xl border border-slate-800 bg-slate-950/70 p-3 sm:p-4">
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <strong className="text-3xl font-extrabold tabular-nums text-white">Bs {price.total}</strong>
+      <span className="text-xs text-slate-300">/ {price.months === 1 ? 'mes' : price.months + ' meses'}</span>
+    </div>
+    {price.months > 1 ? <div className="mt-2 space-y-1 text-xs">
+      <p className="font-semibold text-emerald-300">{price.benefit}: recibís {price.months} meses y pagás {price.paidMonths}.</p>
+      <p className="text-slate-300">Ahorro: Bs {price.savings} · Equivale a Bs {average.format(price.monthlyAverage)}/mes.</p>
+    </div> : <p className="mt-2 text-xs text-slate-300">Importe del período mensual.</p>}
+    <p className="mt-1 text-xs text-slate-400">Pago y renovación manual.</p>
+  </div>;
+}
 
 export const SuperAdminPlans: React.FC = () => {
   const [cycle, setCycle] = useState<PlanBillingCycle>('mensual');
-
-  // Cálculo de importes según ciclo y descuentos aprobados
-  const calculatePrice = (monthlyPrice: number) => {
-    if (cycle === 'mensual') {
-      return {
-        pricePerMonth: monthlyPrice,
-        totalPeriod: monthlyPrice,
-        periodLabel: 'Bs / mes',
-        billingText: 'Facturado mensualmente',
-        discountBadge: null,
-      };
-    }
-    if (cycle === 'semestral') {
-      const discountedMonth = Math.round(monthlyPrice * 0.9 * 100) / 100;
-      const total = Math.round(monthlyPrice * 6 * 0.9 * 100) / 100;
-      return {
-        pricePerMonth: discountedMonth,
-        totalPeriod: total,
-        periodLabel: 'Bs / mes',
-        billingText: `Bs ${total} facturados cada 6 meses`,
-        discountBadge: '10% de descuento',
-      };
-    }
-    // anual
-    const discountedMonth = Math.round(monthlyPrice * 0.8 * 100) / 100;
-    const total = Math.round(monthlyPrice * 12 * 0.8 * 100) / 100;
-    return {
-      pricePerMonth: discountedMonth,
-      totalPeriod: total,
-      periodLabel: 'Bs / mes',
-      billingText: `Bs ${total} facturados anualmente`,
-      discountBadge: '20% de descuento',
-    };
-  };
 
   return (
     <div className="space-y-6">
       {/* Encabezado y Selector de Ciclo de Facturación */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800">
         <div>
-          <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-bold text-white flex flex-wrap items-center gap-2">
             <span>Planes de MAXINEGO</span>
             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
               2 Planes Oficiales
             </span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Estructura de precios definida para comercios: Basic (Bs 49/mes) y Pro (Bs 99/mes).
+            Estructura de precios definida para comercios: Basic (Bs {OFFER_PRICES.basic[1]}/mes) y Pro (Bs {OFFER_PRICES.pro[1]}/mes).
           </p>
         </div>
 
         {/* Selector de Modalidad */}
-        <div className="flex items-center p-1 rounded-xl bg-slate-900 border border-slate-800 text-xs self-start sm:self-auto">
-          <button
-            onClick={() => setCycle('mensual')}
-            className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${
-              cycle === 'mensual'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Mensual
-          </button>
-          <button
-            onClick={() => setCycle('semestral')}
-            className={`px-3 py-1.5 rounded-lg font-medium transition flex items-center gap-1.5 cursor-pointer ${
-              cycle === 'semestral'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <span>Semestral</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-bold">
-              -10%
-            </span>
-          </button>
-          <button
-            onClick={() => setCycle('anual')}
-            className={`px-3 py-1.5 rounded-lg font-medium transition flex items-center gap-1.5 cursor-pointer ${
-              cycle === 'anual'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <span>Anual</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-bold">
-              -20%
-            </span>
-          </button>
+        <div className="grid w-full min-w-0 grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1 text-xs sm:w-auto" aria-label="Modalidad del plan">
+          {(Object.keys(PERIODS) as PlanBillingCycle[]).map(key=><button type="button" key={key} aria-pressed={cycle===key} onClick={()=>setCycle(key)}
+            className={'flex min-h-11 min-w-0 flex-col items-center justify-center rounded-lg px-1.5 py-1 font-semibold transition sm:px-3 '+(cycle===key?'bg-indigo-600 text-white':'text-slate-300 hover:bg-slate-800')}>
+            {PERIODS[key].label}
+            {key!=='mensual'&&<span className="text-[10px] leading-snug text-emerald-200">{PERIODS[key].benefit}</span>}
+          </button>)}
         </div>
       </div>
 
       {/* Grid de los 2 Planes */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Plan 1: BASIC */}
-        <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden shadow-xl">
+        <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-3 sm:p-6 flex flex-col justify-between relative overflow-hidden shadow-xl">
           <div>
             <div className="flex items-center justify-between mb-4">
               <div>
@@ -130,27 +94,7 @@ export const SuperAdminPlans: React.FC = () => {
             </p>
 
             {/* Precios */}
-            {(() => {
-              const pricing = calculatePrice(49);
-              return (
-                <div className="mb-6 p-4 rounded-2xl bg-slate-950/70 border border-slate-800">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-3xl sm:text-4xl font-black text-white font-mono">
-                      Bs {pricing.pricePerMonth}
-                    </span>
-                    <span className="text-xs text-slate-400">/ mes</span>
-                    {pricing.discountBadge && (
-                      <span className="ml-auto text-[11px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                        {pricing.discountBadge}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[11px] text-slate-400 block mt-1">
-                    {pricing.billingText}
-                  </span>
-                </div>
-              );
-            })()}
+            <PlanPrice plan="basic" cycle={cycle}/>
 
             {/* Lista de características y restricciones */}
             <div className="space-y-4 text-xs">
@@ -202,12 +146,12 @@ export const SuperAdminPlans: React.FC = () => {
 
           <div className="mt-6 pt-4 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
             <span>Tarifa oficial aprobada</span>
-            <span className="font-mono text-white">Bs 49 / mes base</span>
+            <span className="font-mono text-white">Bs {OFFER_PRICES.basic[1]} / mes base</span>
           </div>
         </div>
 
         {/* Plan 2: PRO */}
-        <div className="rounded-3xl bg-gradient-to-br from-indigo-950/60 via-slate-900 to-slate-950 border border-indigo-500/40 p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden shadow-2xl">
+        <div className="rounded-3xl bg-gradient-to-br from-indigo-950/60 via-slate-900 to-slate-950 border border-indigo-500/40 p-3 sm:p-6 flex flex-col justify-between relative overflow-hidden shadow-2xl">
           <div className="absolute top-0 right-0 -mr-12 -mt-12 w-48 h-48 rounded-full bg-indigo-500/10 blur-2xl pointer-events-none" />
 
           <div>
@@ -228,27 +172,7 @@ export const SuperAdminPlans: React.FC = () => {
             </p>
 
             {/* Precios */}
-            {(() => {
-              const pricing = calculatePrice(99);
-              return (
-                <div className="mb-6 p-4 rounded-2xl bg-slate-950/80 border border-indigo-500/30">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-3xl sm:text-4xl font-black text-indigo-300 font-mono">
-                      Bs {pricing.pricePerMonth}
-                    </span>
-                    <span className="text-xs text-slate-400">/ mes</span>
-                    {pricing.discountBadge && (
-                      <span className="ml-auto text-[11px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                        {pricing.discountBadge}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[11px] text-slate-400 block mt-1">
-                    {pricing.billingText}
-                  </span>
-                </div>
-              );
-            })()}
+            <PlanPrice plan="pro" cycle={cycle}/>
 
             {/* Lista de características del Plan Pro */}
             <div className="space-y-4 text-xs">
@@ -288,7 +212,7 @@ export const SuperAdminPlans: React.FC = () => {
 
           <div className="mt-6 pt-4 border-t border-indigo-500/20 text-[11px] text-slate-400 flex items-center justify-between">
             <span>Tarifa oficial aprobada</span>
-            <span className="font-mono text-indigo-300">Bs 99 / mes base</span>
+            <span className="font-mono text-indigo-300">Bs {OFFER_PRICES.pro[1]} / mes base</span>
           </div>
         </div>
       </div>
@@ -299,24 +223,15 @@ export const SuperAdminPlans: React.FC = () => {
           <Tag className="w-4 h-4 text-indigo-400" />
           <span>Esquema de Descuentos Aprobado</span>
         </h4>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
-            <span className="text-slate-400 block text-[11px]">Modalidad Mensual</span>
-            <span className="font-bold text-white block mt-1">Sin descuento</span>
-            <span className="text-[10px] text-slate-500">Basic: Bs 49 | Pro: Bs 99</span>
-          </div>
-
-          <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
-            <span className="text-slate-400 block text-[11px]">Modalidad Semestral (6 meses)</span>
-            <span className="font-bold text-emerald-400 block mt-1">10% de Descuento</span>
-            <span className="text-[10px] text-slate-400">Basic: Bs 264.60 | Pro: Bs 534.60</span>
-          </div>
-
-          <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
-            <span className="text-slate-400 block text-[11px]">Modalidad Anual (12 meses)</span>
-            <span className="font-bold text-emerald-400 block mt-1">20% de Descuento</span>
-            <span className="text-[10px] text-slate-400">Basic: Bs 470.40 | Pro: Bs 950.40</span>
-          </div>
+        <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+          {(Object.keys(PERIODS) as PlanBillingCycle[]).map(key=>{
+            const basic=planPricing('basic',key),pro=planPricing('pro',key);
+            return <div key={key} className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+              <span className="block text-xs text-slate-400">{basic.label} ({basic.months} {basic.months===1?'mes':'meses'})</span>
+              <strong className="mt-1 block text-emerald-300">{basic.benefit}</strong>
+              <span className="mt-1 block text-slate-300">Basic: Bs {basic.total} | Pro: Bs {pro.total}</span>
+            </div>;
+          })}
         </div>
       </div>
     </div>
