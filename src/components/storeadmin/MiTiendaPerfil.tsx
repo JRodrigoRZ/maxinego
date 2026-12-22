@@ -28,7 +28,7 @@ import {
 import { Store, StoreProfileSettings, StoreLocationSettings } from '../../types';
 import {
   getStoreProfile,
-  fetchStoreProfile,
+  fetchEditableStoreProfile,
   saveStoreProfile,
   uploadStoreLogo,
   buildGoogleMapsLocation,
@@ -44,6 +44,10 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
   const [profile, setProfile] = useState<StoreProfileSettings>(() =>
     getStoreProfile(store.id)
   );
+  const baseline = useRef<StoreProfileSettings | null>(null);
+  const saveLock = useRef(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isSavingLocation, setIsSavingLocation] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
@@ -99,49 +103,44 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
     setLocationPreview(built);
   };
 
-  const handleConfirmLocation = async () => {
-    if (!locationPreview) {
-      handlePreviewLocation();
-      return;
+  const saveLocation = async (location: StoreLocationSettings | undefined) => {
+    if (!baseline.current || saveLock.current) return;
+    saveLock.current = true;
+    setIsSavingLocation(true);
+    setSavedSuccess(false);
+    setLocationError(null);
+    setLocationSuccess(null);
+    try {
+      const result = await saveStoreProfile(store.id, {...baseline.current, location}, baseline.current, ['location']);
+      if (!result.success) {
+        setLocationError(result.error);
+        return;
+      }
+      const confirmed = result.profile.location;
+      // Do not mark unsaved text/contact edits as persisted.
+      baseline.current = {...baseline.current, location: confirmed};
+      setProfile(previous => ({...previous, location: confirmed}));
+      setIsEditingLocation(false);
+      setLocationPreview(confirmed || null);
+      setLocationSuccess(confirmed ? 'Ubicación de Google Maps guardada.' : 'Ubicación retirada. Tu dirección escrita se conserva intacta.');
+      setTimeout(() => setLocationSuccess(null), 4000);
+    } finally {
+      saveLock.current = false;
+      setIsSavingLocation(false);
     }
-
-    const updatedProfile: StoreProfileSettings = {
-      ...profile,
-      location: locationPreview,
-    };
-
-    setProfile(updatedProfile);
-    setIsEditingLocation(false);
-    setLocationSuccess('Ubicación de Google Maps confirmada.');
-    setTimeout(() => setLocationSuccess(null), 4000);
-
-    // Guardar inmediatamente en Supabase
-    saveStoreProfile(store.id, updatedProfile).catch((err) => {
-      console.warn('[MiTiendaPerfil] Error guardando ubicación de mapa:', err);
-    });
   };
 
-  const handleRemoveLocation = async () => {
-    const updatedProfile: StoreProfileSettings = {
-      ...profile,
-      location: undefined,
-    };
-
-    setProfile(updatedProfile);
-    setIsEditingLocation(false);
-    setLocationPreview(null);
-    setLocationSuccess('Ubicación de Google Maps retirada. Tu dirección escrita se conserva intacta.');
-    setTimeout(() => setLocationSuccess(null), 4000);
-
-    // Guardar inmediatamente en Supabase
-    saveStoreProfile(store.id, updatedProfile).catch((err) => {
-      console.warn('[MiTiendaPerfil] Error retirando ubicación de mapa:', err);
-    });
+  const handleConfirmLocation = async () => {
+    if (!locationPreview) { handlePreviewLocation(); return; }
+    await saveLocation(locationPreview);
   };
+
+  const handleRemoveLocation = async () => { await saveLocation(undefined); };
 
   const handleCopyFromTextAddress = () => {
     if (profile.address && profile.address.trim()) {
       setLocationQueryInput(profile.address.trim());
+      setLocationPreview(null);
       setLocationError(null);
     }
   };
@@ -151,16 +150,19 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
     let mounted = true;
     setIsLoading(true);
     setErrorMessage(null);
+    setLoadError(null);
+    baseline.current = null;
 
-    fetchStoreProfile(store.id)
+    fetchEditableStoreProfile(store.id)
       .then((remoteProfile) => {
         if (mounted) {
+          baseline.current = remoteProfile;
           setProfile(remoteProfile);
           setLogoImgError(false);
         }
       })
       .catch((err) => {
-        console.warn('[MiTiendaPerfil] Error cargando perfil remoto:', err);
+        if (mounted) setLoadError('No se pudo verificar el perfil. No se pueden guardar cambios hasta recuperar la conexión.');
       })
       .finally(() => {
         if (mounted) {
@@ -228,15 +230,17 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
 
   // Subir archivo al bucket 'store-logos' y persistir inmediatamente en stores.logo_url
   const handleUploadAndSaveLogo = async () => {
-    if (!selectedLogoFile) return;
+    if (!selectedLogoFile || !baseline.current || saveLock.current) return;
+    saveLock.current = true;
 
     setIsUploadingLogo(true);
+    setSavedSuccess(false);
     setLogoActionError(null);
     setLogoActionSuccess(null);
     setErrorMessage(null);
 
     try {
-      // 1. Subir archivo al bucket store-logos con aislamiento por tenant {tenantId}/logo.{ext}
+      // 1. Subir un archivo nuevo, preservando el logo vigente
       const uploadRes = await uploadStoreLogo(store.id, selectedLogoFile);
       if (!uploadRes.success || !uploadRes.publicUrl) {
         setLogoActionError(uploadRes.error || 'Error al subir el archivo a Supabase Storage.');
@@ -248,11 +252,11 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
 
       // 2. Persistir en stores.logo_url vía saveStoreProfile manteniendo el resto del perfil intacto
       const updatedProfile: StoreProfileSettings = {
-        ...profile,
+        ...baseline.current,
         logoUrl: newLogoUrl,
       };
 
-      const saveRes = await saveStoreProfile(store.id, updatedProfile);
+      const saveRes = await saveStoreProfile(store.id, updatedProfile, baseline.current, ['logoUrl']);
       if (!saveRes.success) {
         setLogoActionError(
           `El archivo se subió a Storage pero ocurrió un error al asociarlo a stores.logo_url: ${saveRes.error || 'Error desconocido'}`
@@ -262,7 +266,8 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
       }
 
       // 3. Confirmar éxito y actualizar estado oficial
-      setProfile(updatedProfile);
+      baseline.current = {...baseline.current, logoUrl: saveRes.profile.logoUrl};
+      setProfile(previous => ({...previous, logoUrl: saveRes.profile.logoUrl}));
       if (previewLogoUrl) {
         URL.revokeObjectURL(previewLogoUrl);
       }
@@ -280,6 +285,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
     } catch (err: any) {
       setLogoActionError(err?.message || 'Error inesperado al procesar la subida del logo.');
     } finally {
+      saveLock.current = false;
       setIsUploadingLogo(false);
     }
   };
@@ -287,6 +293,8 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
   // Guardado general del formulario de perfil
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!baseline.current || saveLock.current) return;
+    saveLock.current = true;
     setIsSaving(true);
     setSavedSuccess(false);
     setErrorMessage(null);
@@ -310,9 +318,10 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
         profileToSave.logoUrl = uploadRes.publicUrl;
       }
 
-      const result = await saveStoreProfile(store.id, profileToSave);
+      const result = await saveStoreProfile(store.id, profileToSave, baseline.current);
       if (result.success) {
-        setProfile(profileToSave);
+        baseline.current = result.profile;
+        setProfile(result.profile);
         if (selectedLogoFile) {
           if (previewLogoUrl) URL.revokeObjectURL(previewLogoUrl);
           setSelectedLogoFile(null);
@@ -328,12 +337,23 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
     } catch (err: any) {
       setErrorMessage(err?.message || 'Error inesperado al guardar.');
     } finally {
+      saveLock.current = false;
       setIsSaving(false);
     }
   };
 
   return (
     <form onSubmit={handleSave} className="space-y-6">
+      {loadError && <div role="alert" className="rounded-xl border border-amber-400 p-3 text-sm">
+        {loadError} <button type="button" className="underline" onClick={() => window.location.reload()}>Volver a cargar</button>
+      </div>}
+      {[errorMessage, locationError, logoActionError].some(message => message?.includes('otro dispositivo')) &&
+        <div role="alert" className="rounded-xl border border-amber-400 p-3 text-sm">
+          Hay cambios de otra sesión. <button type="button" className="underline" onClick={() => window.location.reload()}>Recargar datos (descarta cambios sin guardar)</button>
+        </div>}
+      {isSavingLocation && <p role="status" className="text-sm">Verificando guardado de ubicación…</p>}
+      <fieldset disabled={isLoading || !!loadError || isSaving || isUploadingLogo || isSavingLocation}
+        aria-busy={isLoading || isSaving || isUploadingLogo || isSavingLocation} className="min-w-0 space-y-6">
       {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#DEE7F2] dark:border-[#263653]">
         <div>
@@ -371,7 +391,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
 
       {savedSuccess && (
         <div
-          id="alerta-perfil-guardado-exitoso"
+          role="status" id="alerta-perfil-guardado-exitoso"
           className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-[#102A24] dark:border-[#34D399]/40 dark:text-[#34D399] text-xs flex items-center gap-2 animate-fadeIn"
         >
           <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600 dark:text-[#34D399]" />
@@ -381,7 +401,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
 
       {errorMessage && (
         <div
-          id="alerta-perfil-error-guardado"
+          role="alert" id="alerta-perfil-error-guardado"
           className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 dark:bg-[#2E141E] dark:border-[#F87171]/40 dark:text-[#F87171] text-xs flex items-start gap-2 animate-fadeIn"
         >
           <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600 dark:text-[#F87171] mt-0.5" />
@@ -757,13 +777,13 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
 
             {/* Mensajes de retroalimentación */}
             {locationSuccess && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+              <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{locationSuccess}</span>
               </div>
             )}
             {locationError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 flex items-center gap-2">
+              <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{locationError}</span>
               </div>
@@ -833,7 +853,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
                   <input
                     type="text"
                     value={locationQueryInput}
-                    onChange={(e) => setLocationQueryInput(e.target.value)}
+                    onChange={(e) => { setLocationQueryInput(e.target.value); setLocationPreview(null); }}
                     placeholder="Ej. -16.5321, -68.0865 ó Av. Ballivián #1234, Calacoto, La Paz"
                     className="w-full px-3.5 py-2 rounded-xl bg-[#F8FAFC] dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-[#14213D] dark:text-[#F8FAFC] placeholder-[#94A3B8] text-xs focus:outline-none focus:border-[#1769FF] shadow-2xs"
                   />
@@ -849,7 +869,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
                   <input
                     type="text"
                     value={locationNotesInput}
-                    onChange={(e) => setLocationNotesInput(e.target.value)}
+                    onChange={(e) => { setLocationNotesInput(e.target.value); setLocationPreview(null); }}
                     placeholder="Ej. Frente a la plaza principal, planta baja, puerta azul"
                     className="w-full px-3.5 py-2 rounded-xl bg-[#F8FAFC] dark:bg-[#17243D] border border-[#DEE7F2] dark:border-[#263653] text-[#14213D] dark:text-[#F8FAFC] placeholder-[#94A3B8] text-xs focus:outline-none focus:border-[#1769FF] shadow-2xs"
                   />
@@ -1070,6 +1090,7 @@ export const MiTiendaPerfil: React.FC<MiTiendaPerfilProps> = ({ store }) => {
           </div>
         </div>
       </div>
+      </fieldset>
     </form>
   );
 };

@@ -16,7 +16,7 @@ import {
 import { Store, StoreProfileSettings } from '../../types';
 import {
   getStoreProfile,
-  fetchStoreProfile,
+  fetchEditableStoreProfile,
   saveStoreProfile,
 } from '../../lib/storeAdminService';
 
@@ -32,6 +32,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
 
   // Referencia para resguardar la base canónica completa de Supabase
   const remoteProfileRef = useRef<StoreProfileSettings | null>(null);
+  const saveLock = useRef(false);
 
   // Estados de interfaz
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -46,7 +47,8 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
     setIsLoading(true);
     setLoadingError(null);
 
-    fetchStoreProfile(store.id)
+    remoteProfileRef.current = null;
+    fetchEditableStoreProfile(store.id)
       .then((remoteProfile) => {
         if (mounted && remoteProfile) {
           remoteProfileRef.current = remoteProfile;
@@ -56,7 +58,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
       .catch((err) => {
         console.warn('[MiTiendaContacto] Error al sincronizar con Supabase:', err);
         if (mounted) {
-          setLoadingError('No se pudo sincronizar con Supabase. Se muestra la configuración local.');
+          setLoadingError('No se pudo verificar el contacto. La información local es solo una referencia; no se puede guardar hasta recuperar la conexión.');
         }
       })
       .finally(() => {
@@ -73,45 +75,19 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
   // 3. Guardado seguro asíncrono con protección contra sobrescritura
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSaving) return;
+    if (!remoteProfileRef.current || saveLock.current) return;
+    saveLock.current = true;
 
     setIsSaving(true);
     setSavedSuccess(false);
     setSaveError(null);
 
     try {
-      // Obtener la base canónica más reciente para proteger name, logoUrl, description, address, etc.
-      let baseProfile: StoreProfileSettings = remoteProfileRef.current || profile;
-      try {
-        const freshProfile = await fetchStoreProfile(store.id);
-        if (freshProfile) {
-          baseProfile = freshProfile;
-          remoteProfileRef.current = freshProfile;
-        }
-      } catch (err) {
-        // Continuar con la última base remota conocida en memoria si hay problema transitorio de red
-      }
-
-      // Preservar estrictamente los campos que Contacto y Redes no administra
-      const updatedProfile: StoreProfileSettings = {
-        ...baseProfile,
-        phone: profile.phone || '',
-        whatsapp: profile.whatsapp || '',
-        socials: {
-          ...(baseProfile.socials || {}),
-          instagram: profile.socials?.instagram || '',
-          facebook: profile.socials?.facebook || '',
-          tiktok: profile.socials?.tiktok || '',
-          youtube: profile.socials?.youtube || '',
-        },
-      };
-
-      // Guardar en Supabase y esperar confirmación real
-      const result = await saveStoreProfile(store.id, updatedProfile);
-
+      const result = await saveStoreProfile(store.id, profile, remoteProfileRef.current,
+        ['phone','whatsapp','instagram','facebook','tiktok','youtube']);
       if (result.success) {
-        setProfile(updatedProfile);
-        remoteProfileRef.current = updatedProfile;
+        setProfile(result.profile);
+        remoteProfileRef.current = result.profile;
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 4000);
       } else {
@@ -120,6 +96,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
     } catch (err: any) {
       setSaveError(err?.message || 'Error inesperado al guardar canales de contacto.');
     } finally {
+      saveLock.current = false;
       setIsSaving(false);
     }
   };
@@ -148,6 +125,13 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
 
   return (
     <form onSubmit={handleSave} className="space-y-6">
+      {loadingError && <div role="alert" className="rounded-xl border border-amber-400 p-3 text-sm">
+        {loadingError} <button type="button" className="underline" onClick={() => window.location.reload()}>Volver a cargar</button>
+      </div>}
+      {saveError?.includes('otro dispositivo') && <div role="alert" className="rounded-xl border border-amber-400 p-3 text-sm">
+        Hay cambios de otra sesión. <button type="button" className="underline" onClick={() => window.location.reload()}>Recargar datos (descarta cambios sin guardar)</button>
+      </div>}
+      <fieldset disabled={isLoading || !!loadingError || isSaving} aria-busy={isLoading || isSaving} className="min-w-0 space-y-6">
       {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#DEE7F2] dark:border-[#263653]">
         <div>
@@ -181,23 +165,16 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
       </div>
 
       {savedSuccess && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-[#102A24] dark:border-[#34D399]/40 dark:text-[#34D399] text-xs flex items-center gap-2 animate-fadeIn">
+        <div role="status" className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-[#102A24] dark:border-[#34D399]/40 dark:text-[#34D399] text-xs flex items-center gap-2 animate-fadeIn">
           <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600 dark:text-[#34D399]" />
           <span>Canales de contacto actualizados correctamente en Supabase.</span>
         </div>
       )}
 
       {saveError && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 dark:bg-[#2E141E] dark:border-[#F87171]/40 dark:text-[#F87171] text-xs flex items-center gap-2 animate-fadeIn">
+        <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 dark:bg-[#2E141E] dark:border-[#F87171]/40 dark:text-[#F87171] text-xs flex items-center gap-2 animate-fadeIn">
           <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600 dark:text-[#F87171]" />
           <span>{saveError}</span>
-        </div>
-      )}
-
-      {loadingError && (
-        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 dark:bg-[#241C12] dark:border-[#FBBF24]/30 dark:text-[#FBBF24] text-xs flex items-center gap-2 animate-fadeIn">
-          <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600 dark:text-[#FBBF24]" />
-          <span>{loadingError}</span>
         </div>
       )}
 
@@ -391,6 +368,7 @@ export const MiTiendaContacto: React.FC<MiTiendaContactoProps> = ({ store }) => 
           </div>
         </div>
       </div>
+      </fieldset>
     </form>
   );
 };

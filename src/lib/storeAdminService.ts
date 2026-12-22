@@ -1,3 +1,4 @@
+import { fetchEditableStoreProfile as readEditableProfile, persistStoreProfile, type ProfileField } from './storeProfilePersistence';
 import { discountError, extraName, extrasError } from './productPricing';
 import type { AssignmentChange } from './serviceAssignments';
 import { DEFAULT_STORE_SHIPPING, readShipping, shippingSettingsError } from './shipping';
@@ -660,7 +661,7 @@ export async function fetchStoreProfile(tenantId: string, settingsRead?: Storefr
         },
         location: (rawProfile.location && typeof rawProfile.location === 'object' && rawProfile.location.isConfigured)
           ? rawProfile.location
-          : cachedProfile.location,
+          : undefined,
       };
 
       saveToStorage(tenantId, 'profile', remoteProfile);
@@ -775,101 +776,22 @@ export function buildGoogleMapsLocation(
  * - resto de campos -> stores.profile (JSONB)
  * La actualización queda estrictamente aislada por tenantId (store.id).
  */
+// Editing requires a verified remote snapshot; public storefront reads may use cache.
+export async function fetchEditableStoreProfile(tenantId: string): Promise<StoreProfileSettings> {
+  const profile = await readEditableProfile(tenantId);
+  saveToStorage(tenantId, 'profile', profile);
+  return profile;
+}
+
 export async function saveStoreProfile(
   tenantId: string,
-  settings: StoreProfileSettings
-): Promise<{ success: boolean; error?: string }> {
-  if (!tenantId || typeof tenantId !== 'string') {
-    return { success: false, error: 'Identificador de comercio (tenantId) no válido.' };
-  }
-
-  if (!settings.name || !settings.name.trim()) {
-    return { success: false, error: 'El nombre del comercio es obligatorio.' };
-  }
-
-  const cleanName = settings.name.trim();
-  const cleanLogo = settings.logoUrl && settings.logoUrl.trim() ? settings.logoUrl.trim() : null;
-
-  const profilePayload = {
-    description: settings.description || '',
-    address: settings.address || '',
-    phone: settings.phone || '',
-    whatsapp: settings.whatsapp || '',
-    email: settings.email || '',
-    attentionInfo: settings.attentionInfo || '',
-    socials: {
-      instagram: settings.socials?.instagram || '',
-      facebook: settings.socials?.facebook || '',
-      tiktok: settings.socials?.tiktok || '',
-      youtube: settings.socials?.youtube || '',
-      whatsapp: settings.socials?.whatsapp || settings.whatsapp || '',
-    },
-    location: settings.location || undefined,
-  };
-
-  const now = new Date().toISOString();
-
-  try {
-    // 1. Intentar actualizar stores con profile JSONB + name + logo_url
-    const { error: fullUpdateError } = await supabase
-      .from('stores')
-      .update({
-        name: cleanName,
-        logo_url: cleanLogo,
-        profile: profilePayload,
-        updated_at: now,
-      })
-      .eq('id', tenantId);
-
-    if (!fullUpdateError) {
-      // Guardado exitoso en Supabase: actualizar caché local
-      saveToStorage(tenantId, 'profile', settings);
-      return { success: true };
-    }
-
-    // 2. Si la columna 'profile' no existe en el esquema remoto (PGRST204 o 42703)
-    if (
-      fullUpdateError.code === 'PGRST204' ||
-      fullUpdateError.code === '42703' ||
-      fullUpdateError.message?.includes('profile')
-    ) {
-      // Guardar name y logo_url en las columnas existentes en Supabase
-      const { error: baseUpdateError } = await supabase
-        .from('stores')
-        .update({
-          name: cleanName,
-          logo_url: cleanLogo,
-          updated_at: now,
-        })
-        .eq('id', tenantId);
-
-      if (baseUpdateError) {
-        return {
-          success: false,
-          error: `Error al actualizar stores en Supabase: ${baseUpdateError.message}`,
-        };
-      }
-
-      // Guardar en almacenamiento local
-      saveToStorage(tenantId, 'profile', settings);
-
-      return {
-        success: false,
-        error: "Columna 'profile' no detectada en la base de datos de Supabase. Ejecuta en el SQL Editor: ALTER TABLE stores ADD COLUMN IF NOT EXISTS profile JSONB DEFAULT '{}'::jsonb;",
-      };
-    }
-
-    return {
-      success: false,
-      error: fullUpdateError.message || 'Error desconocido al guardar en Supabase.',
-    };
-  } catch (err: any) {
-    console.error('[CentralBo StoreAdmin] Excepción al guardar perfil en Supabase:', err);
-    return {
-      success: false,
-      error: err?.message || 'Error de conexión con Supabase.',
-    };
-  }
+  settings: StoreProfileSettings,
+  baseline: StoreProfileSettings | null,
+  only?: readonly ProfileField[]
+) {
+  const result = await persistStoreProfile(tenantId, settings, baseline, only);
+  if (result.success) saveToStorage(tenantId, 'profile', result.profile);
+  return result;
 }
 
 // ----------------------------------------------------------------------------
@@ -897,9 +819,8 @@ export interface UploadLogoResult {
  * Reglas y Garantías:
  * 1. Valida estrictamente el tenantId y el archivo.
  * 2. Valida formatos permitidos (PNG, JPEG, WEBP, SVG) y tamaño máximo (2 MB).
- * 3. Aislamiento por tenant: ruta canónica '{tenantId}/logo.{ext}'.
- * 4. Garantiza UN SOLO LOGO VIGENTE: tras subir con upsert, elimina cualquier archivo
- *    obsoleto con otra extensión dentro del directorio del tenant.
+ * 3. Aislamiento por tenant: archivo nuevo con identificador único.
+ * 4. El perfil conserva el logo vigente hasta confirmar el cambio; no se borran otros recursos.
  * 5. Obtiene la URL pública mediante supabase.storage.from('store-logos').getPublicUrl().
  * 6. NO utiliza URLs temporales ni base64 persistente.
  */
@@ -948,17 +869,17 @@ export async function uploadStoreLogo(
   }
 
   const cleanTenantId = tenantId.trim();
-  const targetFileName = `logo.${ext}`;
+  const targetFileName = `logo-${crypto.randomUUID()}.${ext}`;
   const targetPath = `${cleanTenantId}/${targetFileName}`;
 
   try {
-    // 1. Subir archivo al bucket store-logos (upsert reemplaza si es idéntico nombre)
+    // 1. Subir un archivo nuevo sin sustituir el logo actual
     const { error: uploadError } = await supabase.storage
       .from('store-logos')
       .upload(targetPath, file, {
         contentType: normalizedType,
         cacheControl: '3600',
-        upsert: true,
+        upsert: false,
       });
 
     if (uploadError) {
@@ -966,26 +887,6 @@ export async function uploadStoreLogo(
         success: false,
         error: `Error al subir el archivo a Supabase Storage: ${uploadError.message}`,
       };
-    }
-
-    // 2. Garantizar un solo logo vigente:
-    // Limpiar cualquier archivo previo con extensión diferente en la carpeta del tenant
-    try {
-      const { data: existingFiles } = await supabase.storage
-        .from('store-logos')
-        .list(cleanTenantId);
-
-      if (existingFiles && Array.isArray(existingFiles) && existingFiles.length > 0) {
-        const obsoleteFiles = existingFiles
-          .filter((item) => item.name !== targetFileName)
-          .map((item) => `${cleanTenantId}/${item.name}`);
-
-        if (obsoleteFiles.length > 0) {
-          await supabase.storage.from('store-logos').remove(obsoleteFiles);
-        }
-      }
-    } catch (cleanupErr) {
-      console.warn('[uploadStoreLogo] Advertencia no bloqueante al limpiar logos obsoletos:', cleanupErr);
     }
 
     // 3. Obtener URL pública oficial generada por Supabase Storage
