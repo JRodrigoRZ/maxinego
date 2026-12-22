@@ -199,3 +199,60 @@ test('Tirce diagnostic window is strictly bounded and defaults to off', () => {
   assert(!isTirceTrialOpen(start + ':' + (start + 600_000), start - 1));
   assert(!isTirceTrialOpen(undefined, start));
 });
+
+test('Tirce pilot does not grant notification access to ordinary merchant users or to another tenant', async () => {
+  const pilot = '1d4b2121-1111-4111-8111-111111111113';
+  const tirce = '1d4b2121-1111-4111-8111-111111111114';
+  const unrelated = '1d4b2121-1111-4111-8111-111111111115';
+  const globalId = '1d4b2121-1111-4111-8111-111111111116';
+  const merchant = '1d4b2121-1111-4111-8111-111111111117';
+  const config = {
+    PANEL_PUSH_ENABLED: '1', PANEL_PUSH_PILOT_TENANT_ID: pilot, PANEL_PUSH_TIRCE_PILOT_TENANT_ID: tirce,
+    PANEL_PUSH_SUPABASE_URL: 'http://127.0.0.1:4597', PANEL_PUSH_SERVICE_ROLE_KEY: 'synthetic',
+    PANEL_PUSH_PUBLIC_KEY: Buffer.alloc(65, 1).toString('base64url'),
+    PANEL_PUSH_PRIVATE_KEY: Buffer.alloc(32, 1).toString('base64url'),
+    PANEL_PUSH_CONTACT: 'mailto:lab@example.com', PANEL_PUSH_DISPATCH_TOKEN: 'synthetic-value-for-local-test-only',
+    SUPERADMIN_AUTH_USER_ID: globalId,
+  };
+  const prior = Object.fromEntries(Object.keys(config).map(k=>[k,process.env[k]]));
+  Object.assign(process.env, config);
+  const fetchOriginal=globalThis.fetch;
+  let activeGlobal = true, storesReads = 0, subscriptionWrites = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.origin !== config.PANEL_PUSH_SUPABASE_URL) throw new Error('No external network for test');
+    if (url.pathname.endsWith('/user')) return Response.json({id:new Headers(init?.headers).get('authorization')?.endsWith('global') ? globalId : merchant});
+    if (url.pathname.endsWith('/stores')) { storesReads++; return Response.json([{id: url.searchParams.get('id')?.slice(3)}]); }
+    if (url.pathname.endsWith('/store_users')) return Response.json(activeGlobal?[{tenant_id: unrelated}]:[]);
+    if (url.pathname.endsWith('/panel_push_subscriptions') && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)); subscriptionWrites++;
+      assert.equal(body.user_id, globalId);
+      assert.equal(body.tenant_id, tirce);
+      return new Response(null,{status:201});
+    }
+    throw new Error(url.pathname);
+  };
+  async function call(token:string, tenant:string){
+    let status=0;
+    await handler({method:'POST',headers:{authorization:'Bearer '+token},
+      body:{action:'enable',tenant,endpoint:'https://fcm.googleapis.com/fcm/send/fixture',
+        p256dh:Buffer.alloc(65,1).toString('base64url'),auth:Buffer.alloc(16,1).toString('base64url')}},
+      {setHeader(){},status(code:number){status=code;return this;},json(){},end(){}});
+    return status;
+  }
+  try {
+    assert.equal(await call('global',unrelated),403);
+    assert.equal(storesReads,0);
+    assert.equal(await call('merchant',tirce),403);
+    assert.equal(await call('global',tirce),200);
+    activeGlobal=false;
+    assert.equal(await call('global',tirce),403);
+    assert.equal(subscriptionWrites,1);
+  } finally {
+    globalThis.fetch=fetchOriginal;
+    for (const [key,value] of Object.entries(prior)){
+      if(value===undefined) delete process.env[key];
+      else process.env[key]=value;
+    }
+  }
+});

@@ -22,7 +22,7 @@ export function TircePushTrial({ tenant }: { tenant: string }) {
     setBusy(true);
     try {
       if (!('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) {
-        setStatus('Usá el navegador donde activaste Web Push en el Laboratorio.');
+        setStatus('Activá primero Web Push para Tirce en este navegador.');
         return;
       }
       const reg = await navigator.serviceWorker.getRegistration('/');
@@ -34,7 +34,7 @@ export function TircePushTrial({ tenant }: { tenant: string }) {
       const sub = await reg.pushManager.getSubscription();
       const { data } = await supabase.auth.getSession();
       if (!sub || !data.session) {
-        setStatus('Entrá como SuperAdmin desde el navegador que registraste en el Laboratorio.');
+        setStatus('Entrá como SuperAdmin y activá Web Push en Tirce antes de probar.');
         return;
       }
       const pending = fetch('/api/notifications/panel', {

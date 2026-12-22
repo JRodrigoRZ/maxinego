@@ -1,4 +1,4 @@
-import { isTirceTrialOpen, TIRCE_TRIAL_DELAY, TIRCE_TRIAL_EVENT, TIRCE_TRIAL_SLUG } from '../lib/panelTirceTrial.js';
+import { TIRCE_TRIAL_DELAY, TIRCE_TRIAL_EVENT, TIRCE_TRIAL_SLUG } from '../lib/panelTirceTrial.js';
 import { createClient } from '@supabase/supabase-js';
 import { sendNotification } from 'web-push';
 import { timingSafeEqual } from 'node:crypto';
@@ -56,10 +56,11 @@ export default async function handler(req: any, res: any) {
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).end();
   const manualTrial = body.action === 'tirce_trial';
-  const trialDevice = process.env.PANEL_TIRCE_TRIAL_SUBSCRIPTION_ID;
-  if (manualTrial && (!trialDevice || !uuid.test(trialDevice) || !isTirceTrialOpen(process.env.VITE_TIRCE_PUSH_TRIAL_WINDOW) ||
-      typeof body.tenant !== 'string' || !uuid.test(body.tenant) || !allowedEndpoint(body.endpoint))) return res.status(403).end();
-  if (body.action !== 'dispatch' && !manualTrial && body.tenant !== pilotTenant) return res.status(403).end();
+  const tircePilot = process.env.PANEL_PUSH_TIRCE_PILOT_TENANT_ID;
+  const pinnedTirce = !!tircePilot && uuid.test(tircePilot) && body.tenant === tircePilot;
+  if (manualTrial && (!pinnedTirce || !allowedEndpoint(body.endpoint))) return res.status(403).end();
+  if (body.action === 'dispatch' && body.tenant != null && body.tenant !== pilotTenant) return res.status(403).end();
+  if (body.action !== 'dispatch' && !pinnedTirce && body.tenant !== pilotTenant) return res.status(403).end();
   const db = createClient(url, role, { auth: { persistSession: false, autoRefreshToken: false } });
   // The browser can only subscribe its own authenticated account. A global
   // administrator uses their existing active role, never a merchant's identity.
@@ -93,24 +94,38 @@ export default async function handler(req: any, res: any) {
     const pilot = await db.from('stores').select('id').eq('id', pilotTenant)
       .eq('slug', PANEL_PUSH_PILOT_SLUG).eq('status', 'inactivo').maybeSingle();
     if (pilot.error || pilot.data?.id !== pilotTenant) return res.status(503).json({ error: 'Piloto Web Push no disponible.' });
-    if (manualTrial) {
+    let tirceAuthorization: string | null = null;
+    if (pinnedTirce) {
+      // Tirce is a real shop. This configuration is a manual SuperAdmin
+      // test only; never grant staff access or hook its real order/booking events.
       const user = auth?.data.user?.id;
       if (!user || user !== process.env.SUPERADMIN_AUTH_USER_ID?.trim().toLowerCase()) return res.status(403).end();
-      const shop = await db.from('stores').select('id').eq('slug', TIRCE_TRIAL_SLUG).eq('id', body.tenant)
-        .in('status', ['activo','prueba']).maybeSingle();
-      if (shop.error) throw shop.error;
-      if (!shop.data) return res.status(403).end();
+      const [shop, global] = await Promise.all([
+        db.from('stores').select('id').eq('slug', TIRCE_TRIAL_SLUG).eq('id', tircePilot)
+          .in('status', ['activo','prueba']).maybeSingle(),
+        db.from('store_users').select('tenant_id').eq('user_id', user).eq('role','superadmin')
+          .eq('is_active', true).order('tenant_id').limit(1).maybeSingle(),
+      ]);
+      if (shop.error || global.error) throw shop.error ?? global.error;
+      if (!shop.data || !global.data) return res.status(403).end();
+      tirceAuthorization = global.data.tenant_id;
+    }
+
+    if (manualTrial) {
+      const user = auth?.data.user?.id;
+      if (!user || !tirceAuthorization) return res.status(403).end();
       const sub = await db.from('panel_push_subscriptions').select('id,endpoint,p256dh,auth_secret,member_tenant_id')
-        .eq('id', trialDevice).eq('tenant_id', pilotTenant).eq('endpoint', body.endpoint).eq('user_id', user).maybeSingle();
+        .eq('tenant_id', tircePilot).eq('endpoint', body.endpoint).eq('user_id', user)
+        .eq('member_tenant_id', tirceAuthorization).maybeSingle();
       if (sub.error) throw sub.error;
-      if (!sub.data) return res.status(404).json({ error: 'Este navegador no está inscrito en el Laboratorio.' });
+      if (!sub.data) return res.status(404).json({ error: 'Activá Web Push en Tirce desde este navegador.' });
       const s = sub.data;
       const globalRole = async () => db.from('store_users').select('id').eq('tenant_id', s.member_tenant_id)
         .eq('user_id', user).eq('role', 'superadmin').eq('is_active', true).maybeSingle();
       const approved = await globalRole();
       if (approved.error) throw approved.error;
       if (!approved.data) return res.status(403).end();
-      // A single-attempt marker tied to the existing Lab device. It never
+      // A single-attempt marker tied to the selected Tirce device. It never
       // creates an order or enters the dispatcher (its lease never falls due
       // before expiry). The existing UNIQUE constraint prevents double-clicks.
       const marker = await db.from('panel_push_jobs').insert({
@@ -122,14 +137,14 @@ export default async function handler(req: any, res: any) {
       await new Promise(resolve => setTimeout(resolve, TIRCE_TRIAL_DELAY));
       const [stillApproved, stillSubscribed] = await Promise.all([
         globalRole(),
-        db.from('panel_push_subscriptions').select('id').eq('id', s.id).eq('tenant_id', pilotTenant)
+        db.from('panel_push_subscriptions').select('id').eq('id', s.id).eq('tenant_id', tircePilot)
           .eq('user_id', user).eq('endpoint', s.endpoint).maybeSingle(),
       ]);
       if (stillApproved.error || stillSubscribed.error) throw stillApproved.error ?? stillSubscribed.error;
       if (!stillApproved.data || !stillSubscribed.data) return res.status(403).end();
       try {
         await sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_secret } },
-          JSON.stringify({ kind: 'tirce-trial', tenant: shop.data.id, tag: marker.data.id }), {
+          JSON.stringify({ kind: 'tirce-trial', tenant: tircePilot, tag: marker.data.id }), {
             vapidDetails: { subject, publicKey, privateKey }, TTL: 90, timeout: 4500,
             topic: marker.data.id.replaceAll('-', ''),
           });
@@ -184,7 +199,7 @@ export default async function handler(req: any, res: any) {
     if (!['status', 'enable', 'disable'].includes(body.action)) return res.status(400).end();
     const user = auth?.data.user?.id;
     if (!user) return res.status(401).end();
-    const memberTenant = body.action === 'disable' ? null : await verifiedMembership(body.tenant, user);
+    const memberTenant = body.action === 'disable' ? null : tirceAuthorization || await verifiedMembership(body.tenant, user);
     if (body.action !== 'disable' && !memberTenant) return res.status(403).end();
     if (body.action === 'status' && body.endpoint == null) return res.status(200).json({ enabled: false, publicKey });
     if (!allowedEndpoint(body.endpoint)) return res.status(400).end();

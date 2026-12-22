@@ -55,7 +55,7 @@ import { StoreAdminEstadisticas } from './storeadmin/StoreAdminEstadisticas';
 import { StoreSubscription } from './SubscriptionLedger';
 import { ThemeToggle } from './ThemeToggle';
 import { PANEL_PUSH_PILOT_SLUG } from '../lib/panelPushPilot';
-import { isTirceTrialOpen, TIRCE_TRIAL_SLUG } from '../lib/panelTirceTrial';
+import { TIRCE_TRIAL_SLUG } from '../lib/panelTirceTrial';
 import { TircePushTrial } from './storeadmin/TircePushTrial';
 import { StoreWebPush } from './storeadmin/StoreWebPush';
 import { StoreAlertSound } from './storeadmin/StoreAlertSound';
@@ -573,10 +573,10 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
             {user.id && (user.profile === 'superadmin' || (user.profile === 'store_admin' && user.tenantId === currentStore.id)) && (
               <><StoreAlertSound key={'sound/' + user.id + '/' + currentStore.id} accountId={user.id} tenantId={currentStore.id} agenda={hasAgenda} />
-                {currentStore.slug === PANEL_PUSH_PILOT_SLUG && <StoreWebPush key={'push/' + user.id + '/' + currentStore.id} tenantId={currentStore.id} configured={import.meta.env.VITE_PANEL_PUSH_UI === '1'} />}</>
+                {(currentStore.slug === PANEL_PUSH_PILOT_SLUG || (user.profile === 'superadmin' && currentStore.slug === TIRCE_TRIAL_SLUG && import.meta.env.VITE_PANEL_PUSH_TIRCE_PILOT === '1')) && <StoreWebPush key={'push/' + user.id + '/' + currentStore.id} tenantId={currentStore.id} configured={import.meta.env.VITE_PANEL_PUSH_UI === '1'} />}</>
             )}
             {user.profile === 'superadmin' && currentStore.slug === TIRCE_TRIAL_SLUG &&
-              isTirceTrialOpen(import.meta.env.VITE_TIRCE_PUSH_TRIAL_WINDOW) && <TircePushTrial tenant={currentStore.id} />}
+              import.meta.env.VITE_PANEL_PUSH_TIRCE_PILOT === '1' && <TircePushTrial tenant={currentStore.id} />}
             <ThemeToggle />
           </div>
         </header>
