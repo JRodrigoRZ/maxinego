@@ -1,4 +1,4 @@
-import { whatsappNumber } from '../../lib/orderContact';
+import { appointmentWhatsApp } from '../../lib/appointmentWhatsApp';
 import { staffForService } from '../../lib/serviceAssignments';
 import { productPricing } from '../../lib/productPricing';
 import { appointmentEmail } from '../../lib/appointmentReceipt';
@@ -7,7 +7,7 @@ import { BuyerAccess } from './BuyerAccess';
 import { recordTraffic } from '../../lib/storeTraffic';
 import React, { useState, useEffect } from 'react';
 import { useBookingClock } from '../../lib/useBookingClock';
-import { bookingDateLabel, isFutureSlot, validBookingDate } from '../../lib/bookingTime';
+import { isFutureSlot, validBookingDate } from '../../lib/bookingTime';
 import {
   Calendar,
   Clock,
@@ -302,48 +302,19 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
     setIsSubmitted(true);
   };
 
-  const cleanWhatsapp = whatsappNumber(storeWhatsapp);
-
-  const formatEndTime = (startTimeStr: string, durationMin: number) => {
-    const [h, m] = startTimeStr.split(':').map(Number);
-    const startM = (isNaN(h) ? 0 : h) * 60 + (isNaN(m) ? 0 : m);
-    const endM = startM + durationMin;
-    const endH = Math.floor(endM / 60);
-    const endMin = endM % 60;
-    return `${String(endH).padStart(2, '0')}:${String(endMin).padStart(2, '0')}`;
-  };
-
   if (isSubmitted && submittedAppointment) {
-    const apptDuration = submittedAppointment.durationMinutes || serviceDuration;
-    const endTime = formatEndTime(submittedAppointment.time, apptDuration);
-
-    const waText = `¡Hola *${storeName}*! 👋 Acabo de solicitar una cita para un servicio:
-
-💆 *SERVICIO:* ${submittedAppointment.serviceName} (${apptDuration} min)
-👤 *PROFESIONAL:* ${submittedAppointment.professionalName}
-📅 *FECHA:* ${bookingDateLabel(submittedAppointment.date)}
-⏰ *HORA SOLICITADA:* ${submittedAppointment.time} a ${endTime} (hora de Bolivia)
-
-👤 *DATOS DEL CLIENTE:*
-Nombre: ${submittedAppointment.customerName}
-Teléfono: ${submittedAppointment.customerPhone}
-${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
-⚠️ _Comprendo que la cita se encuentra *pendiente de confirmación* por el profesional. Quedo atento a su respuesta para confirmar._ Muchas gracias.`;
-
-    const waUrl = cleanWhatsapp
-      ? `https://wa.me/${cleanWhatsapp}?text=${encodeURIComponent(waText)}`
-      : null;
+    const waUrl = appointmentWhatsApp(storeWhatsapp, submittedAppointment);
 
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-200">
-        <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 p-6 sm:p-8 shadow-2xl space-y-6 text-center">
+        <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 p-6 sm:p-8 shadow-2xl space-y-6 text-center">
           <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-8 h-8" />
           </div>
 
           <div className="space-y-2">
             <h2 className="text-xl sm:text-2xl font-bold text-stone-900 dark:text-white">
-              ¡Solicitud de Cita Enviada!
+              ¡Solicitud de cita registrada!
             </h2>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-xs font-semibold">
               <AlertCircle className="w-3.5 h-3.5" />
@@ -373,11 +344,15 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
           </div>
 
           <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
-            El profesional revisará su disponibilidad y confirmará o coordinará la cita directamente a través de WhatsApp.
+            Tu solicitud ya está guardada en el panel del comercio. El profesional aún debe confirmarla.
           </p>
 
           <div className="space-y-2 pt-2">
-            {waUrl && (
+            {waUrl ? (
+              <>
+                <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+                  Si querés, avisá por WhatsApp al comercio para coordinar tu cita. Se abrirá un mensaje listo para revisar. No se crea otra solicitud.
+                </p>
               <a
                 href={waUrl}
                 target="_blank"
@@ -385,8 +360,13 @@ ${submittedAppointment.notes ? `Notas: ${submittedAppointment.notes}\n` : ''}
                 className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <MessageCircle className="w-4 h-4" />
-                <span>Enviar Solicitud por WhatsApp al Comercio</span>
+                <span>Avisar por WhatsApp</span>
               </a>
+              </>
+            ) : (
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                El comercio no tiene un WhatsApp público disponible. Tu solicitud está registrada y no hace falta volver a enviarla.
+              </p>
             )}
 
             <button
