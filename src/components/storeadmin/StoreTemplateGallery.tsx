@@ -418,6 +418,8 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
 
   const industry = getIndustryFromStore(store);
   const industryTemplates = getIndustryTemplates(industry);
+  const basicModels = industryTemplates.filter(t => isTemplateAllowedForPlan(t.id, 'basic', industry)).length;
+  const proModels = industryTemplates.filter(t => isTemplateAllowedForPlan(t.id, 'pro', industry)).length;
 
   const activeTemplateId = resolveStoreTemplate(store, appearance);
   const activeSpecialTemplate = getTemplateDefinition(activeTemplateId);
@@ -680,14 +682,14 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
           <div className="space-y-1">
             <p className="font-bold">Tu tienda utiliza el diseño oficial aprobado para el Plan FREE.</p>
             <p className="leading-relaxed">
-              Puedes previsualizar los modelos preparados para tu rubro a continuación. Para activar cualquiera de ellos en tu tienda pública, actualiza a <strong>Plan Basic</strong> (2 modelos) o <strong>Plan Pro</strong> (los 4 modelos).
+              Puedes previsualizar los modelos preparados para tu rubro a continuación. Para activar cualquiera de ellos en tu tienda pública, actualiza a <strong>Plan Basic</strong> ({basicModels} modelos) o <strong>Plan Pro</strong> (los {proModels} modelos).
             </p>
           </div>
         </div>
       ) : isBasic ? (
-        <div className="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 text-blue-950 dark:bg-blue-950/30 dark:border-blue-500/30 dark:text-blue-200 text-xs flex items-center justify-between gap-3 shadow-2xs">
+        <div className="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 text-blue-950 dark:bg-blue-950/30 dark:border-blue-500/30 dark:text-blue-200 text-xs flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 shadow-2xs">
           <span>
-            En <strong>Plan Basic</strong> tienes acceso a los <strong>2 modelos base</strong> de {industryTemplates[0]?.industryLabel}. Los 2 modelos adicionales están reservados para <strong>Plan Pro</strong>.
+            En <strong>Plan Basic</strong> tienes acceso a los <strong>{basicModels} modelos base</strong> de {industryTemplates[0]?.industryLabel}. Los {proModels - basicModels} modelos adicionales están reservados para <strong>Plan Pro</strong>.
           </span>
           <button
             type="button"
@@ -701,12 +703,12 @@ export const StoreTemplateGallery: React.FC<StoreTemplateGalleryProps> = ({
         <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-emerald-950 dark:bg-emerald-950/30 dark:border-emerald-500/30 dark:text-emerald-200 text-xs flex items-center gap-2 shadow-2xs">
           <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>
-            <strong>Plan Pro:</strong> Tienes acceso libre a los <strong>4 modelos especiales</strong> preparados para {industryTemplates[0]?.industryLabel}.
+            <strong>Plan Pro:</strong> Tienes acceso libre a los <strong>{proModels} modelos especiales</strong> preparados para {industryTemplates[0]?.industryLabel}.
           </span>
         </div>
       )}
 
-      {/* Galería de los 4 modelos de su rubro */}
+      {/* Galería de modelos de su rubro */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {industryTemplates.map((template) => {
           const isCurrentActive = activeTemplateId === template.id;

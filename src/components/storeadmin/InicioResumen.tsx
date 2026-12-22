@@ -2,6 +2,7 @@ import React, { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, CalendarDays, ChartNoAxesCombined, Package, ShoppingBag, Store as StoreIcon } from 'lucide-react';
 import type { Store, StoreAdminTab } from '../../types';
 import { useStoreOrders } from './useStoreOrders';
+import { orderGroupIncludes } from '../../lib/adminMobileLists';
 import { bookingDateLabel } from '../../lib/bookingTime';
 import { fetchAdminAgendaSummary, type AdminAgendaSummary } from '../../lib/adminAgendaSummary';
 
@@ -61,9 +62,9 @@ function AgendaQueue({ tenantId, open }: { tenantId: string; open: () => void })
 export const InicioResumen: React.FC<Props> = ({ store, onNavigateTab }) => {
   const { orders, isLoading, loadError, retry } = useStoreOrders(store.id);
   const hasAgenda = store.store_type === 'servicios';
-  const showOrders = !hasAgenda || orders.length > 0;
-  const awaiting = orders.filter(order => order.status === 'pendiente' || order.status === 'recibido' || order.status === 'pagado').length;
-  const preparing = orders.filter(order => order.status === 'en_preparacion').length;
+  const showOrders = !hasAgenda || orders.length > 0 || !!loadError;
+  const awaiting = orders.filter(order => orderGroupIncludes('attention', order.status)).length;
+  const inProgress = orders.filter(order => orderGroupIncludes('progress', order.status)).length;
   const catalog = adminCatalogLabel(store.store_type);
 
   return <div className="space-y-4">
@@ -76,7 +77,7 @@ export const InicioResumen: React.FC<Props> = ({ store, onNavigateTab }) => {
       {showOrders && <Queue label="Pedidos" button="Ver pedidos" open={() => onNavigateTab('pedidos')} kind="orders">
         {loadError ? <div className={meta}><p role="alert">No se pudieron consultar los pedidos.</p><button type="button" className="min-h-11 underline" onClick={retry}>Reintentar pedidos</button></div>
           : isLoading ? <p role="status" className={meta}>Consultando los pedidos…</p>
-          : <dl><Metric label="Por atender">{awaiting}</Metric><Metric label="En preparación">{preparing}</Metric></dl>}
+          : <dl><Metric label="Por atender">{awaiting}</Metric><Metric label="En proceso">{inProgress}</Metric></dl>}
       </Queue>}
     </div>
     <section aria-label="Accesos rápidos">

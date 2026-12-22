@@ -5164,13 +5164,18 @@ export async function deleteStorePromotion(
 // ----------------------------------------------------------------------------
 // 12. Estadísticas medidas en Supabase con la sesión del comercio.
 // ----------------------------------------------------------------------------
-export async function getStoreStatistics(tenantId: string): Promise<StoreStatistics> {
+export async function getStoreStatistics(tenantId: string, signal?: AbortSignal): Promise<StoreStatistics> {
   if (!isValidUUID(tenantId)) throw new Error('Tienda no válida.');
-  const { data, error } = await supabase.rpc('store_analytics', { p_tenant_id: tenantId });
+  const query = supabase.rpc('store_analytics', { p_tenant_id: tenantId });
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
+  signal?.throwIfAborted();
   const count = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
   if (error || !data || ![data.todayVisits, data.last7DaysVisits, data.last30DaysVisits, data.convertedVisits,
       data.totalOrders, data.completedOrders, data.appointments].every(count) ||
-      !Number.isFinite(data.completedAmount) || data.convertedVisits > data.last30DaysVisits ||
+      !Number.isFinite(data.completedAmount) || data.completedAmount < 0 ||
+      data.todayVisits > data.last7DaysVisits || data.last7DaysVisits > data.last30DaysVisits ||
+      data.completedOrders > data.totalOrders || (!data.completedOrders && data.completedAmount !== 0) ||
+      data.convertedVisits > data.last30DaysVisits ||
       !Array.isArray(data.mostViewedProducts) || data.mostViewedProducts.some((p: any) =>
         !p?.id || typeof p.name !== 'string' || !count(p.views) || p.views > data.last30DaysVisits)) {
     throw new Error('No se pudieron verificar las estadísticas.');
