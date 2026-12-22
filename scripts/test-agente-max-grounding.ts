@@ -20,7 +20,7 @@ test('Consultas informativas no son operaciones ni divulgan información de cobr
 });
 test('API: menú y precios por tenant, pagos leídos del comercio, sin depender de Gemini ni escribir datos',async t=>{
  const stores:any={
-  [a]:{id:a,name:'Restaurante A',slug:'restaurante-a',status:'activo',plan_id:'pro',store_type:'restaurante',payment_settings:{qrSimple:true,qrImageUrl:hidden,bankTransfer:true,cashOnDelivery:false},shipping:{offersShipping:true,shippingType:'fixed',fixedCost:10,minOrderAmount:100,minDeliveryAmount:20,maxOrderAmount:0,availableDays:['Lunes'],availableHours:'11:00 a 20:00'}},
+  [a]:{id:a,name:'Restaurante A',slug:'restaurante-a',status:'activo',plan_id:'pro',store_type:'restaurante',profile:{location:{isConfigured:true,query:'-17.78,-63.18',latitude:-17.78,longitude:-63.18,displayAddress:'Calle ficticia'}} ,payment_settings:{qrSimple:true,qrImageUrl:hidden,bankTransfer:true,cashOnDelivery:false},shipping:{offersShipping:true,shippingType:'fixed',fixedCost:10,minOrderAmount:100,minDeliveryAmount:20,maxOrderAmount:0,availableDays:['Lunes'],availableHours:'11:00 a 20:00'}},
   [b]:{id:b,name:'Servicios B',slug:'servicios-b',status:'activo',plan_id:'pro',store_type:'servicios',payment_settings:{qrSimple:false,bankTransfer:false,cashOnDelivery:false}}
  };
  const products:any={
@@ -45,6 +45,8 @@ test('API: menú y precios por tenant, pagos leídos del comercio, sin depender 
  delete process.env.GEMINI_API_KEY;
  delete process.env.GOOGLE_API_KEY;
  let r=await ask(a,'¿Cuál es el menú disponible?');assert.match(r.reply,/Pollito crunch — Bs\. 25/);assert.match(r.reply,/Tuna — Bs\. 28/);assert.match(r.reply,/Bandejas/);assert.doesNotMatch(r.reply,/Valoración nutricional/);
+ r=await ask(a,'¿Cuál es la ubicación?');assert.equal(r.location.query,'-17.78,-63.18');assert.equal(r.location.address,'Calle ficticia');assert.match(r.reply,/ubicación publicada/);assert.equal(r.action,undefined);
+ r=await ask(b,'¿Dónde están?');assert.equal(r.location,undefined);assert.match(r.reply,/Todavía no tenemos una ubicación publicada/);
  r=await ask(a,'¿Cuánto cuesta Pollito crunch?');assert.match(r.reply,/Pollito crunch — Bs\. 25/);assert.doesNotMatch(r.reply,/Tuna/);assert.deepEqual(r.choices,[{id:'p1',name:'Pollito crunch'}]);
  r=await ask(a,'Quiero pedir Tuna');assert.match(r.reply,/Tuna — Bs\. 28/);assert.deepEqual(r.choices,[{id:'p2',name:'Tuna'}]);
  r=await ask(a,'¿Cuáles son los métodos de pago?');assert.match(r.reply,/QR, transferencia bancaria/);assert.equal(r.action,undefined);assert.doesNotMatch(r.reply,/efectivo|private\.invalid|untrusted\.invalid/);

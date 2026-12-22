@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {ChatQrPreview} from './ChatQrPreview';
+import {ChatLocationCard} from './ChatLocationCard';
+import {chatLocation,type ChatLocation} from '../../lib/chatLocation';
 import {
   MessageCircle,
   X,
@@ -22,6 +24,7 @@ export interface ChatMessage {
   choices?: {id:string;name:string}[];
   action?: 'checkout' | 'booking';
   previewQR?: boolean;
+  location?: ChatLocation;
 }
 
 interface ChatWidgetProps {
@@ -40,18 +43,39 @@ interface ChatWidgetProps {
 }
 
 
-const RenderMessageContent: React.FC<{ content: string; isUser: boolean }> = ({
-  content,
-  isUser,
+type ArticleChoice={id:string;name:string};
+function lineChoice(line:string,choices:ArticleChoice[]) {
+  const text=line.trim().replace(/^•\s*/, '').replace(/^\*\*([^*]+)\*\*/, '$1');
+  return choices.find(c=>text.startsWith(c.name+' — ')||text.startsWith(c.name+' · '));
+}
+const RenderMessageContent: React.FC<{ content:string; isUser:boolean; choices?:ArticleChoice[]; onChoose?:(id:string)=>void; onCatalog:()=>void; busy:boolean }> = ({
+  content,isUser,choices=[],onChoose,onCatalog,busy,
 }) => {
-  if (isUser) {
-    return <span>{content}</span>;
-  }
-
-  return <div className="space-y-1">{renderTextWithLinks(content, 'answer')}</div>;
+  const [limit,setLimit]=useState(6);
+  if (isUser) return <span>{content}</span>;
+  const lines=content.split('\n');
+  const matches=lines.map(line=>lineChoice(line,choices));
+  const matched=matches.filter(Boolean).length;
+  const remaining=choices.filter(c=>!matches.some(m=>m?.id===c.id));
+  let ordinal=0;
+  return <div className="space-y-1">
+    {lines.map((line,i)=>{
+      const choice=matches[i];
+      if(choice&&onChoose){
+        if(++ordinal>limit)return null;
+        return <button key={i} type="button" aria-label={'Ver detalle de '+choice.name} disabled={busy} onClick={()=>onChoose(choice.id)} className="block w-full min-h-9 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-left text-[11px] font-medium leading-snug text-stone-800 hover:border-blue-500 disabled:opacity-50 dark:border-stone-600 dark:bg-stone-900 dark:text-stone-100">{renderFormattedInline(line.replace(/^•\s*/,''),'article-'+i)}</button>;
+      }
+      // No mostrar un encabezado de categoría cuyos artículos están aún plegados.
+      if(onChoose&&ordinal>=limit&&/^\*\*[^*]+\*\*$/.test(line.trim())&&matches[i+1])return null;
+      if(!line.trim())return <div key={i} className="h-1"/>;
+      return <div key={i}>{renderTextWithLinks(line,'answer-'+i,onCatalog,busy)}</div>;
+    })}
+    {onChoose&&matched>limit&&<button type="button" disabled={busy} onClick={()=>setLimit(n=>n+6)} className="min-h-10 w-full rounded-lg border border-blue-400 font-semibold text-blue-700 dark:text-blue-300">Ver más del catálogo ({matched-limit})</button>}
+    {onChoose&&remaining.length>0&&remaining.length<=3&&<div className="flex flex-wrap gap-1.5">{remaining.map(c=><button type="button" key={c.id} aria-label={'Ver detalle de '+c.name} disabled={busy} onClick={()=>onChoose(c.id)} className="min-h-10 max-w-full rounded-full border border-stone-300 px-3 py-1 text-left text-[11px] font-semibold dark:border-stone-600">{c.name}</button>)}</div>}
+  </div>;
 };
 
-function renderTextWithLinks(text: string, keyPrefix: string): React.ReactNode {
+function renderTextWithLinks(text: string, keyPrefix: string,onCatalog:()=>void,busy:boolean): React.ReactNode {
   const linkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)|(https?:\/\/[^\s\)]+)/g;
   const elements: React.ReactNode[] = [];
   let lastIdx = 0;
@@ -64,6 +88,14 @@ function renderTextWithLinks(text: string, keyPrefix: string): React.ReactNode {
     const label = linkMatch[1] || (linkMatch[3]?.includes('wa.me') ? '👉 Enviar pedido por WhatsApp' : linkMatch[3]);
     const url = linkMatch[2] || linkMatch[3];
     const isWhatsApp = url.includes('wa.me') || url.includes('whatsapp.com');
+    // Los enlaces de catálogo son una acción del chat actual, no otra pestaña.
+    let internalCatalog=false;
+    try {const u=new URL(url);internalCatalog=u.protocol==='https:'&&['www.maxinego.app','maxinego.app'].includes(u.hostname)&&u.pathname.startsWith('/tienda/');}catch{}
+    if(internalCatalog){
+      elements.push(<button key={'catalog-'+keyPrefix+'-'+linkMatch.index} type="button" disabled={busy} onClick={onCatalog} className="inline-flex min-h-9 items-center rounded-lg px-2 text-blue-700 underline font-semibold dark:text-blue-200">Ver catálogo aquí</button>);
+      lastIdx=linkRegex.lastIndex;continue;
+    }
+
 
     elements.push(
       <a
@@ -134,6 +166,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
   const [actionBusy,setActionBusy]=useState(false);
   const [actionNotice,setActionNotice]=useState('');
   const actionLock=useRef(false);
+  const previousCartCount=useRef(cartCount);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -152,6 +185,16 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
       ]);
     }
   }, [storeName, messages.length]);
+
+  // Después de usar el detalle original, el cliente vuelve al mismo chat.
+  // El contador proviene del carrito real; no implica que un pedido fue registrado.
+  useEffect(()=>{
+    const before=previousCartCount.current;
+    previousCartCount.current=cartCount;
+    if(isOpen&&cartCount>before){
+      setMessages(prev=>[...prev,{id:'cart-'+Date.now(),role:'assistant',timestamp:new Date(),content:'¡Listo! Tu carrito tiene '+cartCount+' '+(cartCount===1?'artículo':'artículos')+'. ¿Querés elegir algo más o revisamos tu pedido?',action:'checkout'}]);
+    }
+  },[cartCount,isOpen]);
 
   // Desplazar automáticamente hacia abajo al recibir nuevos mensajes
   const scrollToBottom = () => {
@@ -255,7 +298,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         id: `bot-${Date.now()}`,
         role: 'assistant',
         retryQuery: data.retry === true ? text : undefined,
-        choices, previewQR:data.previewQR===true, action:data.action==='checkout'||data.action==='booking'?data.action:undefined,
+        choices, location:chatLocation({location:{...data.location,isConfigured:!!data.location,displayAddress:data.location?.address,referenceNotes:data.location?.reference}})??undefined, previewQR:data.previewQR===true, action:data.action==='checkout'||data.action==='booking'?data.action:undefined,
         content: data.reply || 'Disculpa, no pude procesar la consulta.',
         timestamp: new Date(),
       };
@@ -319,8 +362,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
     if(!onSelectArticle||actionLock.current)return;
     actionLock.current=true;setActionBusy(true);setActionNotice('');
     try {
-      if(await onSelectArticle(id))setIsOpen(false);
-      else setActionNotice('No pude verificar este artículo. Consulta nuevamente el catálogo.');
+      if(!await onSelectArticle(id)) setActionNotice('No pude verificar este artículo. Consulta nuevamente el catálogo.');
     } catch {setActionNotice('No pude verificar este artículo. Inténtalo de nuevo.');}
     finally {actionLock.current=false;setActionBusy(false);}
   }
@@ -459,11 +501,9 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
                         : 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 rounded-tl-xs border border-stone-200/80 dark:border-stone-700/60'
                     }`}
                   >
-                    <RenderMessageContent content={msg.content} isUser={isUser} />
+                    <RenderMessageContent content={msg.content} isUser={isUser} choices={msg.choices} onChoose={onSelectArticle?id=>void chooseArticle(id):undefined} onCatalog={()=>void handleSendMessage(getSuggestions()[0])} busy={actionBusy||isLoading}/>
+                    {!isUser&&msg.location&&<ChatLocationCard location={msg.location} storeName={storeName}/>}
                     {!isUser&&msg.previewQR&&msg.id===messages[messages.length-1]?.id&&<ChatQrPreview tenantId={storeId} storeName={storeName} services={storeType==='servicios'} onReady={scrollToBottom}/>}
-                    {!isUser&&onSelectArticle&&!!msg.choices?.length&&msg.choices.length<=3&&<div className="mt-2 flex flex-wrap gap-1.5">
-                      {msg.choices.map(choice=><button type="button" key={choice.id} aria-label={'Ver detalle de '+choice.name} disabled={actionBusy} onClick={()=>void chooseArticle(choice.id)} className="min-h-10 max-w-full rounded-full border border-stone-300 px-3 py-1 text-left text-[11px] font-semibold text-stone-700 dark:border-stone-600 dark:text-stone-200">{choice.name} ↗</button>)}
-                    </div>}
                     {!isUser&&msg.action==='checkout'&&onReviewOrder&&<button type="button" disabled={actionBusy} onClick={reviewOrder} className="mt-2 min-h-11 rounded-full border border-blue-500 px-3 text-xs font-semibold text-blue-700 dark:text-blue-200">Revisar pedido y pagar</button>}
                     {!isUser&&msg.action==='booking'&&onBook&&<button type="button" disabled={actionBusy} onClick={openBooking} className="mt-2 min-h-11 rounded-full border border-blue-500 px-3 text-xs font-semibold text-blue-700 dark:text-blue-200">Ir a reservar cita</button>}
                       {msg.retryQuery && (

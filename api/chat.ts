@@ -1,3 +1,4 @@
+import {chatLocation,locationQuestion} from '../src/lib/chatLocation.js';
 import { canUseAgenteMax } from '../src/lib/agenteMaxAccess.js';
 import { readPages } from '../src/lib/readPages.js';
 import { whatsappNumber } from '../src/lib/orderContact.js';
@@ -171,6 +172,15 @@ export default async function handler(req: any, res: any) {
     const explicitPay=/\b(?:quiero|deseo|necesito|voy a) (?:pagar|cancelar)\b/.test(normalizedMessage);
     const methods=isPayment?paymentAvailability(store.payment_settings,servicesStore,'',userMessage,store.name):'';
     const previewQR=canPreviewQR(store.payment_settings,userMessage);
+    if(locationQuestion(userMessage)&&!isDelivery&&!isPayment&&!isCatalog&&!isPrice) {
+      const location=chatLocation(store.profile);
+      const address=cleanChatText(store.profile?.address,200);
+      const name=cleanChatText(store.name,80)||'el comercio';
+      return res.status(200).json({success:true,reply:location
+        ? '¡Claro! 📍 Esta es la ubicación publicada de '+name+'. Podés abrirla en Google Maps para ver cómo llegar.'
+        : address?'La dirección publicada de '+name+' es '+address+'. Por ahora no tenemos un pin de Google Maps configurado. Consultá con el comercio para confirmar cómo llegar.'
+          :'Todavía no tenemos una ubicación publicada de '+name+'. Consultá directamente con el comercio para que te indique cómo llegar.',location:location??undefined});
+    }
     if(paymentProofQuestion(userMessage))return res.status(200).json({success:true,reply:servicesStore
       ?'Gracias por avisarme. El profesional debe verificar tu comprobante y confirmar tu cita; yo no puedo confirmar el pago.'
       :'¡Gracias por avisarme! Si ya pagaste, no repitas el pago. Abrí la confirmación de tu pedido y enviá el comprobante por WhatsApp al comercio para que lo revise. Yo no puedo verificar pagos.'});
