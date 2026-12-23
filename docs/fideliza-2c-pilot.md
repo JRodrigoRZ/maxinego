@@ -1,0 +1,11 @@
+# Fideliza 2C — operaciones registradas
+Piloto restringido al UUID del Laboratorio. No activa otras tiendas ni modifica pedidos, pagos, agenda, citas, contactos o planes. No hace backfill ni crea operaciones. Se requiere programa activo, tarjeta vigente, opt-in de 2A y verificación presencial del titular.
+
+- Pedido: el servidor verifica tenant, estado completado, fecha de creación no futura e identidad de la ficha. Si existe customer_id, exige la misma cuenta; si no, exige la huella del nombre, teléfono y correo declarado normalizados (no teléfono solamente). La coincidencia declarada NO autentica al titular; el administrador confirma su identidad.
+- Servicio: no existe estado de asistencia en la agenda. Solo se ofrece cita confirmada pasada; el servidor exige que termine el turno (fecha y hora de Bolivia + duración) y que el administrador confirme asistencia y realización. No contabiliza una cita confirmada por sí sola.
+- Sello: uno por UUID de tipo pedido/cita y comercio. El libro existente guarda referencia de origen reservada LAB-OP-ORDER-/LAB-OP-APPT-, actor, fecha e intento. El cliente envía el UUID, nunca decide el estado ni el saldo; el servidor toma bloqueo del programa, tarjeta y fila de origen. Reintento idempotente.
+- Simulación 2B: sigue disponible, pero la tarjeta fija su origen al primer sello y no mezcla referencias manuales con operaciones registradas.
+- Si cambia o desaparece la operación acreditada, el saldo queda en revisión y no se permite un nuevo canje. No borra el movimiento ni revierte un premio entregado. Antes de ampliar a tiendas reales se requiere flujo de ajuste/conciliación, soporte de cambios posteriores al canje, conservación/borrado y respaldo restaurable.
+- No hay acreditación automática ni cambios de estado de agenda; es una confirmación explícita en Fideliza. Se conserva el manejo de QR y canjes de 2A/2B.
+- Pruebas: PostgreSQL local con fixtures sintéticas y pruebas de UI aisladas en 390/1280; no insertar registros en tiendas reales. El Laboratorio no tiene pedidos ni citas al preparar la etapa.
+- Reversión: restaurar la versión previa de frontend y conservar movimientos; NO retirar la protección o reactivar el canje de saldos en revisión. El RPC sigue tolerando los payloads de 2B, que no pueden generar referencias reservadas.
