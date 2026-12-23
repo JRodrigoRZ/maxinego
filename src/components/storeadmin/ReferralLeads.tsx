@@ -30,7 +30,7 @@ export function ReferralLeadsView({actions}:{actions:Actions}){
  const selected=review?.lead,leads=data?.leads??[],valid=leads.filter(x=>x.status==='validated').length,pend=leads.filter(x=>x.status==='pending').length;
  return <div className="space-y-4 min-w-0">
  <header className="flex justify-between gap-3 items-start"><div><h2 className="text-xl sm:text-2xl font-bold">Seguimiento de referidos</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Solicitudes, pagos y activaciones ficticios del piloto 3B.</p></div><button className={button} aria-label="Actualizar seguimiento" disabled={busy} onClick={()=>run(s=>current.current.read(s),'',true)}><RefreshCw className="size-4"/></button></header>
- <p className="rounded-xl border border-amber-300/70 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/25 text-amber-900 dark:text-amber-200 text-sm p-3">Solo Laboratorio. Los comercios y los pagos son ejemplos. No se modifican tiendas, suscripciones ni vencimientos. Los beneficios todavía no se generan.</p>
+ <p className="rounded-xl border border-amber-300/70 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/25 text-amber-900 dark:text-amber-200 text-sm p-3">Solo Laboratorio. Los comercios y los pagos son ejemplos. No se modifican tiendas, suscripciones ni vencimientos. Los créditos solo se emiten desde Mis beneficios.</p>
  {busy&&<p role="status" className="text-sm">Verificando seguimiento…</p>}
  {error&&<p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
  {message&&<p role="status" className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">{message}</p>}
@@ -56,7 +56,7 @@ export function ReferralLeadsView({actions}:{actions:Actions}){
  </article>)}
  {leads.filter(l=>filter==='all'||l.status===filter).length===0&&<p className="text-sm text-slate-500 dark:text-slate-400">No hay solicitudes en este estado.</p>}
  </section>
- <section className={box+' flex gap-3 items-start'}><CheckCircle className="size-5 text-emerald-500 shrink-0"/><div><h3 className="font-bold">Progreso del piloto</h3><p className="text-sm text-slate-500 dark:text-slate-400">Altas ficticias válidas: {valid}. Grupos de tres preparados: {Math.floor(valid/3)}. La etapa 3C implementará los créditos simulados; no hay meses otorgados ahora.</p></div></section>
+ <section className={box+' flex gap-3 items-start'}><CheckCircle className="size-5 text-emerald-500 shrink-0"/><div><h3 className="font-bold">Progreso del piloto</h3><p className="text-sm text-slate-500 dark:text-slate-400">Altas ficticias válidas: {valid}. Consultá el saldo y los grupos aún no acreditados en Mis beneficios.</p></div></section>
  </>}
  </div>
 }

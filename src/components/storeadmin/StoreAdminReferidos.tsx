@@ -4,6 +4,7 @@ import type {Store} from '../../types';
 import {referralInvitationUrl,type ReferralInvitation} from '../../lib/referralInvitation';
 import {getReferralInvitation} from '../../lib/referralInvitationService';
 
+const ReferralCredits=React.lazy(()=>import('./ReferralCredits').then(m=>({default:m.ReferralCredits})));
 const ReferralLeads=React.lazy(()=>import('./ReferralLeads').then(m=>({default:m.ReferralLeads})));
 
 const card='min-w-0 rounded-xl border border-slate-200 dark:border-[#263653] bg-slate-50 dark:bg-slate-900/50 p-4 sm:p-5';
@@ -36,10 +37,10 @@ export function ReferralInvitationView({actions}:{actions:Actions}){
     catch{setFeedback('Seleccioná el enlace en el campo y copialo manualmente.')}
  }
  return <div className="space-y-4 min-w-0">
- <header className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-xl sm:text-2xl font-bold">Mis referidos</h2><p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Tu invitación para recomendar MaxiNego a otros negocios.</p></div><span className="text-xs font-bold rounded-md bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-200 px-2 py-1">PILOTO 3B</span></header>
+ <header className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-xl sm:text-2xl font-bold">Mis referidos</h2><p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Tu invitación para recomendar MaxiNego a otros negocios.</p></div><span className="text-xs font-bold rounded-md bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-200 px-2 py-1">PILOTO 3C</span></header>
  <section className="rounded-xl bg-gradient-to-br from-[#172449] to-[#433177] text-white p-5 sm:p-6">
   <p className="text-sm text-indigo-100">Programa comercial de prueba</p><h3 className="text-2xl sm:text-3xl font-bold mt-2">Recomendá 3 negocios. Ganá 1 mes.</h3>
-  <p className="text-sm text-indigo-100 mt-3 max-w-xl">La regla aprobada para el prototipo contempla tres altas con pago y activación verificados. El piloto registra solicitudes ficticias; todavía no se otorgan beneficios.</p>
+  <p className="text-sm text-indigo-100 mt-3 max-w-xl">La regla aprobada para el prototipo contempla tres altas con pago y activación verificados. El piloto permite consolidar tres altas ficticias y emitir un mes de prueba desde Mis beneficios.</p>
  </section>
  <p className="rounded-xl border border-amber-300/70 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/25 text-amber-900 dark:text-amber-200 text-sm p-3">Exclusivo del Laboratorio. El enlace abre una solicitud ficticia sin datos personales, WhatsApp, pagos ni créditos.</p>
  <section className={card+' space-y-4'} aria-label="Invitación personal">
@@ -55,10 +56,10 @@ export function ReferralInvitationView({actions}:{actions:Actions}){
    </div>:<div className="space-y-3"><p className="text-sm text-slate-500 dark:text-slate-400">Todavía no hay un enlace de prueba emitido.</p>{confirm?<div className="rounded-lg border border-slate-300 dark:border-slate-700 p-3 space-y-3"><p className="text-sm">¿Crear la única invitación del Laboratorio? No activará el programa para otros negocios.</p><div className="flex flex-wrap gap-2"><button className={primary} onClick={()=>{if(canClick.current)load('issue')}}>Confirmar emisión de prueba</button><button className={btn} onClick={()=>setConfirm(false)}>Cancelar</button></div></div>:<button className={primary} onClick={()=>setConfirm(true)}><QrCode className="size-4"/>Generar enlace y QR</button>}</div>}
    {feedback&&<p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{feedback}</p>}
  </section>
- <section className={card}><h3 className="font-bold">Próximas etapas</h3><ul className="mt-3 space-y-2 text-sm text-slate-600 dark:text-slate-300"><li>Seguimiento de solicitudes y altas ficticias desde la pestaña Seguimiento.</li><li>Un mes bonificado por cada tres comercios válidos, sin duplicar altas.</li><li>Control y reportes desde SuperAdmin.</li></ul></section>
+ <section className={card}><h3 className="font-bold">Módulo en prueba</h3><ul className="mt-3 space-y-2 text-sm text-slate-600 dark:text-slate-300"><li>Seguimiento de solicitudes y altas ficticias desde la pestaña Seguimiento.</li><li>Un mes de prueba por cada tres altas ficticias, desde Mis beneficios.</li><li>Próxima etapa: control y reportes desde SuperAdmin.</li></ul></section>
  </div>
 }
 export function StoreAdminReferidos({store,userId}:{store:Store;userId:string}){
- const [tab,setTab]=useState<'invitation'|'leads'>('invitation');
- return <div className="space-y-4"><nav aria-label="Secciones de Referidos" className="flex flex-wrap gap-2">{([['invitation','Invitación'],['leads','Seguimiento']] as const).map(([value,label])=><button key={value} className={tab===value?primary:btn} aria-pressed={tab===value} onClick={()=>setTab(value)}>{label}</button>)}</nav>{tab==='invitation'?<ReferralInvitationView actions={{read:s=>getReferralInvitation(store.id,userId,'read',s),issue:s=>getReferralInvitation(store.id,userId,'issue',s)}}/>:<React.Suspense fallback={<p role="status">Cargando seguimiento…</p>}><ReferralLeads tenantId={store.id} userId={userId}/></React.Suspense>}</div>;
+ const [tab,setTab]=useState<'invitation'|'leads'|'credits'>('invitation');
+ return <div className="space-y-4"><nav aria-label="Secciones de Referidos" className="flex flex-wrap gap-2">{([['invitation','Invitación'],['leads','Seguimiento'],['credits','Mis beneficios']] as const).map(([value,label])=><button key={value} className={tab===value?primary:btn} aria-pressed={tab===value} onClick={()=>setTab(value)}>{label}</button>)}</nav>{tab==='invitation'?<ReferralInvitationView actions={{read:s=>getReferralInvitation(store.id,userId,'read',s),issue:s=>getReferralInvitation(store.id,userId,'issue',s)}}/>:tab==='leads'?<React.Suspense fallback={<p role="status">Cargando seguimiento…</p>}><ReferralLeads tenantId={store.id} userId={userId}/></React.Suspense>:<React.Suspense fallback={<p role="status">Cargando beneficios…</p>}><ReferralCredits tenantId={store.id} userId={userId}/></React.Suspense>}</div>;
 }

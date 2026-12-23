@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {verifyReferralCredits,validateCreditGroup} from '../src/lib/referralCredits';
+const group=['LAB-REF-01','LAB-REF-02','LAB-REF-03'],date='2026-12-23T03:00:00Z',id='10000000-0000-4000-8000-000000000001';
+const state={can_review:true,valid_count:3,unused_count:3,next_group:group,credits:[]};
+const credit={id,months:1,created_at:date,applied_at:null,sources:group};
+test('only three distinct synthetic fixtures may be issued',()=>{assert.deepEqual(validateCreditGroup(group),group);for(const x of [[],group.slice(0,2),[group[0],group[0],group[1]],['real',group[1],group[2]]])assert.throws(()=>validateCreditGroup(x))});
+test('credits valid with precise current counts and no private actor',()=>{assert.deepEqual(verifyReferralCredits(state),state);const d={...state,unused_count:0,next_group:[],credits:[credit]};assert.deepEqual(verifyReferralCredits({...d,credits:[{...credit,created_by:'private'}]}),d)});
+test('reject inconsistent count or source reuse',()=>{for(const d of [{...state,unused_count:4},{...state,next_group:group.slice(0,2)},{...state,unused_count:0,next_group:[],credits:[{...credit,months:2}]},{...state,unused_count:0,next_group:[],credits:[{...credit,sources:[group[0],group[0],group[2]]}]},{...state,valid_count:6,unused_count:0,next_group:[],credits:[credit,{...credit,id:'10000000-0000-4000-8000-000000000002'}]}])assert.throws(()=>verifyReferralCredits(d))});
+test('applied credit has valid date and never becomes unused again',()=>{const d={...state,unused_count:0,next_group:[],credits:[{...credit,applied_at:date}]};assert.deepEqual(verifyReferralCredits(d),d);assert.throws(()=>verifyReferralCredits({...d,credits:[{...credit,applied_at:'invalid'}]}));assert.throws(()=>verifyReferralCredits({...d,unused_count:3,next_group:group}))});
