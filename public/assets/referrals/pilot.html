@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es-BO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#080d1c">
+<title>MaxiNego Referidos | Invitación de prueba</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080d1c;color:#f6f8ff;font:16px/1.6 system-ui,sans-serif}main{max-width:600px;margin:auto;padding:28px 18px 48px}header{display:flex;gap:12px;align-items:center;font-weight:850;letter-spacing:-.3px}.logo{display:grid;place-items:center;background:linear-gradient(135deg,#4169ff,#9569ff);border-radius:12px;width:42px;height:42px;font-size:18px}section{margin-top:32px;border:1px solid #2c3b57;border-radius:17px;background:#10192c;padding:clamp(18px,5vw,34px)}h1{font-size:clamp(27px,7vw,38px);line-height:1.12;letter-spacing:-1px;margin:14px 0}p{color:#c1cbe0;margin:15px 0}.label{font-size:13px;font-weight:800;color:#8fa5ff}code{display:block;overflow-wrap:anywhere;background:#080d1c;border:1px solid #2c3b57;border-radius:9px;padding:12px;font-size:14px;margin-top:8px}.note{font-size:14px;color:#f6dba4;border:1px solid #67532e;border-radius:9px;padding:12px;background:#211b16}.back{display:inline-block;color:#bccbff;text-decoration:underline;margin-top:20px}footer{color:#a3adc5;font-size:13px;margin-top:26px}
+</style>
+</head>
+<body>
+<main><header><span class="logo" aria-hidden="true">MN</span> MAXINEGO</header>
+<section>
+ <div class="label">REFERIDOS · LABORATORIO</div>
+ <h1>Recibiste una invitación de prueba</h1>
+ <p>MaxiNego permite a los comercios recomendar la plataforma a nuevos negocios.</p>
+ <p id="result">Este enlace no incluye un código de prueba reconocible.</p>
+ <div id="received" hidden><strong>Código recibido</strong><code id="code"></code></div>
+ <p class="note">Esta vista solo comprueba el formato del enlace. Todavía no valida ni guarda la atribución, no solicita datos y no crea ningún comercio, pago o beneficio.</p>
+ <a class="back" href="https://www.maxinego.app/">Conocer MaxiNego</a>
+</section><footer>Simulación de Referidos 3A. No es una oferta de renovación ni una solicitud de alta.</footer></main>
+<script>
+function showCode(){
+ const code=location.hash.slice(1);
+ const ok=/^MXR-[0-9a-f]{32}$/.test(code);
+ document.getElementById('received').hidden=!ok;
+ document.getElementById('code').textContent=ok?code:'';
+ document.getElementById('result').textContent=ok?'El código viajó correctamente en tu enlace. La validación del comercio y el registro de la solicitud corresponden a una etapa posterior.':'Este enlace no incluye un código de prueba reconocible.';
+}
+showCode();window.addEventListener('hashchange',showCode);
+</script></body></html>

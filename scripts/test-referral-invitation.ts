@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {REFERRAL_PILOT_ID,isReferralPilot,readReferralInvitation,referralInvitationUrl} from '../src/lib/referralInvitation';
+const code='MXR-'+'a'.repeat(32);
+const fixture={code,issued_at:'2026-12-23T03:00:00Z'};
+test('pilot only activates for the exact tenant UUID',()=>{assert.equal(isReferralPilot(REFERRAL_PILOT_ID),true);assert.equal(isReferralPilot('laboratorio-push-dic26'),false);assert.equal(isReferralPilot('9e371582-a1a4-4bcf-bc8a-f389906c51a8'),false)});
+test('validated read and no unexpected data returned',()=>{assert.equal(readReferralInvitation({invitation:null}),null);assert.deepEqual(readReferralInvitation({invitation:{...fixture,issued_by:'private'}}),fixture);for(const x of [null,{}, {invitation:{...fixture,code:'abc'}},{invitation:{...fixture,issued_at:'abc'}},{invitation:false}])assert.throws(()=>readReferralInvitation(x))});
+test('canonical share URL does not include tenant, client or query',()=>{assert.equal(referralInvitationUrl(code),'https://www.maxinego.app/demos/referidos-piloto#'+code);for(const x of ['<script>','MXR-','https://evil.example','#'+code])assert.throws(()=>referralInvitationUrl(x))});
+test('pilot invite document is noindex, uses text content, has no form or data requests',()=>{const html=readFileSync('public/assets/referrals/pilot.html','utf8');assert.match(html,/name="robots" content="noindex,nofollow"/);assert.match(html,/textContent=ok\?code/);assert.match(html,/no valida ni guarda la atribución/);assert.doesNotMatch(html,/<form|fetch\(|XMLHttpRequest|localStorage|supabase|wa\.me/i)});
+test('rewrite before fallback; not linked in public demos or sitemap',()=>{const cfg=JSON.parse(readFileSync('vercel.json','utf8'));const i=cfg.rewrites.findIndex((x:any)=>x.source==='/demos/referidos-piloto');assert(i>=0&&i<cfg.rewrites.findIndex((x:any)=>x.source==='/(.+)'));assert.equal(cfg.rewrites[i].destination,'/assets/referrals/pilot.html');assert(!readFileSync('public/demos/index.html','utf8').includes('referidos-piloto'));assert(!readFileSync('public/sitemap.xml','utf8').includes('referidos-piloto'))});
