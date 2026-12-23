@@ -132,7 +132,7 @@ export function SushiBillStorefront({ products, categories, logo, whatsapp, cart
     <main className="sbill-body sbill-wrap" id="sbill-carta">
       <nav ref={navRef} className="sbill-nav" aria-label="Secciones de la carta">
         {groups.map(s => <button type="button" key={s.key} aria-pressed={active===s.key} onClick={() => {setActive(s.key);go('sbill-' + s.key);}}>{s.tab}</button>)}
-        <button type="button" onClick={()=>go('sbill-pedidos')}>Contacto</button>
+        <button type="button" onClick={()=>go(location?'sbill-contact-location':'sbill-pedidos')}>Contacto</button>
       </nav>
       {banners&&<section className="sbill-promo" aria-label="Promociones de SushiBill">
         <div className="sbill-promo-heading"><h2>Promociones</h2></div>

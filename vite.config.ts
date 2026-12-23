@@ -88,6 +88,8 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/demos(?:[/?]|$)/, /^\/(?:terminos-y-condiciones|privacidad)\/?(?:\?|$)/],
           // Solo el arranque y los iconos. Las pantallas diferidas se guardan al visitarlas.
           globPatterns: ['*.{js,html,ico,png,svg,webmanifest,json}', 'assets/bundles/*.{js,css,woff,woff2}'],
+          // MapLibre y su tipografía se cargan únicamente al visitar el mapa de SushiBill.
+          globIgnores: ['**/maplibre-gl-worker-*.*', '**/SushiBillMapCanvas-*.css', '**/inter-latin-400-normal-*.woff2'],
           runtimeCaching: [{
             urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/assets/bundles/lazy/'),
             handler: 'CacheFirst',

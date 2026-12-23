@@ -72,9 +72,6 @@
 .sbill-highlights section [class*="bg-stone-800"]{background:#f4e3d4;border-color:var(--sb-line)}
 .sbill-highlights section [style*="color"]{color:#953325!important}
 .sbill-stories section :is(h3,span){color:var(--sb-ink)}
-.sbill-location section>div{background:#fffaf3;border-color:var(--sb-line);box-shadow:none}
-.sbill-location section :is(h3,p){color:var(--sb-ink)}
-.sbill-location section [class*="text-stone-"]{color:#554b43}
 
 /* Portada ilustrada original; el carrusel es una sección independiente del menú. */
 .sbill-hero-copy{position:relative;max-width:min(66%,38rem)}

@@ -93,6 +93,7 @@ import { PublicStorePromotions } from './publicStore/PublicStorePromotions';
 import { canUseAgenteMax, canUseAgenteMaxPro } from '../lib/agenteMaxAccess';
 import { ChatWidget } from './chat/ChatWidget';
 import { isSushiBill, SushiBillStorefront } from './publicStore/sushibill/SushiBillStorefront';
+import { SushiBillLocation } from './publicStore/sushibill/SushiBillLocation';
 import { resolveStoreTemplate } from './publicStore/storeTemplateSystem';
 import { StoreModelHeroShowcase } from './publicStore/StoreModelHeroShowcase';
 import { TirceStorefront } from './publicStore/tirce/TirceStorefront';
@@ -760,7 +761,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           stories={canShowStories&&appearance.stories?<StoreStoriesBar stories={appearance.stories} storeName={profile.name||store.name} storeLogoUrl={profile.logoUrl||store.logo_url} brandColor={primaryColor} onOpenStory={setActiveStoryIndex}/>:undefined}
           highlights={appearance.showHighlights!==false&&appearance.highlights?.length?<StoreHighlights highlights={appearance.highlights} layout={appearance.highlightsLayout||'balanced'} showHighlights={true} brandPrimaryColor={primaryColor} storeType={store.store_type}/>:undefined}
           promotions={promotions.length>0?<PublicStorePromotions promotions={promotions} selectedPromo={selectedPromo} onSelectPromo={handleSelectPromo} onRemovePromo={handleRemovePromo} primaryColor={primaryColor} storeType={store.store_type}/>:undefined}
-          location={profile.location?.isConfigured?<StoreLocationMap storeName={profile.name||store.name} storeAddress={profile.address} location={profile.location} primaryColor={primaryColor}/>:undefined} />
+          location={profile.location?.isConfigured?<SushiBillLocation storeName={profile.name||store.name} storeAddress={profile.address} location={profile.location} logo={profile.logoUrl||store.logo_url} schedule={schedule}/>:undefined} />
       ) : <>
       {/* BARRA DE NAVEGACIÓN EXCLUSIVA DE LA TIENDA */}
       <header
