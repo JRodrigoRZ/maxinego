@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {parseReferralDraft,verifyReferralLeads,referralFixtures} from '../src/lib/referralLeads';
+const code='MXR-'+'a'.repeat(32),revision='10000000-0000-4000-8000-000000000001',date='2026-12-23T03:00:00Z';
+const row={fixture_key:'LAB-REF-01',plan:'basic',status:'pending',revision,requested_at:date,reviewed_at:null,rejection_reason:null};
+const state={invitation_issued:true,can_review:false,leads:[row]};
+test('strict draft accepts only fictional keys and current invitation format',()=>{assert.deepEqual(parseReferralDraft(code+'|LAB-REF-01|basic'),{code,fixture_key:'LAB-REF-01',plan:'basic'});for(const s of [code+'|real-name|basic',code+'|LAB-REF-13|basic',code+'|LAB-REF-01|free',code+'|LAB-REF-01|basic|extra','<script>'])assert.throws(()=>parseReferralDraft(s))});
+test('all twelve fixture IDs are shared with public preview and no personal data',()=>{assert.equal(Object.keys(referralFixtures).length,12);const html=readFileSync('public/assets/referrals/pilot.html','utf8');for(const name of Object.values(referralFixtures))assert(html.includes(name));assert.match(html,/join\('\|'\)/);assert.doesNotMatch(html,/fetch\(|XMLHttpRequest|localStorage|supabase|wa\.me/i)});
+test('verify server response excludes extra identity fields',()=>{assert.deepEqual(verifyReferralLeads({...state,leads:[{...row,requested_by:'private'}]}),state);for(const data of [null,{...state,leads:[row,row]},{...state,invitation_issued:false},{...state,leads:[{...row,status:'validated'}]},{...state,leads:[{...row,fixture_key:'real'}]},{...state,leads:[{...row,rejection_reason:'otro'}]}])assert.throws(()=>verifyReferralLeads(data))});
+test('reviewed leads require both status and reason consistency',()=>{assert.equal(verifyReferralLeads({...state,leads:[{...row,status:'validated',reviewed_at:date}]}).leads[0].status,'validated');assert.equal(verifyReferralLeads({...state,leads:[{...row,status:'rejected',reviewed_at:date,rejection_reason:'no_pago'}]}).leads[0].rejection_reason,'no_pago');assert.throws(()=>verifyReferralLeads({...state,leads:[{...row,status:'rejected',reviewed_at:date}]}))});

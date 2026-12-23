@@ -1,0 +1,8 @@
+# Referidos 3B — seguimiento exclusivo del Laboratorio
+
+- El enlace emitido en 3A no cambia. La vista pública sin sesión prepara una referencia con uno de doce negocios ficticios predefinidos, plan Basic/Pro y confirmación de simulación; no acepta datos personales, no persiste ni envía solicitudes automáticamente, ni tiene acceso al backend.
+- Un administrador vigente del Laboratorio copia la referencia en Seguimiento y confirma que es de prueba. El RPC verifica el código exacto de la invitación, formato, fixture, plan y consentimiento atestado. No se puede modificar la atribución o el plan de una solicitud ya registrada. Reintentos idénticos no duplican.
+- Solo SuperAdmin puede validar (primer pago y activación **simulados**, ambos confirmados) o rechazar con motivo predeterminado. Revisión definitiva en el piloto con revisión UUID y estado pendiente; actor y fechas conservados en la tabla privada. No se solicita ni almacena información de personas, recibos, ni comercios reales.
+- La tabla tiene RLS sin permisos directos, el RPC público invoker delega a función privada con controles de sesión, tenant y rol vigentes. El identificador de invitación no autentica a nadie.
+- No se crea ni se modifica ningún comercio, pago real, suscripción, crédito, beneficio o fecha de vencimiento; los contadores solo muestran altas ficticias y grupos de tres para la etapa 3C. No hay publicación de promesas comerciales activas.
+- Antes de ampliar: respaldo recuperable, tratamiento y eliminación de datos, atribución real con consentimiento y verificación de primera activación/pago en tablas canónicas, revisión de autorreferidos a nivel de titular y deduplicación real, reglas de créditos, auditoría y pruebas.

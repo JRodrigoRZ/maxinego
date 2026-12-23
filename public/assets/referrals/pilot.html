@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#080d1c">
 <title>MaxiNego Referidos | Invitación de prueba</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#080d1c;color:#f6f8ff;font:16px/1.6 system-ui,sans-serif}main{max-width:600px;margin:auto;padding:28px 18px 48px}header{display:flex;gap:12px;align-items:center;font-weight:850;letter-spacing:-.3px}.logo{display:grid;place-items:center;background:linear-gradient(135deg,#4169ff,#9569ff);border-radius:12px;width:42px;height:42px;font-size:18px}section{margin-top:32px;border:1px solid #2c3b57;border-radius:17px;background:#10192c;padding:clamp(18px,5vw,34px)}h1{font-size:clamp(27px,7vw,38px);line-height:1.12;letter-spacing:-1px;margin:14px 0}p{color:#c1cbe0;margin:15px 0}.label{font-size:13px;font-weight:800;color:#8fa5ff}code{display:block;overflow-wrap:anywhere;background:#080d1c;border:1px solid #2c3b57;border-radius:9px;padding:12px;font-size:14px;margin-top:8px}.note{font-size:14px;color:#f6dba4;border:1px solid #67532e;border-radius:9px;padding:12px;background:#211b16}.back{display:inline-block;color:#bccbff;text-decoration:underline;margin-top:20px}footer{color:#a3adc5;font-size:13px;margin-top:26px}
+*{box-sizing:border-box}body{margin:0;background:#080d1c;color:#f6f8ff;font:16px/1.6 system-ui,sans-serif}main{max-width:600px;margin:auto;padding:28px 18px 48px}header{display:flex;gap:12px;align-items:center;font-weight:850;letter-spacing:-.3px}.logo{display:grid;place-items:center;background:linear-gradient(135deg,#4169ff,#9569ff);border-radius:12px;width:42px;height:42px;font-size:18px}section{margin-top:32px;border:1px solid #2c3b57;border-radius:17px;background:#10192c;padding:clamp(18px,5vw,34px)}h1{font-size:clamp(27px,7vw,38px);line-height:1.12;letter-spacing:-1px;margin:14px 0}p{color:#c1cbe0;margin:15px 0}.label{font-size:13px;font-weight:800;color:#8fa5ff}code{display:block;overflow-wrap:anywhere;background:#080d1c;border:1px solid #2c3b57;border-radius:9px;padding:12px;font-size:14px;margin-top:8px}.note{font-size:14px;color:#f6dba4;border:1px solid #67532e;border-radius:9px;padding:12px;background:#211b16}.demo{display:grid;gap:10px;border-top:1px solid #2c3b57;margin-top:18px;padding-top:18px}.demo[hidden]{display:none}.demo label{display:grid;gap:5px;font-weight:650;font-size:14px}.demo select,.demo input[type=text]{min-height:44px;width:100%;padding:10px;border:1px solid #2c3b57;border-radius:9px;background:#080d1c;color:#f6f8ff;font:inherit}.demo .check{display:flex;align-items:flex-start;gap:8px}.demo .check input{margin-top:4px;flex:none;width:18px;height:18px}.demo button{min-height:44px;border:0;border-radius:9px;background:#4169ff;color:#fff;font:inherit;font-weight:700;padding:10px}.demo button:disabled{opacity:.5}.back{display:inline-block;color:#bccbff;text-decoration:underline;margin-top:20px}footer{color:#a3adc5;font-size:13px;margin-top:26px}
 </style>
 </head>
 <body>
@@ -19,16 +19,30 @@
  <p>MaxiNego permite a los comercios recomendar la plataforma a nuevos negocios.</p>
  <p id="result">Este enlace no incluye un código de prueba reconocible.</p>
  <div id="received" hidden><strong>Código recibido</strong><code id="code"></code></div>
- <p class="note">Esta vista solo comprueba el formato del enlace. Todavía no valida ni guarda la atribución, no solicita datos y no crea ningún comercio, pago o beneficio.</p>
+ <p class="note">Esta vista solo comprueba el formato del enlace. Todavía no valida ni guarda la atribución. Podés preparar una referencia ficticia para registrarla en el Laboratorio; no se crea ningún comercio, pago o beneficio real.</p>
+ <div id="demo" class="demo" hidden>
+ <label>Comercio ficticio<select id="fixture"><option value="">Seleccioná un ejemplo</option></select></label>
+ <label>Plan de ejemplo<select id="plan"><option value="basic">Basic</option><option value="pro">Pro</option></select></label>
+ <label class="check"><input id="consent" type="checkbox">Confirmo que es una simulación y acepto asociarla al código de prueba.</label>
+ <button id="prepare" type="button" disabled>Preparar referencia de prueba</button>
+ <div id="prepared" hidden><label>Referencia de solicitud<input type="text" id="reference" readonly></label><p>Copiá esta referencia y registrala desde Mis referidos → Seguimiento en el Laboratorio. El sistema verificará el código allí.</p><button id="copy" type="button">Copiar referencia</button><p id="copied" role="status"></p></div>
+ </div>
  <a class="back" href="https://www.maxinego.app/">Conocer MaxiNego</a>
-</section><footer>Simulación de Referidos 3A. No es una oferta de renovación ni una solicitud de alta.</footer></main>
+</section><footer>Simulación de Referidos 3B. No es una oferta de renovación ni una solicitud de alta.</footer></main>
 <script>
+const names=['Café Nube','Taller Brújula','Estudio Lima','Comercio Horizonte','Almacén Viento','Estudio Coral','Tienda Naranja','Taller Río','Peluquería Sol','Bazar Luna','Café Trébol','Servicios Faro'];
+const fixture=document.getElementById('fixture'),plan=document.getElementById('plan'),consent=document.getElementById('consent'),prepare=document.getElementById('prepare'),prepared=document.getElementById('prepared'),reference=document.getElementById('reference');
+names.forEach((name,i)=>{const option=document.createElement('option');option.value='LAB-REF-'+String(i+1).padStart(2,'0');option.textContent=name+' (demo)';fixture.append(option)});
+function update(){prepare.disabled=!(fixture.value&&consent.checked);prepared.hidden=true;reference.value='';}
+fixture.addEventListener('change',update);plan.addEventListener('change',update);consent.addEventListener('change',update);
+prepare.addEventListener('click',()=>{const code=location.hash.slice(1);if(!/^MXR-[0-9a-f]{32}$/.test(code)||!/^LAB-REF-(0[1-9]|1[0-2])$/.test(fixture.value)||!['basic','pro'].includes(plan.value)||!consent.checked)return;reference.value=[code,fixture.value,plan.value].join('|');prepared.hidden=false;});
+document.getElementById('copy').addEventListener('click',async()=>{if(!reference.value)return;try{await navigator.clipboard.writeText(reference.value);document.getElementById('copied').textContent='Referencia copiada.'}catch{reference.select();document.getElementById('copied').textContent='Copiá el texto seleccionado.'}});
 function showCode(){
  const code=location.hash.slice(1);
  const ok=/^MXR-[0-9a-f]{32}$/.test(code);
- document.getElementById('received').hidden=!ok;
+ document.getElementById('received').hidden=!ok;document.getElementById('demo').hidden=!ok;consent.checked=false;fixture.value='';update();
  document.getElementById('code').textContent=ok?code:'';
- document.getElementById('result').textContent=ok?'El código viajó correctamente en tu enlace. La validación del comercio y el registro de la solicitud corresponden a una etapa posterior.':'Este enlace no incluye un código de prueba reconocible.';
+ document.getElementById('result').textContent=ok?'El código viajó correctamente en tu enlace. Podés preparar una solicitud ficticia para el Laboratorio.':'Este enlace no incluye un código de prueba reconocible.';
 }
 showCode();window.addEventListener('hashchange',showCode);
 </script></body></html>
