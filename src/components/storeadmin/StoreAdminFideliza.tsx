@@ -143,8 +143,9 @@ function StoreAdminFidelizaEnrollment({store,userId}:{store:Store;userId:string}
 }
 
 const StoreFidelizaVisits=React.lazy(()=>import('./StoreFidelizaVisits'));
+const StoreFidelizaReports=React.lazy(()=>import('./StoreFidelizaReports'));
 export function StoreAdminFideliza({store,userId}:{store:Store;userId:string}){
- const [section,setSection]=useState<'enrollment'|'visits'>('enrollment');
- return <div className="space-y-4"><nav aria-label="Secciones de Fideliza" className="grid sm:flex grid-cols-2 gap-2">{([['enrollment','Programa y tarjetas'],['visits','Sellos y canjes']] as const).map(([key,label])=><button key={key} type="button" aria-current={section===key?'page':undefined} onClick={()=>setSection(key)} className={section===key?primary:button}>{label}</button>)}</nav>
- {section==='enrollment'?<StoreAdminFidelizaEnrollment store={store} userId={userId}/>:<React.Suspense fallback={<p role="status" className="p-6">Cargando sellos y canjes…</p>}><StoreFidelizaVisits store={store} userId={userId}/></React.Suspense>}</div>;
+ const [section,setSection]=useState<'enrollment'|'visits'|'reports'>('enrollment');
+ return <div className="space-y-4"><nav aria-label="Secciones de Fideliza" className="grid sm:flex grid-cols-1 min-[360px]:grid-cols-3 gap-2">{([['enrollment','Programa y tarjetas'],['visits','Sellos y canjes'],['reports','Reportes']] as const).map(([key,label])=><button key={key} type="button" aria-current={section===key?'page':undefined} onClick={()=>setSection(key)} className={section===key?primary:button}>{label}</button>)}</nav>
+ {section==='enrollment'?<StoreAdminFidelizaEnrollment store={store} userId={userId}/>:<React.Suspense fallback={<p role="status" className="p-6">Cargando Fideliza…</p>}>{section==='visits'?<StoreFidelizaVisits store={store} userId={userId}/>:<StoreFidelizaReports store={store} userId={userId}/>}</React.Suspense>}</div>;
 }

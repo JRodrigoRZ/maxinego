@@ -51,7 +51,7 @@ export function FidelizaVisitsView({summary:initial,cards,customers,actions}:{su
      if(signal.aborted)return;
      if(result.card_id!==selected.card_id||result.profile_id!==selected.profile_id)throw Error('No se pudo confirmar la tarjeta de la operación.');
      setSelected(result);if(result.stamp_mode)setMode(result.stamp_mode);setSource('');setAttempt(null);setChecked(false);setConfirmed(false);setDelivered(false);
-     setFeedback(result.replayed?'Este intento ya estaba registrado. No se duplicó.':pending.action!=='redeem'?'Sello registrado.':'Canje registrado. Se descontaron los sellos.');
+     setFeedback(result.replayed?'Este intento ya estaba registrado. No se duplicó.':pending.action!=='redeem'?(selected.compensation_due?'Sello registrado para compensar el ajuste.':'Sello registrado.'):'Canje registrado. Se descontaron los sellos.');
      try{const updated=await actions.refresh(signal);if(!signal.aborted)setSummary(updated)}
      catch{if(!signal.aborted)setError('El saldo se confirmó, pero el historial necesita actualizarse.')}
    }catch(err){
@@ -86,6 +86,7 @@ export function FidelizaVisitsView({summary:initial,cards,customers,actions}:{su
        {!selected?<FidelizaQrReader disabled={busy||!summary.enabled||!!attempt} onToken={identify}/>:<><div className="rounded-xl border border-emerald-400/40 bg-emerald-50 dark:bg-emerald-950/20 p-3 space-y-2"><strong className="block break-words">{profileNames.get(selected.profile_id)??'Ficha no disponible'}</strong><p className="text-sm">{selected.reward}</p><strong className="text-2xl">{selected.balance}</strong><span className="text-sm ml-2">{selected.needs_review?'sellos en revisión':'sellos disponibles'}</span>
        <div className="grid grid-cols-5 gap-2 max-w-72" aria-label="Progreso hacia el próximo premio">{Array.from({length:selected.goal},(_,i)=>{const filled=i<(selected.balance>=selected.goal?selected.goal:selected.balance);return <span key={i} className={'aspect-square rounded-full grid place-items-center border text-sm '+(filled?'bg-emerald-600 text-white border-emerald-600':'border-dashed border-slate-400')}>{filled?<Check className="size-4" aria-hidden/>:i+1}</span>})}</div>
        <p className="text-sm font-semibold">{selected.needs_review?'Saldo en revisión: no se puede canjear.':selected.available>0?selected.available===1?'1 recompensa disponible':selected.available+' recompensas disponibles':'Todavía no hay una recompensa disponible.'}</p>
+       {!!selected.compensation_due&&<p className="text-sm font-medium text-amber-700 dark:text-amber-300">{selected.compensation_due} sello(s) por compensar. Los próximos sellos compensan ese ajuste; no se devuelve dinero ni se retira un premio entregado.</p>}
        {!canOperate&&<p className="text-sm">La ficha o el programa no están disponibles para operar.</p>}</div>
        <button className={btn+' w-full'} disabled={busy||!!attempt} onClick={clearCard}>Identificar otra tarjeta</button></>}
      </section>
