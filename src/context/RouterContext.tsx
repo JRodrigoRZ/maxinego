@@ -148,6 +148,9 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return { type: 'legal', slug };
     }
 
+    // Clinical pilot has its own memory-only authenticated session; SQL authorizes membership.
+    if (cleanPath === '/salud/expedientes') { const subdomain=getStoreSlugFromHostname(); return subdomain?{type:'public_store',slug:subdomain}:{type:'clinical_pilot'}; }
+
     // 1. Ruta Inicio (o Storefront si se accede mediante subdominio de tienda)
     if (parts.length === 0 || cleanPath === '/') {
       const subdomainSlug = getStoreSlugFromHostname();

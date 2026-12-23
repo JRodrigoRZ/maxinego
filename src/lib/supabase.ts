@@ -85,3 +85,12 @@ export async function testMaxinegoConnection(): Promise<{
 
 // Alias de retrocompatibilidad técnica
 export const testCentralBoConnection = testMaxinegoConnection;
+
+// Distinct, memory-only session on the same project for the clinical pilot.
+// It cannot inherit or overwrite the commercial panel's persisted login.
+export function createClinicalPilotClient() {
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {storageKey:'maxinego-salud-pilot',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+    global: {fetch:(input,init)=>fetch(input,{...init,cache:'no-store'})},
+  });
+}

@@ -13,6 +13,7 @@ const PortalHome = React.lazy(() => import('./components/PortalHome').then(m => 
 const LoginView = React.lazy(() => import('./components/LoginView').then(m => ({ default: m.LoginView })));
 const PublicStoreView = React.lazy(() => import('./components/PublicStoreView').then(m => ({ default: m.PublicStoreView })));
 const SuperAdminArea = React.lazy(() => import('./components/SuperAdminArea').then(m => ({ default: m.SuperAdminArea })));
+const SaludRecordsPanel = React.lazy(() => import('./components/storeadmin/SaludRecordsPanel').then(m=>({default:m.SaludRecordsPanel})));
 const StoreAdminArea = React.lazy(() => import('./components/StoreAdminArea').then(m => ({ default: m.StoreAdminArea })));
 
 function LegalRouteFallback({ slug }: { slug: 'terminos-y-condiciones' | 'privacidad' }) {
@@ -32,6 +33,7 @@ function AppContent() {
   const isPublicStore = currentRoute.type === 'public_store';
   const isStoreAdmin = currentRoute.type === 'store_admin';
   const isSuperAdmin = currentRoute.type === 'superadmin';
+  const isClinicalPilot = currentRoute.type === 'clinical_pilot';
   if (currentRoute.type === 'legal') return <LegalRouteFallback slug={currentRoute.slug} />;
 
   return (
@@ -45,7 +47,7 @@ function AppContent() {
       } flex flex-col transition-colors`}
     >
       {/* Barra de navegación superior responsive - Excluida en tienda pública y en panel administrativo */}
-      {!isPublicStore && !isStoreAdmin && !isSuperAdmin && (
+      {!isPublicStore && !isStoreAdmin && !isSuperAdmin && !isClinicalPilot && (
         <Header pwaStatus={pwaStatus} onInstallClick={pwaStatus.install} />
       )}
 
@@ -67,6 +69,7 @@ function AppContent() {
             )}
 
             {currentRoute.type === 'superadmin' && <SuperAdminArea />}
+            {isClinicalPilot && <SaludRecordsPanel />}
 
             {currentRoute.type === 'store_admin' && (
               <StoreAdminArea tenantId={currentRoute.tenantId} />
@@ -86,7 +89,7 @@ function AppContent() {
       </main>
 
       {/* Pie de página institucional - Excluido en tienda pública y en panel administrativo */}
-      {!isPublicStore && !isStoreAdmin && !isSuperAdmin && <Footer />}
+      {!isPublicStore && !isStoreAdmin && !isSuperAdmin && !isClinicalPilot && <Footer />}
     </div>
   );
 }
