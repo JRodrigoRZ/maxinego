@@ -4,6 +4,7 @@ import type {Store} from '../../types';
 import {billiardsDays,centsFromBs,formatBilliardsRate,formatBilliardsTime,validateTable,validateWeek,type BilliardsDay,type BilliardsState,type BilliardsTable,type BilliardsTableInput} from '../../lib/billiardsConfiguration';
 import {addBilliardsTable,initBilliards,loadBilliards,saveBilliardsSchedule,updateBilliardsTable} from '../../lib/billiardsConfigurationService';
 
+const BillarReservations=React.lazy(()=>import('./BillarReservations').then(m=>({default:m.BillarReservations})));
 const box='min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-[#263653] dark:bg-slate-900/50';
 const muted='text-sm text-slate-600 dark:text-slate-400';
 const button='min-h-11 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold inline-flex items-center justify-center gap-2 dark:border-slate-700 disabled:opacity-45';
@@ -18,8 +19,8 @@ type Actions={
  updateTable:(revision:string,id:string,input:BilliardsTableInput,s:AbortSignal)=>Promise<BilliardsState>;
 };
 type Editor={id:string|null;name:string;rate:string;enabled:boolean};
-export function BillarConfigurationView({actions}:{actions:Actions}){
- const [state,setState]=useState<BilliardsState|null>(null),[tab,setTab]=useState<'tables'|'schedule'>('tables');
+export function BillarConfigurationView({actions,reservations}:{actions:Actions;reservations?:React.ReactNode}){
+ const [state,setState]=useState<BilliardsState|null>(null),[tab,setTab]=useState<'tables'|'schedule'|'reservations'>('tables');
  const [schedule,setSchedule]=useState<BilliardsDay[]>([]),[editor,setEditor]=useState<Editor|null>(null);
  const [busy,setBusy]=useState(true),[failed,setFailed]=useState(false),[message,setMessage]=useState(''),[confirmInit,setConfirmInit]=useState(false);
  const [formError,setFormError]=useState('');
@@ -39,7 +40,7 @@ export function BillarConfigurationView({actions}:{actions:Actions}){
   }).finally(()=>{if(!c.signal.aborted){setBusy(false);inFlight.current=false}});
  }
  useEffect(()=>{run(s=>current.current.read(s),'',true);return()=>{controller.current?.abort();inFlight.current=false}},[]);
- function changeTab(t:'tables'|'schedule'){if(t===tab)return;if(dirty){setFormError('Guardá o descartá los cambios antes de cambiar de sección.');return}setTab(t);setFormError('')}
+ function changeTab(t:'tables'|'schedule'|'reservations'){if(t===tab)return;if(dirty){setFormError('Guardá o descartá los cambios antes de cambiar de sección.');return}setTab(t);setFormError('')}
  function edit(t?:BilliardsTable){
   if(dirty)return;
   setFormError('');
@@ -61,8 +62,8 @@ export function BillarConfigurationView({actions}:{actions:Actions}){
  }
  function discard(){setSchedule(cfg?.schedule??[]);setEditor(null);setFormError('')}
  return <div className="min-w-0 space-y-4">
-  <header className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-xl sm:text-2xl font-bold">MaxiNego Billar</h2><p className={muted+' mt-1'}>Mesas, tarifas y horarios del salón.</p></div><span className="rounded-md bg-indigo-100 px-2 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">PILOTO 4A</span></header>
-  <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200">Solo Laboratorio. La configuración se guarda en el servidor, pero todavía no habilita reservas, partidas, pedidos ni cobros reales.</p>
+  <header className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-xl sm:text-2xl font-bold">MaxiNego Billar</h2><p className={muted+' mt-1'}>Mesas, tarifas y horarios del salón.</p></div><span className="rounded-md bg-indigo-100 px-2 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">PILOTO 4B</span></header>
+  <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200">Solo Laboratorio. La configuración y las reservas simuladas se guardan en el servidor. No hay reservas públicas, partidas, pedidos ni cobros reales.</p>
   <div className="flex flex-wrap items-center justify-between gap-2"><p className={muted}>{cfg?'Último guardado: '+new Date(cfg.updated_at).toLocaleString('es-BO',{timeZone:'America/La_Paz',hourCycle:'h23'}):'Configuración de prueba'}</p><button className={button} disabled={busy||dirty&&!failed} onClick={()=>run(s=>current.current.read(s),'',true)}><RefreshCw className="size-4"/>Actualizar datos</button></div>
   {busy&&<p role="status" className={muted}>Verificando configuración…</p>}
   {message&&<p role={failed?'alert':'status'} className={'rounded-lg p-3 text-sm '+(failed?'bg-rose-50 text-rose-900 dark:bg-rose-950 dark:text-rose-200':'bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200')}>{message}</p>}
@@ -70,9 +71,9 @@ export function BillarConfigurationView({actions}:{actions:Actions}){
   {state&&!cfg&&!failed&&<section className={box+' space-y-3'}><h3 className="font-bold">Prepará tu salón de prueba</h3><p className={muted}>Iniciá con todos los días cerrados y sin mesas. Luego podrás cargar el salón a tu medida.</p>{confirmInit?<div className="space-y-2"><p className="text-sm font-semibold">¿Inicializar Billar únicamente en el Laboratorio?</p><div className="flex flex-wrap gap-2"><button className={primary} disabled={busy} onClick={()=>run(s=>current.current.init(s),'Configuración de prueba creada.')}>Confirmar inicialización</button><button className={button} onClick={()=>setConfirmInit(false)}>Cancelar</button></div></div>:<button className={primary} disabled={busy} onClick={()=>setConfirmInit(true)}>Inicializar Billar</button>}</section>}
   {cfg&&state&&<>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{[['Mesas registradas',state.tables.length],['Mesas habilitadas',state.tables.filter(t=>t.enabled).length],['Días abiertos',cfg.schedule.filter(d=>d.enabled).length]].map(([label,n])=><div className={box+' p-3'} key={label}><p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">{label}</p><strong className="block text-2xl mt-1">{n}</strong></div>)}</div>
-    <nav className="flex flex-wrap gap-2" aria-label="Configuración Billar"><button className={tab==='tables'?primary:button} aria-pressed={tab==='tables'} onClick={()=>changeTab('tables')}>Mesas y tarifas</button><button className={tab==='schedule'?primary:button} aria-pressed={tab==='schedule'} onClick={()=>changeTab('schedule')}><Clock className="size-4"/>Horario semanal</button></nav>
+    <nav className="flex flex-wrap gap-2" aria-label="Configuración Billar"><button className={tab==='tables'?primary:button} aria-pressed={tab==='tables'} onClick={()=>changeTab('tables')}>Mesas y tarifas</button><button className={tab==='schedule'?primary:button} aria-pressed={tab==='schedule'} onClick={()=>changeTab('schedule')}><Clock className="size-4"/>Horario semanal</button>{reservations&&<button className={tab==='reservations'?primary:button} aria-pressed={tab==='reservations'} onClick={()=>changeTab('reservations')}>Reservas (piloto)</button>}</nav>
     {dirty&&<div className="flex flex-wrap justify-between items-center gap-2 rounded-lg bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200 p-3"><span className="text-sm font-semibold">Cambios sin guardar</span><button className={button} disabled={busy} onClick={discard}>Descartar cambios</button></div>}
-    {tab==='tables'?<section className={box+' space-y-3'}>
+    {tab==='reservations'?reservations:tab==='tables'?<section className={box+' space-y-3'}>
      <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-bold">Mesas del salón</h3><p className={muted}>Hasta 12 mesas de prueba. La tarifa se registra en bolivianos por hora.</p></div><button className={primary} onClick={()=>edit()} disabled={busy||failed||dirty||state.tables.length>=12}><Plus className="size-4"/>Agregar mesa</button></div>
      {state.tables.length===0&&!editor&&<p className={muted}>Todavía no hay mesas registradas.</p>}
      {editor&&<div className="rounded-lg border border-blue-300 bg-white p-3 space-y-3 dark:border-blue-800 dark:bg-slate-950"><h4 className="font-semibold">{editor.id?'Editar mesa':'Nueva mesa'}</h4>
@@ -97,9 +98,9 @@ export function BillarConfigurationView({actions}:{actions:Actions}){
      <button className={primary+' w-full sm:w-auto'} disabled={!dirtySchedule||busy||failed} onClick={saveWeek}><Save className="size-4"/>Guardar horarios</button>
     </section>}
    </>}
-   <section className={box+' flex items-start gap-3'}><CheckCircle2 className="size-5 shrink-0 text-emerald-500"/><div><h3 className="font-bold">Siguiente etapa</h3><p className={muted}>Reservas con anticipo de una hora, 30 minutos para pagar y 30 de tolerancia para llegar. Partida libre y consumos por mesa se integrarán después. Aún no hay disponibilidad publicada.</p></div></section>
+   <section className={box+' flex items-start gap-3'}><CheckCircle2 className="size-5 shrink-0 text-emerald-500"/><div><h3 className="font-bold">Siguiente etapa</h3><p className={muted}>Partidas libres, temporizador y consumos por mesa se integrarán en 4C. Las reservas de 4B son exclusivamente de prueba.</p></div></section>
  </div>;
 }
 export function StoreAdminBillar({store,userId}:{key?:string;store:Store;userId:string}){
- return <BillarConfigurationView actions={{read:s=>loadBilliards(store.id,userId,s),init:s=>initBilliards(store.id,userId,true,s),saveSchedule:(r,d,s)=>saveBilliardsSchedule(store.id,userId,r,d,s),addTable:(r,d,s)=>addBilliardsTable(store.id,userId,r,d,s),updateTable:(r,id,d,s)=>updateBilliardsTable(store.id,userId,r,id,d,s)}}/>;
+ return <BillarConfigurationView reservations={<React.Suspense fallback={<p role="status">Cargando reservas…</p>}><BillarReservations tenantId={store.id} userId={userId}/></React.Suspense>} actions={{read:s=>loadBilliards(store.id,userId,s),init:s=>initBilliards(store.id,userId,true,s),saveSchedule:(r,d,s)=>saveBilliardsSchedule(store.id,userId,r,d,s),addTable:(r,d,s)=>addBilliardsTable(store.id,userId,r,d,s),updateTable:(r,id,d,s)=>updateBilliardsTable(store.id,userId,r,id,d,s)}}/>;
 }
