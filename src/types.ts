@@ -333,6 +333,7 @@ export type StoreAdminTab =
   | 'clientes'
   | 'fideliza'
   | 'billar'
+  | 'salud'
   | 'referidos'
   | 'promociones'
   | 'estadisticas';

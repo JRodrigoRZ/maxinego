@@ -27,6 +27,7 @@ import {
   Ellipsis,
   HelpCircle,
   Gift,
+  Stethoscope,
 } from 'lucide-react';
 import { StorePicker } from './StorePicker';
 import { StoreSession, useAuth } from '../context/AuthContext';
@@ -54,6 +55,7 @@ import { CatalogoCategorias } from './storeadmin/CatalogoCategorias';
 import { CatalogoConfigEspecifica } from './storeadmin/CatalogoConfigEspecifica';
 import { StoreAdminPedidos } from './storeadmin/StoreAdminPedidos';
 import { StoreAdminClientes } from './storeadmin/StoreAdminClientes';
+import { canViewSalud } from '../lib/saludAgenda';
 import { canViewCustomerDirectory } from '../lib/customerDirectory';
 import { MODULE_LAB_ID, NO_STORE_MODULES, fetchStoreModules, type StoreModules } from '../lib/storeModules';
 import { StoreAdminPromociones } from './storeadmin/StoreAdminPromociones';
@@ -68,6 +70,7 @@ import { StoreAlertSound } from './storeadmin/StoreAlertSound';
 
 const StoreAdminReferidos = React.lazy(() => import('./storeadmin/StoreAdminReferidos').then(m => ({default:m.StoreAdminReferidos})));
 const StoreAdminReferidosLive = React.lazy(() => import('./storeadmin/StoreAdminReferidosLive').then(m => ({default:m.StoreAdminReferidosLive})));
+const StoreAdminSalud = React.lazy(() => import('./storeadmin/StoreAdminSalud').then(m => ({default:m.StoreAdminSalud})));
 const StoreAdminBillar = React.lazy(() => import('./storeadmin/StoreAdminBillar').then(m => ({default:m.StoreAdminBillar})));
 const StoreAdminFideliza = React.lazy(() => import('./storeadmin/StoreAdminFideliza').then(m => ({default:m.StoreAdminFideliza})));
 
@@ -267,6 +270,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   const canViewCustomers=mayManageModules&&modules.clientes;
   const canViewFideliza=canViewCustomers&&modules.fideliza;
   const canViewBillar=mayManageModules&&modules.billar;
+  const canViewHealth=canViewSalud(user,currentStore);
   const canViewReferidos=mayManageModules&&modules.referidos;
 
   // Navegación jerárquica con grupos
@@ -331,6 +335,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
       onClick: () => { setActiveTab('clientes'); setMobileMenuOpen(false); },
     }] : []),
     ...(canViewBillar&&currentStore.store_type!=='billar' ? [{id:'billar' as StoreAdminTab,label:isLab?'Billar (piloto)':'Billar',icon:CircleDot,isActive:activeTab==='billar',onClick:()=>{setActiveTab('billar');setMobileMenuOpen(false);}}] : []),
+    ...(canViewHealth ? [{id:'salud' as StoreAdminTab,label:'Salud (piloto)',icon:Stethoscope,isActive:activeTab==='salud',onClick:()=>{setActiveTab('salud');setMobileMenuOpen(false);}}] : []),
     ...(canViewReferidos ? [{id: 'referidos' as StoreAdminTab,label:'Mis referidos',icon:Share2,isActive:activeTab==='referidos',onClick:()=>{setActiveTab('referidos');setMobileMenuOpen(false);}}] : []),
     ...(canViewFideliza ? [{id: 'fideliza' as StoreAdminTab,label:'Fideliza',icon:Gift,isActive:activeTab==='fideliza',onClick:()=>{setActiveTab('fideliza');setMobileMenuOpen(false);}}] : []),
     {
@@ -637,6 +642,8 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               {activeTab === 'clientes' && canViewCustomers && user && <React.Fragment key={user.id + ':' + currentStore.id}><StoreAdminClientes store={currentStore} userId={user.id} fidelizaEnabled={canViewFideliza} /></React.Fragment>}
 
               {activeTab === 'fideliza' && canViewFideliza && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Fideliza…</p>}><StoreAdminFideliza key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
+
+              {activeTab === 'salud' && canViewHealth && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Salud…</p>}><StoreAdminSalud key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
 
               {activeTab === 'billar' && canViewBillar && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Billar…</p>}><StoreAdminBillar key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
 
