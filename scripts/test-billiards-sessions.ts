@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {verifyRoom,gameClock,gameBill,timerText,canFree,startGameInput,type RoomState,type RoomGame} from '../src/lib/billiardsSessions';
+const id=(n:number)=>'a0000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const now='2026-12-23T04:30:00Z',end='2026-12-23T06:00:00Z';
+const table={id:id(1),name:'Mesa 01',enabled:true,rate_cents:3000,free_until:end,arrived:null};
+const g:RoomGame={id:id(3),revision:id(4),table_id:id(1),table_name:'Mesa 01',mode:'free',rate_cents:3000,advance_cents:0,started_at:'2026-12-23T04:00:00Z',limit_at:end,ended_at:null,closed_at:null,settled_at:null,play_cents:1500,items_cents:1600,items:[{id:id(5),sku:'soda',label:'Gaseosa',unit_cents:800,quantity:2}]};
+const state:RoomState={now,config_revision:id(2),closing:end,tables:[table],catalog:[{sku:'soda',label:'Gaseosa',unit_cents:800}],sessions:[g]};
+test('room snapshot validates one active game and components',()=>assert.deepEqual(verifyRoom(state),state));
+test('cast, malformed money and mismatched totals fail closed',()=>{for(const bad of [{...g,items_cents:1},{...g,rate_cents:0},{...g,advance_cents:500},{...g,items:[{...g.items[0],quantity:21}]},{...g,limit_at:g.started_at}])assert.throws(()=>verifyRoom({...state,sessions:[bad]}))});
+test('duplicate sessions and multiple live games on a table fail',()=>{assert.throws(()=>verifyRoom({...state,sessions:[g,g]}));assert.throws(()=>verifyRoom({...state,sessions:[g,{...g,id:id(8)}]}))});
+test('server clock clamps to game limit and never negative',()=>{assert.equal(gameClock(g,Date.parse(now)),1800);assert.equal(gameClock(g,Date.parse(end)+100000),7200);assert.equal(gameClock(g,0),0);assert.equal(timerText(3601),'01:00:01')});
+test('closed game freezes elapsed time',()=>assert.equal(gameClock({...g,ended_at:now,closed_at:now},Date.parse(end)),1800));
+test('advance applied once, extra kept for review',()=>{assert.deepEqual(gameBill(g),{total:3100,applied:0,balance:3100,due:3100,excess:0});assert.deepEqual(gameBill({...g,mode:'reserved',advance_cents:3000}),{total:3100,applied:3000,balance:100,due:100,excess:0});assert.equal(gameBill({...g,advance_cents:5000}).excess,1900);assert.equal(gameBill({...g,settled_at:now}).due,0)});
+test('free availability respects salon, reservations, active game',()=>{assert(!canFree(state,table));assert(canFree({...state,sessions:[]},table));assert(!canFree({...state,sessions:[],closing:null},table));assert(!canFree({...state,sessions:[]},{...table,free_until:now}));assert(!canFree({...state,sessions:[]},{...table,enabled:false}))});
+test('start reserved uses snapshot rate and reservation revision',()=>{const r={id:id(8),revision:id(9),rate_cents:2500,ends_at:end};const p=startGameInput(state,{...table,arrived:r},'reserved',id(10));assert.equal(p.rate_cents,2500);assert.equal(p.reservation_id,r.id);assert.equal(p.reservation_revision,r.revision);assert.equal(p.confirmed,true)});
