@@ -11,6 +11,7 @@ test('Alta progresiva: valores iniciales, enlace y validación por etapa',()=>{
   assert.equal(storeSlug(' Ágora & Café '),'agora-cafe');
   draft.name='Ágora & Café';draft.slug='agora-cafe';
   assert.deepEqual(validateStoreDraft(draft,0),{});
+  assert.deepEqual(validateStoreDraft({...draft,store_type:'billar'},0),{});
   assert.ok(validateStoreDraft(draft,1).ownerEmail);
   draft.ownerName='Responsable ficticio';draft.ownerEmail='responsable@example.invalid';draft.ownerPhone='+1 202-555-0171';
   assert.deepEqual(validateStoreDraft(draft,1),{});
@@ -67,5 +68,10 @@ test('API de alta: inactivo por omisión, excepciones explícitas y rechazo prev
   for(const state of ['activo','prueba','inactivo']){
     writes.length=0;const r=await request({...draft,status:state});assert.equal(r.code,200);assert.equal(writes[1].body[0].status,state);
   }
+  writes.length=0;
+  const billiards=await request({...draft,store_type:'billar',status:'prueba'});
+  assert.equal(billiards.code,200,JSON.stringify(billiards.payload));
+  assert.equal(writes[1].body[0].store_type,'billar');
+  assert.equal(billiards.payload.store.store_type,'billar');
   writes.length=0;collision=true;assert.equal((await request(draft)).code,409);assert.deepEqual(writes.map(w=>w.path),['/auth/v1/admin/users']);
 });

@@ -15,7 +15,7 @@ export function validateStoreDraft(draft: CreateStoreInput, step: number, confir
   if (step === 0 || step === 2) {
     if (!draft.name.trim()) errors.name = 'Ingresá el nombre del comercio.';
     if (!storeSlug(draft.slug?.trim() || draft.name)) errors.slug = 'Ingresá un enlace válido con letras o números.';
-    if (!['general','restaurante','moda','servicios'].includes(draft.store_type)) errors.store_type = 'Seleccioná un rubro válido.';
+    if (!['general','restaurante','moda','servicios','billar'].includes(draft.store_type)) errors.store_type = 'Seleccioná un rubro válido.';
   }
   if (step === 1 || step === 2) {
     if (!draft.ownerName.trim()) errors.ownerName = 'Ingresá el nombre del administrador.';

@@ -253,7 +253,7 @@ export default async function handler(req: any, res: any) {
     const targetStatus = body.status ?? 'inactivo';
 
     if (!['activo', 'inactivo', 'prueba', 'suspendido'].includes(targetStatus) ||
-        !['general', 'restaurante', 'moda', 'servicios'].includes(targetStoreType) ||
+        !['general', 'restaurante', 'moda', 'servicios', 'billar'].includes(targetStoreType) ||
         !['free', 'basic', 'pro'].includes(targetPlanId)) {
       return res.status(400).json({ success: false, error: 'Rubro, plan o estado comercial inválido.' });
     }

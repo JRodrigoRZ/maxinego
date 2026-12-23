@@ -14,6 +14,7 @@ import {
   Video,
   Youtube,
   Utensils,
+  CircleDot,
   Shirt,
   Briefcase,
   Store,
@@ -125,6 +126,8 @@ export const PublicStoreHeader: React.FC<PublicStoreHeaderProps> = ({
         return Shirt;
       case 'servicios':
         return Briefcase;
+      case 'billar':
+        return CircleDot;
       case 'retail':
       case 'supermercado':
         return ShoppingBag;
@@ -136,7 +139,7 @@ export const PublicStoreHeader: React.FC<PublicStoreHeaderProps> = ({
   const VerticalIcon = getVerticalIcon();
 
   // Etiqueta descriptor del tipo de comercio
-  const storeCategoryLabel = isFashion
+  const storeCategoryLabel = store.store_type === 'billar' ? 'Billar' : isFashion
     ? 'Boutique & Moda'
     : isRestaurant
     ? 'Restaurante & Gastronomía'

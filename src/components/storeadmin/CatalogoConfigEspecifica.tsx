@@ -138,7 +138,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
           setFashion(remoteFash);
         }
       });
-    } else if (store.store_type === 'general') {
+    } else if ((store.store_type === 'general' || store.store_type === 'billar')) {
       fetchGeneralSettings(store.id).then((remoteGen) => {
         if (mounted && remoteGen) {
           setGeneral(remoteGen);
@@ -1611,7 +1611,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
       {/* ==================================================================== */}
       {/* SECCIÓN GENERAL                                                     */}
       {/* ==================================================================== */}
-      {store.store_type === 'general' && (
+      {(store.store_type === 'general' || store.store_type === 'billar') && (
         <form
           onSubmit={handleSaveGeneral}
           className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-[#DEE7F2] dark:border-slate-800 shadow-2xs space-y-4"

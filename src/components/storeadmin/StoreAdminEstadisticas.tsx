@@ -75,6 +75,7 @@ const consultedLabels: Record<StoreType,string> = {
   moda: 'Prendas y productos más consultados',
   restaurante: 'Platillos y productos más consultados',
   servicios: 'Servicios y productos más consultados',
+  billar: 'Productos más consultados',
 };
 
 export function StatisticsReport({ stats, storeType = 'general', orderBreakdown, appointmentBreakdown }: {

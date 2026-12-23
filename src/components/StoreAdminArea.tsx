@@ -285,6 +285,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
         setMobileMenuOpen(false);
       },
     },
+    ...(canViewBillar&&currentStore.store_type==='billar' ? [{id:'billar' as StoreAdminTab,label:'Sala y reservas',icon:CircleDot,isActive:activeTab==='billar',onClick:()=>{setActiveTab('billar');setMobileMenuOpen(false);}}] : []),
     ...(hasAgenda ? [{
       id: 'catalogo_config_especifica' as StoreAdminTab,
       label: 'Agenda',
@@ -329,7 +330,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
       isActive: activeTab === 'clientes',
       onClick: () => { setActiveTab('clientes'); setMobileMenuOpen(false); },
     }] : []),
-    ...(canViewBillar ? [{id:'billar' as StoreAdminTab,label:isLab?'Billar (piloto)':'Billar',icon:CircleDot,isActive:activeTab==='billar',onClick:()=>{setActiveTab('billar');setMobileMenuOpen(false);}}] : []),
+    ...(canViewBillar&&currentStore.store_type!=='billar' ? [{id:'billar' as StoreAdminTab,label:isLab?'Billar (piloto)':'Billar',icon:CircleDot,isActive:activeTab==='billar',onClick:()=>{setActiveTab('billar');setMobileMenuOpen(false);}}] : []),
     ...(canViewReferidos ? [{id: 'referidos' as StoreAdminTab,label:'Mis referidos',icon:Share2,isActive:activeTab==='referidos',onClick:()=>{setActiveTab('referidos');setMobileMenuOpen(false);}}] : []),
     ...(canViewFideliza ? [{id: 'fideliza' as StoreAdminTab,label:'Fideliza',icon:Gift,isActive:activeTab==='fideliza',onClick:()=>{setActiveTab('fideliza');setMobileMenuOpen(false);}}] : []),
     {
@@ -608,7 +609,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
           {/* SUPERFICIE DE CONTENIDO ACTIVO */}
           {activeTab === 'inicio_resumen' ? (
-            <InicioResumen key={currentStore.id} store={currentStore} onNavigateTab={setActiveTab} />
+            <InicioResumen key={currentStore.id} store={currentStore} onNavigateTab={setActiveTab} showBillar={canViewBillar} />
           ) : (
             <div
               key={currentStore.id}

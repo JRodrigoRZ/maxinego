@@ -3,6 +3,7 @@ import {
   Store as StoreIcon,
   ShoppingBag,
   Utensils,
+  CircleDot,
   Sparkles,
   ArrowRight,
   UserCheck,
@@ -45,6 +46,15 @@ interface StoreCardMetadata {
 
 const getCardMetadata = (store: { slug?: string; store_type?: string; name?: string }): StoreCardMetadata => {
   const identifier = `${store.slug || ''} ${store.store_type || ''} ${store.name || ''}`.toLowerCase();
+
+  if (store.store_type === 'billar') return {
+    icon: CircleDot, cat: 'Billar', badge: 'Salón de billar',
+    accentBg: 'bg-emerald-50 dark:bg-emerald-950/60',
+    accentBorder: 'border-emerald-200 dark:border-emerald-700/60',
+    accentText: 'text-emerald-700 dark:text-emerald-300',
+    iconBg: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300',
+    iconColor: 'text-emerald-700 dark:text-emerald-300',
+  };
 
   // Vertical restaurante / gastronomía
   if (identifier.includes('roma') || identifier.includes('restaurante') || identifier.includes('gastronom')) {

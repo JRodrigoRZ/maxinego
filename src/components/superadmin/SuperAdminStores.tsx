@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Store as StoreIcon,
   Utensils,
+  CircleDot,
   Shirt,
   Briefcase,
   ShoppingBag,
@@ -60,6 +61,7 @@ const typeLabels: Record<StoreType, string> = {
   moda: 'Moda & Tendencias',
   servicios: 'Servicios Profesionales',
   general: 'Comercio General',
+  billar: 'Billar',
 };
 
 const typeIcons: Record<StoreType, React.ElementType> = {
@@ -67,6 +69,7 @@ const typeIcons: Record<StoreType, React.ElementType> = {
   moda: Shirt,
   servicios: Briefcase,
   general: ShoppingBag,
+  billar: CircleDot,
 };
 
 const statusBadges: Record<
@@ -393,6 +396,7 @@ export const SuperAdminStores: React.FC = () => {
             <option value="moda">Moda</option>
             <option value="servicios">Servicios</option>
             <option value="general">Comercio General</option>
+            <option value="billar">Billar</option>
           </select>
 
           <select

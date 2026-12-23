@@ -7,7 +7,7 @@ import type { DirectStoreOwnerCredentials, SuperAdminStoreRecord } from '../../t
 
 type Props = { onClose: () => void; onCreated: (store: SuperAdminStoreRecord, credentials: DirectStoreOwnerCredentials) => void };
 const field = 'block w-full min-w-0 min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-indigo-400';
-const rubros = { general:'Comercio general', restaurante:'Restaurante / Gastronomía', moda:'Moda', servicios:'Servicios profesionales' } as const;
+const rubros = { general:'Comercio general', restaurante:'Restaurante / Gastronomía', moda:'Moda', servicios:'Servicios profesionales', billar:'Billar' } as const;
 const stateNames = { inactivo:'Inactivo, por activar', activo:'Activo', prueba:'En prueba', suspendido:'Suspendido' };
 
 export function CreateStoreWizard({onClose,onCreated}:Props) {
@@ -71,7 +71,7 @@ export function CreateStoreWizard({onClose,onCreated}:Props) {
         {step===0 && <>
           <h3 tabIndex={-1} className="flex items-center gap-2 text-base font-bold"><Store className="size-5 text-indigo-300"/>Datos del negocio</h3>
           <div><label htmlFor="create-store-name" className="mb-1 block text-sm font-semibold">Nombre del comercio *</label><input autoFocus id="create-store-name" value={draft.name} onChange={e=>{const name=e.target.value;setDraft(prev=>({...prev,name,slug:slugEdited.current?prev.slug:storeSlug(name)}));setErrors(prev=>({...prev,name:'',slug:''}));}} {...a11y('name')} placeholder="Ej. Taller El Motor" className={field}/>{error('name')}</div>
-          <div><label htmlFor="create-store-type" className="mb-1 block text-sm font-semibold">Rubro *</label><select id="create-store-type" value={draft.store_type} onChange={e=>change('store_type',e.target.value as CreateStoreInput['store_type'])} className={field}>{Object.entries(rubros).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select>{error('store_type')}</div>
+          <div><label htmlFor="create-store-type" className="mb-1 block text-sm font-semibold">Rubro *</label><select id="create-store-type" value={draft.store_type} onChange={e=>change('store_type',e.target.value as CreateStoreInput['store_type'])} className={field}>{Object.entries(rubros).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select>{error('store_type')}{draft.store_type==='billar'&&<p className="mt-2 text-xs text-slate-400">Incluye gestión interna de mesas, reservas, partidas y consumos al activar Basic o Pro. No requiere habilitar otro módulo.</p>}</div>
           <div><label htmlFor="create-store-slug" className="mb-1 block text-sm font-semibold">Enlace de la tienda</label><input id="create-store-slug" value={draft.slug??''} onChange={e=>{slugEdited.current=true;change('slug',e.target.value);}} {...a11y('slug')} className={field} placeholder="taller-el-motor"/>{error('slug')}<p className="mt-2 break-all text-xs text-indigo-300">maxinego.app/tienda/{storeSlug(draft.slug||draft.name)||'tu-comercio'}</p><p className="mt-1 text-xs text-slate-400">El sistema asignará un enlace único si este ya existe.</p></div>
         </>}
         {step===1 && <>
