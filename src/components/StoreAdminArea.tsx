@@ -15,6 +15,7 @@ import {
   Truck,
   CalendarClock,
   Share2,
+  CircleDot,
   CreditCard,
   Package,
   Layers,
@@ -55,6 +56,7 @@ import { StoreAdminPedidos } from './storeadmin/StoreAdminPedidos';
 import { StoreAdminClientes } from './storeadmin/StoreAdminClientes';
 import { canViewCustomerDirectory } from '../lib/customerDirectory';
 import { isReferralPilot } from '../lib/referralInvitation';
+import { isBilliardsPilot } from '../lib/billiardsConfiguration';
 import { StoreAdminPromociones } from './storeadmin/StoreAdminPromociones';
 import { StoreAdminEstadisticas } from './storeadmin/StoreAdminEstadisticas';
 import { StoreSubscription } from './SubscriptionLedger';
@@ -66,6 +68,7 @@ import { StoreWebPush } from './storeadmin/StoreWebPush';
 import { StoreAlertSound } from './storeadmin/StoreAlertSound';
 
 const StoreAdminReferidos = React.lazy(() => import('./storeadmin/StoreAdminReferidos').then(m => ({default:m.StoreAdminReferidos})));
+const StoreAdminBillar = React.lazy(() => import('./storeadmin/StoreAdminBillar').then(m => ({default:m.StoreAdminBillar})));
 const StoreAdminFideliza = React.lazy(() => import('./storeadmin/StoreAdminFideliza').then(m => ({default:m.StoreAdminFideliza})));
 
 interface StoreAdminAreaProps {
@@ -250,6 +253,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   const canReport = user?.profile === 'store_admin' && user.tenantId === currentStore.id && user.storeRole === 'admin';
 
   const canViewCustomers = canViewCustomerDirectory(user, currentStore.id);
+  const canViewBillar = canViewCustomers && isBilliardsPilot(currentStore.id);
   const canViewReferidos = canViewCustomers && isReferralPilot(currentStore.id);
 
   // Navegación jerárquica con grupos
@@ -312,6 +316,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
       isActive: activeTab === 'clientes',
       onClick: () => { setActiveTab('clientes'); setMobileMenuOpen(false); },
     }] : []),
+    ...(canViewBillar ? [{id:'billar' as StoreAdminTab,label:'Billar (piloto)',icon:CircleDot,isActive:activeTab==='billar',onClick:()=>{setActiveTab('billar');setMobileMenuOpen(false);}}] : []),
     ...(canViewReferidos ? [{id: 'referidos' as StoreAdminTab,label:'Mis referidos',icon:Share2,isActive:activeTab==='referidos',onClick:()=>{setActiveTab('referidos');setMobileMenuOpen(false);}}] : []),
     ...(canViewCustomers ? [{id: 'fideliza' as StoreAdminTab,label:'Fideliza',icon:Gift,isActive:activeTab==='fideliza',onClick:()=>{setActiveTab('fideliza');setMobileMenuOpen(false);}}] : []),
     {
@@ -618,6 +623,8 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               {activeTab === 'clientes' && canViewCustomers && user && <React.Fragment key={user.id + ':' + currentStore.id}><StoreAdminClientes store={currentStore} userId={user.id} /></React.Fragment>}
 
               {activeTab === 'fideliza' && canViewCustomers && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Fideliza…</p>}><StoreAdminFideliza key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
+
+              {activeTab === 'billar' && canViewBillar && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Billar…</p>}><StoreAdminBillar key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
 
               {activeTab === 'referidos' && canViewReferidos && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Referidos…</p>}><StoreAdminReferidos key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
 
