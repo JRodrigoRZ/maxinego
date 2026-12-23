@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import { Users,UserPlus,Repeat2,Clock3,CalendarClock,UserRound,RefreshCw,Search,ShieldCheck,X } from 'lucide-react';
 import type { Store } from '../../types';
 import { matchesCustomer,type CustomerEntry,type CustomerFilter } from '../../lib/customerDirectory';
+import {isCustomerDirectoryPilot} from '../../lib/customerDirectory';
 import { fetchCustomerDirectoryWithProfiles,registerManualCustomer,saveCustomerTags,prepareFidelizaProfile } from '../../lib/customerProfilesService';
 import { CUSTOMER_TAGS,fidelizaPreparation,type FidelizaPreparation,type CustomerTag,type ManualCustomerInput } from '../../lib/customerProfiles';
 import { whatsappNumber } from '../../lib/orderContact';
@@ -90,7 +91,7 @@ export function CustomerDirectoryView({customers,storeType,onRefresh,onRegister,
     {onPrepare&&<section aria-label="Preparación para Fideliza" className={card+' flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2'}>
       <div className="min-w-0"><h3 className="text-sm font-bold">Preparación para Fideliza</h3>
       <p className="text-xs text-slate-600 dark:text-slate-400">{preparationCounts.prepared} {preparationCounts.prepared===1?'ficha base':'fichas base'} · {preparationCounts.pending} {preparationCounts.pending===1?'pendiente':'pendientes'} · {preparationCounts.unidentified} sin identificar</p>
-      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Solo preparación interna. El programa de recompensas aún no está activo.</p></div>
+      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Solo preparación interna. La inscripción voluntaria se realiza desde Fideliza.</p></div>
       <select className={input+' w-full sm:w-auto'} aria-label="Filtrar preparación para Fideliza" value={fidelizaFilter} onChange={e=>{setFidelizaFilter(e.target.value as ''|FidelizaPreparation);setPage(0)}}>
         <option value="">Todas las fichas</option><option value="prepared">Ficha base creada</option><option value="pending">Ficha pendiente</option><option value="unidentified">Datos insuficientes</option>
       </select>
@@ -154,7 +155,7 @@ export function CustomerDirectoryView({customers,storeType,onRefresh,onRegister,
   </div>;
 }
 
-export function StoreAdminClientes({store,userId}:{store:Store;userId:string}) {
+export function StoreAdminClientes({store,userId,fidelizaEnabled=isCustomerDirectoryPilot(store.id)}:{store:Store;userId:string;fidelizaEnabled?:boolean}) {
   const [version,refresh]=useState(0);
   const [notice,setNotice]=useState('');
   const [state,setState]=useState<{data?:CustomerEntry[];error?:string}>({});
@@ -164,5 +165,5 @@ export function StoreAdminClientes({store,userId}:{store:Store;userId:string}) {
       (err)=>{if(!controller.signal.aborted)setState({error:err instanceof Error && err.message==='La cartera necesita paginación avanzada para este volumen.'?err.message:'No se pudo verificar la cartera completa. Revisá tu conexión y permisos o intentá actualizar.'})});
     return ()=>controller.abort();
   },[store.id,userId,version]);
-  return <>{notice&&state.data&&<p role="status" className="text-sm rounded-xl border border-emerald-400/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 p-3 mb-3">{notice}</p>}{state.error?<div role="alert" className="p-5 text-center space-y-3"><p>{state.error}</p><button className={input} onClick={()=>refresh(v=>v+1)}>Reintentar</button></div>:state.data?<CustomerDirectoryView customers={state.data} storeType={store.store_type} onRefresh={()=>refresh(v=>v+1)} onRegister={async(input,signal)=>{setNotice('');await registerManualCustomer(store.id,userId,input,signal);if(!signal.aborted)setNotice('Cliente registrado correctamente.')}} onPrepare={async(entry,signal)=>{setNotice('');await prepareFidelizaProfile(store.id,userId,entry,signal);if(!signal.aborted)setNotice('Ficha base preparada; Fideliza aún no está activo.')}} onTags={async(entry,tags,signal)=>{setNotice('');await saveCustomerTags(store.id,userId,entry,tags,signal);if(!signal.aborted)setNotice('Etiquetas guardadas.')}}/>:<p role="status" className="p-8 text-center text-sm text-slate-500">Consultando la cartera del comercio…</p>}</>;
+  return <>{notice&&state.data&&<p role="status" className="text-sm rounded-xl border border-emerald-400/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 p-3 mb-3">{notice}</p>}{state.error?<div role="alert" className="p-5 text-center space-y-3"><p>{state.error}</p><button className={input} onClick={()=>refresh(v=>v+1)}>Reintentar</button></div>:state.data?<CustomerDirectoryView customers={state.data} storeType={store.store_type} onRefresh={()=>refresh(v=>v+1)} onRegister={async(input,signal)=>{setNotice('');await registerManualCustomer(store.id,userId,input,signal);if(!signal.aborted)setNotice('Cliente registrado correctamente.')}} onPrepare={fidelizaEnabled?async(entry,signal)=>{setNotice('');await prepareFidelizaProfile(store.id,userId,entry,signal);if(!signal.aborted)setNotice('Ficha base preparada. La inscripción voluntaria se completa en Fideliza.')}:undefined} onTags={async(entry,tags,signal)=>{setNotice('');await saveCustomerTags(store.id,userId,entry,tags,signal);if(!signal.aborted)setNotice('Etiquetas guardadas.')}}/>:<p role="status" className="p-8 text-center text-sm text-slate-500">Consultando la cartera del comercio…</p>}</>;
 }

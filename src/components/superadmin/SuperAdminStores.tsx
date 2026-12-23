@@ -34,6 +34,7 @@ import {
   deactivateStore,
   suspendStore,
 } from '../../lib/superadminService';
+import { SuperAdminStoreModules } from './SuperAdminStoreModules';
 import { CreateStoreWizard } from './CreateStoreWizard';
 import { ConfirmStoreActivation } from './ConfirmStoreActivation';
 import { ActivityNotice, ActivityValue, useActivitySummary } from './ActivitySummary';
@@ -849,6 +850,8 @@ export const SuperAdminStores: React.FC = () => {
                 <StorePaymentDetail store={selectedStore} synced={!isLoading && metrics.activity.storesSynced} />
               </div>
             </div>
+
+            <SuperAdminStoreModules key={selectedStore.id} store={selectedStore}/>
 
             {/* Barra de Acciones de Ciclo de Vida dentro del Detalle */}
             <div className="pt-4 border-t border-slate-800 space-y-3">

@@ -8,6 +8,7 @@ import type {ReferralReport} from '../../lib/referralReport';
 import {loadReferralReport} from '../../lib/referralReportService';
 import {ReferralLeads} from '../storeadmin/ReferralLeads';
 import {ReferralCredits} from '../storeadmin/ReferralCredits';
+import {SuperAdminReferralsLive} from './SuperAdminReferralsLive';
 
 const box='min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4 dark:border-slate-700 dark:bg-slate-900';
 const button='inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-slate-600 disabled:opacity-50';
@@ -82,7 +83,8 @@ export function ReferralControlView({report,leads,credits,onLab}:{key?:string;re
 }
 export function SuperAdminReferrals(){
  const {user}=useAuth();const {navigate}=useRouter();
+ const [mode,setMode]=useState<'live'|'lab'>('live');
  if(!user||user.profile!=='superadmin')return <p role="alert">Acceso exclusivo de SuperAdmin.</p>;
  const uid=user.id;
- return <ReferralControlView key={uid} report={select=><ReferralReportView read={s=>loadReferralReport(uid,s)} onSelect={select}/>} leads={<ReferralLeads tenantId={REFERRAL_PILOT_ID} userId={uid}/>} credits={<ReferralCredits tenantId={REFERRAL_PILOT_ID} userId={uid}/>} onLab={()=>navigate('/admin/'+REFERRAL_PILOT_ID)}/>;
+ return <div className="space-y-4"><nav aria-label="Entorno de referidos" className="flex flex-wrap gap-2"><button className={mode==='live'?primary:button} aria-pressed={mode==='live'} onClick={()=>setMode('live')}>Referidos comerciales</button><button className={mode==='lab'?primary:button} aria-pressed={mode==='lab'} onClick={()=>setMode('lab')}>Laboratorio</button></nav>{mode==='live'?<SuperAdminReferralsLive key={uid}/>:<ReferralControlView key={uid} report={select=><ReferralReportView read={s=>loadReferralReport(uid,s)} onSelect={select}/>} leads={<ReferralLeads tenantId={REFERRAL_PILOT_ID} userId={uid}/>} credits={<ReferralCredits tenantId={REFERRAL_PILOT_ID} userId={uid}/>} onLab={()=>navigate('/admin/'+REFERRAL_PILOT_ID)}/>}</div>;
 }

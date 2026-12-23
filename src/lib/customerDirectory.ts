@@ -68,8 +68,8 @@ const normalizedEmail = (s: unknown) => clean(s).toLowerCase();
 // El piloto autorizado se identifica por su UUID, no por un slug editable.
 export const CUSTOMER_DIRECTORY_PILOT_ID = '87ca8cfb-2597-4cd3-9bd2-b75530c2ca12';
 export const isCustomerDirectoryPilot = (tenantId:string) => tenantId === CUSTOMER_DIRECTORY_PILOT_ID;
-export function canViewCustomerDirectory(user: AuthenticatedUser | null, tenantId: string) {
-  return isCustomerDirectoryPilot(tenantId) && !!user && (user.profile === 'superadmin' ||
+export function canViewCustomerDirectory(user: AuthenticatedUser | null, tenantId: string, enabled = isCustomerDirectoryPilot(tenantId)) {
+  return enabled === true && !!user && (user.profile === 'superadmin' ||
     (user.profile === 'store_admin' && user.tenantId === tenantId && user.storeRole === 'admin'));
 }
 export function membershipAllowsDirectory(rows: readonly {user_id:string;tenant_id:string;role:string;is_active:boolean}[], userId:string, tenantId:string) {

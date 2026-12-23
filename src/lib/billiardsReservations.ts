@@ -6,7 +6,7 @@ export type BillarTable={id:string;name:string;rate_cents:number;enabled:boolean
 export type BillarReservation={id:string;revision:string;table_id:string;table_name:string;night:string;start_minute:number;duration:number;starts_at:string;ends_at:string;rate_cents:number;quoted_cents:number;source:BillarSource;status:BillarStatus;created_at:string;payment_due_at:string;arrival_due_at:string;receipt_at:string|null;deposit_verified_at:string|null;arrived_at:string|null;game_closed?:boolean};
 export type BillarSlot={start_minute:number;starts_at:string;ends_at:string;available:boolean};
 export type BillarCriteria={table_id:string;night:string;duration:number;source:BillarSource};
-export type BillarRequest=BillarCriteria&{id:string;config_revision:string;rate_cents:number;start_minute:number;confirmed:true};
+export type BillarRequest=BillarCriteria&{id:string;config_revision:string;rate_cents:number;start_minute:number;confirmed:true;deposit_verified?:true};
 export type BillarAgenda={now:string;today:string;config_revision:string;tables:BillarTable[];reservations:BillarReservation[];slots:BillarSlot[]};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const stamp=(v:unknown):v is string=>typeof v==='string'&&Number.isFinite(Date.parse(v));
@@ -21,10 +21,10 @@ const nullableStamp=(v:unknown)=>v===null||stamp(v);
 export const labels:Record<BillarStatus,string>={pending:'Pendiente de anticipo',confirmed:'Confirmada',arrived:'Llegada registrada',rejected:'Rechazada',cancelled:'Cancelada',expired:'Venció el pago',no_show:'No llegó'};
 export const actionsFor=(r:BillarReservation,now:string):BillarAction[]=>r.status==='pending'?(r.receipt_at?['verify','reject']:['receipt','reject']):r.status==='confirmed'?(Date.parse(now)>=Date.parse(r.starts_at)?['arrive','cancel']:['cancel']):[];
 export function validateCriteria(v:BillarCriteria){if(!uuid(v.table_id)||!date(v.night)||!dur(v.duration)||!source(v.source))throw Error('Seleccioná mesa, noche y duración válidas.');return {table_id:v.table_id,night:v.night,duration:v.duration,source:v.source}}
-export function validateRequest(v:BillarRequest){if(!uuid(v.id)||!uuid(v.config_revision)||!rate(v.rate_cents)||!minute(v.start_minute)||v.confirmed!==true)throw Error('Revisá el turno antes de registrar.');return {...validateCriteria(v),id:v.id,config_revision:v.config_revision,rate_cents:v.rate_cents,start_minute:v.start_minute,confirmed:true}}
+export function validateRequest(v:BillarRequest){if(!uuid(v.id)||!uuid(v.config_revision)||!rate(v.rate_cents)||!minute(v.start_minute)||v.confirmed!==true)throw Error('Revisá el turno antes de registrar.');return {...validateCriteria(v),id:v.id,config_revision:v.config_revision,rate_cents:v.rate_cents,start_minute:v.start_minute,confirmed:true,...(v.deposit_verified===true?{deposit_verified:true}:{})}}
 export function verifyBillarAgenda(raw:unknown):BillarAgenda{
  const x=raw as BillarAgenda;
- if(!x||!stamp(x.now)||!date(x.today)||!uuid(x.config_revision)||!Array.isArray(x.tables)||x.tables.length>12||!Array.isArray(x.reservations)||x.reservations.length>250||!Array.isArray(x.slots)||x.slots.length>96)throw Error('Agenda no verificada.');
+ if(!x||!stamp(x.now)||!date(x.today)||!uuid(x.config_revision)||!Array.isArray(x.tables)||x.tables.length>12||!Array.isArray(x.reservations)||!Array.isArray(x.slots)||x.slots.length>96)throw Error('Agenda no verificada.');
  const ids=new Set<string>(),refs=new Set<string>(),mins=new Set<number>();
  const tables=x.tables.map(t=>{if(!t||!uuid(t.id)||ids.has(t.id)||!validName(t.name)||!rate(t.rate_cents)||typeof t.enabled!=='boolean')throw Error('Mesa no válida.');ids.add(t.id);return{id:t.id,name:t.name,rate_cents:t.rate_cents,enabled:t.enabled}});
  const reservations=x.reservations.map(r=>{

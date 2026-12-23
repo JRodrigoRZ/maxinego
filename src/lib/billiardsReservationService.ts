@@ -1,9 +1,9 @@
+import {requireStoreModule} from './storeModules';
 import {supabase} from './supabase';
 import {authorizeDirectory} from './customerDirectoryService';
-import {isBilliardsPilot} from './billiardsConfiguration';
 import {verifyBillarAgenda,validateCriteria,validateRequest,type BillarCriteria,type BillarRequest,type BillarAction,type BillarReservation} from './billiardsReservations';
 async function rpc(tenant:string,user:string,action:string,input:Record<string,unknown>,s:AbortSignal){
- if(!isBilliardsPilot(tenant))throw Error('Billar no habilitado.');
+ await requireStoreModule(supabase,tenant,'billar',s);
  await authorizeDirectory(supabase,user,tenant,s);s.throwIfAborted();
  const {data,error}=await supabase.rpc('billiards_reservation_pilot',{p_tenant:tenant,p_action:action,p_input:input}).abortSignal(s);
  s.throwIfAborted();if(error)throw Error('No se confirmó la operación. Actualizá antes de repetir.');

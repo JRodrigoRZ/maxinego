@@ -1,3 +1,4 @@
+import {requireStoreModule} from './storeModules';
 import {supabase} from './supabase';
 import {authorizeDirectory} from './customerDirectoryService';
 import {isCustomerDirectoryPilot} from './customerDirectory';
@@ -5,7 +6,11 @@ import {loadFidelizaPilot} from './fidelizaPilotService';
 import {verifyVisitCard,verifyVisitSummary,visitError,type VisitAttempt} from './fidelizaVisits';
 type Client=typeof supabase;
 async function rpc(tenantId:string,userId:string,action:string,input:Record<string,unknown>,signal?:AbortSignal,client:Client=supabase){
- if(!isCustomerDirectoryPilot(tenantId))throw Error('Fideliza no está habilitado para este comercio.');
+ if(!isCustomerDirectoryPilot(tenantId)){
+  await requireStoreModule(client,tenantId,'fideliza',signal);
+  await requireStoreModule(client,tenantId,'clientes',signal);
+  if(action==='stamp')throw Error('Las referencias ficticias no están disponibles en comercios reales.');
+ }
  await authorizeDirectory(client,userId,tenantId,signal);
  signal?.throwIfAborted();
  let q=client.rpc('fideliza_visit_pilot',{p_tenant:tenantId,p_action:action,p_input:input});
@@ -14,6 +19,7 @@ async function rpc(tenantId:string,userId:string,action:string,input:Record<stri
  signal?.throwIfAborted();
  if(error)throw visitError(error);
  await authorizeDirectory(client,userId,tenantId,signal);
+ if(!isCustomerDirectoryPilot(tenantId))await requireStoreModule(client,tenantId,'fideliza',signal);
  signal?.throwIfAborted();
  return data;
 }

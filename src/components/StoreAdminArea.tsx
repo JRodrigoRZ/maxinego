@@ -55,8 +55,7 @@ import { CatalogoConfigEspecifica } from './storeadmin/CatalogoConfigEspecifica'
 import { StoreAdminPedidos } from './storeadmin/StoreAdminPedidos';
 import { StoreAdminClientes } from './storeadmin/StoreAdminClientes';
 import { canViewCustomerDirectory } from '../lib/customerDirectory';
-import { isReferralPilot } from '../lib/referralInvitation';
-import { isBilliardsPilot } from '../lib/billiardsConfiguration';
+import { MODULE_LAB_ID, NO_STORE_MODULES, fetchStoreModules, type StoreModules } from '../lib/storeModules';
 import { StoreAdminPromociones } from './storeadmin/StoreAdminPromociones';
 import { StoreAdminEstadisticas } from './storeadmin/StoreAdminEstadisticas';
 import { StoreSubscription } from './SubscriptionLedger';
@@ -68,6 +67,7 @@ import { StoreWebPush } from './storeadmin/StoreWebPush';
 import { StoreAlertSound } from './storeadmin/StoreAlertSound';
 
 const StoreAdminReferidos = React.lazy(() => import('./storeadmin/StoreAdminReferidos').then(m => ({default:m.StoreAdminReferidos})));
+const StoreAdminReferidosLive = React.lazy(() => import('./storeadmin/StoreAdminReferidosLive').then(m => ({default:m.StoreAdminReferidosLive})));
 const StoreAdminBillar = React.lazy(() => import('./storeadmin/StoreAdminBillar').then(m => ({default:m.StoreAdminBillar})));
 const StoreAdminFideliza = React.lazy(() => import('./storeadmin/StoreAdminFideliza').then(m => ({default:m.StoreAdminFideliza})));
 
@@ -130,6 +130,15 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   // El contexto del panel ya contiene el vínculo seleccionado.
   const activeTenantId =
     user?.profile === 'superadmin' ? (tenantId || user?.tenantId) : user?.tenantId;
+
+  // Las autorizaciones se consultan al servidor y no se guardan en caché local.
+  const [moduleState,setModuleState]=useState<{tenant:string,user:string,values:StoreModules}|null>(null);
+  useEffect(()=>{
+    if(!activeTenantId||!user?.id){setModuleState(null);return;}
+    const tenant=activeTenantId,uid=user.id;let req:AbortController|undefined;
+    const refresh=()=>{req?.abort();const c=new AbortController();req=c;fetchStoreModules(tenant,c.signal).then(values=>{if(!c.signal.aborted)setModuleState({tenant,user:uid,values})}).catch(()=>{if(!c.signal.aborted)setModuleState(null)})};
+    refresh();window.addEventListener('focus',refresh);return()=>{req?.abort();window.removeEventListener('focus',refresh)};
+  },[activeTenantId,user?.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -252,9 +261,13 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   const catalogLabel = adminCatalogLabel(currentStore.store_type);
   const canReport = user?.profile === 'store_admin' && user.tenantId === currentStore.id && user.storeRole === 'admin';
 
-  const canViewCustomers = canViewCustomerDirectory(user, currentStore.id);
-  const canViewBillar = canViewCustomers && isBilliardsPilot(currentStore.id);
-  const canViewReferidos = canViewCustomers && isReferralPilot(currentStore.id);
+  const modules = moduleState?.tenant===currentStore.id&&moduleState.user===user?.id?moduleState.values:NO_STORE_MODULES;
+  const isLab=currentStore.id===MODULE_LAB_ID;
+  const mayManageModules=canViewCustomerDirectory(user,currentStore.id,true);
+  const canViewCustomers=mayManageModules&&modules.clientes;
+  const canViewFideliza=canViewCustomers&&modules.fideliza;
+  const canViewBillar=mayManageModules&&modules.billar;
+  const canViewReferidos=mayManageModules&&modules.referidos;
 
   // Navegación jerárquica con grupos
   const isMiTiendaGroup = activeTab.startsWith('tienda_');
@@ -316,9 +329,9 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
       isActive: activeTab === 'clientes',
       onClick: () => { setActiveTab('clientes'); setMobileMenuOpen(false); },
     }] : []),
-    ...(canViewBillar ? [{id:'billar' as StoreAdminTab,label:'Billar (piloto)',icon:CircleDot,isActive:activeTab==='billar',onClick:()=>{setActiveTab('billar');setMobileMenuOpen(false);}}] : []),
+    ...(canViewBillar ? [{id:'billar' as StoreAdminTab,label:isLab?'Billar (piloto)':'Billar',icon:CircleDot,isActive:activeTab==='billar',onClick:()=>{setActiveTab('billar');setMobileMenuOpen(false);}}] : []),
     ...(canViewReferidos ? [{id: 'referidos' as StoreAdminTab,label:'Mis referidos',icon:Share2,isActive:activeTab==='referidos',onClick:()=>{setActiveTab('referidos');setMobileMenuOpen(false);}}] : []),
-    ...(canViewCustomers ? [{id: 'fideliza' as StoreAdminTab,label:'Fideliza',icon:Gift,isActive:activeTab==='fideliza',onClick:()=>{setActiveTab('fideliza');setMobileMenuOpen(false);}}] : []),
+    ...(canViewFideliza ? [{id: 'fideliza' as StoreAdminTab,label:'Fideliza',icon:Gift,isActive:activeTab==='fideliza',onClick:()=>{setActiveTab('fideliza');setMobileMenuOpen(false);}}] : []),
     {
       id: 'promociones' as StoreAdminTab,
       label: 'Promociones',
@@ -620,13 +633,13 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               {/* PEDIDOS */}
               {activeTab === 'pedidos' && <StoreAdminPedidos key={currentStore.id} store={currentStore} />}
 
-              {activeTab === 'clientes' && canViewCustomers && user && <React.Fragment key={user.id + ':' + currentStore.id}><StoreAdminClientes store={currentStore} userId={user.id} /></React.Fragment>}
+              {activeTab === 'clientes' && canViewCustomers && user && <React.Fragment key={user.id + ':' + currentStore.id}><StoreAdminClientes store={currentStore} userId={user.id} fidelizaEnabled={canViewFideliza} /></React.Fragment>}
 
-              {activeTab === 'fideliza' && canViewCustomers && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Fideliza…</p>}><StoreAdminFideliza key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
+              {activeTab === 'fideliza' && canViewFideliza && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Fideliza…</p>}><StoreAdminFideliza key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
 
               {activeTab === 'billar' && canViewBillar && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Billar…</p>}><StoreAdminBillar key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
 
-              {activeTab === 'referidos' && canViewReferidos && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Referidos…</p>}><StoreAdminReferidos key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
+              {activeTab === 'referidos' && canViewReferidos && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Referidos…</p>}>{isLab?<StoreAdminReferidos key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/>:<StoreAdminReferidosLive key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/>}</React.Suspense>}
 
               {/* PROMOCIONES */}
               {activeTab === 'promociones' && <StoreAdminPromociones store={currentStore} />}

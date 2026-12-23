@@ -1,9 +1,10 @@
+import {requireStoreModule} from './storeModules';
 import {supabase} from './supabase';
 import {authorizeDirectory} from './customerDirectoryService';
-import {isBilliardsPilot,verifyBilliardsState,validateWeek,validateTable,type BilliardsDay,type BilliardsTableInput} from './billiardsConfiguration';
+import {verifyBilliardsState,validateWeek,validateTable,type BilliardsDay,type BilliardsTableInput} from './billiardsConfiguration';
 type Client=typeof supabase;
 async function rpc(tenant:string,user:string,action:string,input:Record<string,unknown>,s:AbortSignal,client:Client=supabase){
- if(!isBilliardsPilot(tenant))throw Error('Billar aún no está habilitado para este comercio.');
+ await requireStoreModule(client,tenant,'billar',s);
  await authorizeDirectory(client,user,tenant,s);s.throwIfAborted();
  const {data,error}=await client.rpc('billiards_configuration_pilot',{p_tenant:tenant,p_action:action,p_input:input}).abortSignal(s);
  s.throwIfAborted();
@@ -15,7 +16,7 @@ async function rpc(tenant:string,user:string,action:string,input:Record<string,u
 }
 export const loadBilliards=(t:string,u:string,s:AbortSignal)=>rpc(t,u,'read',{},s);
 export const initBilliards=(t:string,u:string,confirmed:boolean,s:AbortSignal)=>{
- if(!confirmed)throw Error('Confirmá la inicialización de prueba.');
+ if(!confirmed)throw Error('Confirmá la inicialización.');
  return rpc(t,u,'init',{confirmed},s);
 };
 export const saveBilliardsSchedule=(t:string,u:string,revision:string,schedule:BilliardsDay[],s:AbortSignal)=>rpc(t,u,'save_schedule',{revision,schedule:validateWeek(schedule)},s);

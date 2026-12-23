@@ -1,0 +1,62 @@
+const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const migrations=new URL('../supabase/migrations/',import.meta.url);
+const release=readFileSync(new URL('20261223094421_store_module_release.sql',migrations),'utf8');
+const part=name=>release.split('-- BEGIN '+name+' RELEASE')[1].split('-- END '+name+' RELEASE')[0];
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+const lab='87ca8cfb-2597-4cd3-9bd2-b75530c2ca12',a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002', actor='20000000-0000-4000-8000-000000000001',other='20000000-0000-4000-8000-000000000002',buyer='30000000-0000-4000-8000-000000000001',profileA='40000000-0000-4000-8000-000000000001',profileB='40000000-0000-4000-8000-000000000002',order='50000000-0000-4000-8000-000000000001',orderB='50000000-0000-4000-8000-000000000002';
+const db=new PGlite();
+await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated;CREATE ROLE service_role;
+CREATE SCHEMA auth; CREATE SCHEMA maxinego_internal;
+GRANT USAGE ON SCHEMA auth,maxinego_internal TO authenticated;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('app.uid',true),'')::uuid $$;
+CREATE TABLE public.stores(id uuid PRIMARY KEY,status text NOT NULL DEFAULT 'activo',plan_id text NOT NULL DEFAULT 'basic',store_type text NOT NULL DEFAULT 'general');
+INSERT INTO stores(id) VALUES ('${lab}'),('${a}'),('${b}');
+CREATE TABLE public.orders(id uuid PRIMARY KEY,tenant_id uuid,customer_id uuid,customer_name text,customer_phone text,customer_email text,status text,created_at timestamptz);
+CREATE TABLE public.appointments(id uuid PRIMARY KEY,tenant_id uuid,customer_id uuid,customer_name text,customer_phone text,customer_email text,status text,created_at timestamptz,date date,start_time text,duration_minutes int);
+CREATE FUNCTION maxinego_internal.is_tenant_admin(t uuid) RETURNS bool LANGUAGE sql STABLE AS $$ SELECT auth.uid()='${actor}'::uuid AND t IN('${lab}'::uuid,'${a}'::uuid) OR auth.uid()='${other}'::uuid AND t='${b}'::uuid $$;
+`);
+for(const f of ['20261222195523_merchant_customer_profiles_pilot.sql','20261222225634_fideliza_enrollment_pilot.sql','20261222234309_fideliza_visits_pilot.sql','20261223002617_fideliza_operations_pilot.sql','20261223010223_fideliza_reports_reconciliation_pilot.sql']){
+ await db.exec('BEGIN;\n'+readFileSync(new URL(f,migrations),'utf8')+'\nCOMMIT;')
+}
+await db.exec('BEGIN;\n'+part('ENTITLEMENT')+'\n'+part('FIDELIZA')+'\nCOMMIT;')
+const q=async(sql,args=[])=>await db.query(sql,args);
+const auth=async id=>{await q("select set_config('app.uid',$1,false)",[id]);await db.exec('SET ROLE authenticated')};
+const reset=async()=>db.exec('RESET ROLE');
+const call=async(fn,t,action,input={})=>(await q('select public.'+fn+'($1::uuid,$2,$3::jsonb) as data',[t,action,JSON.stringify(input)])).rows[0].data;
+const denied=async(p)=>assert.rejects(p);
+await auth(actor);
+await denied(call('fideliza_pilot',a,'read'));
+await denied(q("INSERT INTO merchant_customer_profiles(tenant_id,key_hash,manual,name,phone,email,tags) VALUES($1,$2,false,null,null,null,'{}')",[a,'a'.repeat(64)]));
+assert.equal((await call('fideliza_pilot',lab,'read')).program,null);
+await reset();
+await q("INSERT INTO maxinego_internal.store_module_entitlements(tenant_id,module,enabled,updated_by) VALUES($1,'clientes',true,$3),($1,'fideliza',true,$3),($2,'clientes',true,$3),($2,'fideliza',true,$3)",[a,b,actor]);
+const hash=(t)=>createHash('sha256').update(t+'\naccount:'+buyer).digest('hex');
+await q("INSERT INTO merchant_customer_profiles(id,tenant_id,key_hash,manual,tags) VALUES($1,$2,$3,false,'{}'),($4,$5,$6,false,'{}')",[profileA,a,hash(a),profileB,b,hash(b)]);
+await q("INSERT INTO orders VALUES ($1,$2,$3,null,null,null,'completado',now()-interval '1 day'),($4,$5,$3,null,null,null,'completado',now()-interval '1 day')",[order,a,buyer,orderB,b]);
+await auth(actor);
+assert.equal((await q("select id from merchant_customer_profiles")).rows.length,1);
+await denied(call('fideliza_pilot',b,'read'));
+let res=await call('fideliza_pilot',a,'configure',{goal:2,reward:'Café gratis',theme:'indigo',enabled:true,revision:null});assert.equal(res.ok,true);
+let program=(await call('fideliza_pilot',a,'read')).program;
+await denied(call('fideliza_pilot',a,'issue',{profile_id:profileB,revision:program.revision,consent:true,identity_checked:true}));
+let card=await call('fideliza_pilot',a,'issue',{profile_id:profileA,revision:program.revision,consent:true,identity_checked:true});assert.ok(card.token);
+let current=await call('fideliza_visit_pilot',a,'lookup',{token:card.token});
+const attempt={token:card.token,confirmed:true,identity_checked:true,card_revision:current.card_revision,last_id:current.last_id,operation_id:'60000000-0000-4000-8000-000000000001'};
+await denied(call('fideliza_visit_pilot',a,'stamp',{...attempt,reference:'LAB-001'}));
+await denied(call('fideliza_visit_pilot',a,'linked_stamp',{...attempt,source_id:orderB,source_kind:'order'}));
+const good=await call('fideliza_visit_pilot',a,'linked_stamp',{...attempt,source_id:order,source_kind:'order'});assert.equal(good.balance,1);
+const replay=await call('fideliza_visit_pilot',a,'linked_stamp',{...attempt,source_id:order,source_kind:'order'});assert.equal(replay.replayed,true);
+assert.equal((await call('fideliza_report_pilot',a,'report')).orders,1);
+await reset();
+assert.equal((await q('select consent_version from maxinego_internal.fideliza_cards')).rows[0].consent_version,'fideliza-live-v1');
+await auth(other);
+assert.equal((await call('fideliza_report_pilot',b,'report')).orders,0);
+await denied(call('fideliza_visit_pilot',b,'lookup',{token:card.token})); // no config/foreign card
+await reset();
+await q("update maxinego_internal.store_module_entitlements set enabled=false where tenant_id=$1 and module='fideliza'",[a]);
+await auth(actor);await denied(call('fideliza_visit_pilot',a,'read'));await denied(call('fideliza_report_pilot',a,'report'));
+await reset();
+console.log('PASS: migration applied to fixture schema, Lab read preserved, disabled denial, RLS isolation, consent version, cross-tenant profile/order/QR rejection, simulation denied, linked stamp/idempotency, scoped report, module-off denial');
+await db.close();

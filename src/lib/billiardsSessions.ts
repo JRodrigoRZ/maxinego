@@ -11,11 +11,12 @@ const nullable=(v:unknown)=>v===null||stamp(v);
 const int=(v:unknown,a=0,b=Number.MAX_SAFE_INTEGER):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=a&&v<=b;
 const rate=(v:unknown)=>int(v,100,100000);
 const text=(v:unknown)=>typeof v==='string'&&v.length>0&&v.length<=80;
-const product=(v:RoomProduct)=>v&&text(v.sku)&&text(v.label)&&rate(v.unit_cents);
+const product=(v:RoomProduct)=>v&&text(v.sku)&&typeof v.label==='string'&&v.label.trim().length>0&&v.label.length<=255&&int(v.unit_cents,0,100000);
 export function verifyRoom(raw:unknown):RoomState{
  const s=raw as RoomState;
- if(!s||!stamp(s.now)||!uuid(s.config_revision)||!nullable(s.closing)||!Array.isArray(s.catalog)||s.catalog.length>20||!s.catalog.every(product)||!Array.isArray(s.tables)||s.tables.length>12||!Array.isArray(s.sessions)||s.sessions.length>250)throw Error('Sala no verificada.');
+ if(!s||!stamp(s.now)||!uuid(s.config_revision)||!nullable(s.closing)||!Array.isArray(s.catalog)||!s.catalog.every(product)||!Array.isArray(s.tables)||s.tables.length>12||!Array.isArray(s.sessions))throw Error('Sala no verificada.');
  const tables=new Set<string>(),games=new Set<string>(),active=new Set<string>();
+ if(new Set(s.catalog.map(p=>p.sku)).size!==s.catalog.length)throw Error('Catálogo no verificado.');
  for(const t of s.tables){if(!t||!uuid(t.id)||tables.has(t.id)||!text(t.name)||typeof t.enabled!=='boolean'||!rate(t.rate_cents)||!nullable(t.free_until)||!(t.arrived===null||t.arrived&&uuid(t.arrived.id)&&uuid(t.arrived.revision)&&rate(t.arrived.rate_cents)&&stamp(t.arrived.ends_at)))throw Error('Mesa no verificada.');tables.add(t.id)}
  for(const g of s.sessions){
   if(!g||!uuid(g.id)||games.has(g.id)||!uuid(g.revision)||!tables.has(g.table_id)||!text(g.table_name)||!['free','reserved'].includes(g.mode)||!rate(g.rate_cents)||g.advance_cents!==(g.mode==='reserved'?g.rate_cents:0)||!stamp(g.started_at)||!stamp(g.limit_at)||Date.parse(g.limit_at)<=Date.parse(g.started_at)||Date.parse(g.limit_at)-Date.parse(g.started_at)>86400000||!nullable(g.ended_at)||!nullable(g.closed_at)||!nullable(g.settled_at)||!int(g.play_cents,0,2400000)||!int(g.items_cents)||!Array.isArray(g.items)||g.items.length>100)throw Error('Partida no verificada.');

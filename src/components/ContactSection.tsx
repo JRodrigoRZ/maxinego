@@ -20,6 +20,7 @@ import {
   Globe,
   Zap,
 } from 'lucide-react';
+import { liveReferralMessageLines, referralCodeFromSearch } from '../lib/referralLive';
 import { isValidCommercialContactPhone } from '../lib/commercialContactPhone';
 import { trackCommercialEvent } from '../lib/commercialTrackingService';
 
@@ -141,6 +142,7 @@ export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
     const messageLines = [
       '¡Hola MAXINEGO! Quiero solicitar información para crear mi tienda online.',
       ...inquiryMessageLines(choice),
+      ...liveReferralMessageLines(window.location.search),
       '',
       '📌 *Datos del negocio:*',
       `• *Nombre del negocio:* ${formData.businessName.trim()}`,
@@ -408,6 +410,7 @@ export const ContactSection: React.FC<Props> = ({ choice, onChoiceChange }) => {
                 <h3 id="formulario-contacto-titulo" className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
                   Solicita información
                 </h3>
+                {typeof window !== 'undefined' && referralCodeFromSearch(window.location.search) && <p className="mt-2 text-xs text-blue-700 dark:text-blue-200">Llegaste por una recomendación de MaxiNego. El código se incluirá en tu solicitud de WhatsApp para revisión administrativa.</p>}
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   Recibimos consultas de alta por WhatsApp las 24 horas, todos los días. Completá tus datos, revisá el mensaje preparado y envialo desde WhatsApp.
                 </p>

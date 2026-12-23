@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Gift,RefreshCw,ShieldCheck,Check,ScanLine} from 'lucide-react';
 import type {Store} from '../../types';
-import type {CustomerEntry} from '../../lib/customerDirectory';
+import {isCustomerDirectoryPilot,type CustomerEntry} from '../../lib/customerDirectory';
 import type {FidelizaCard} from '../../lib/fidelizaPilot';
 import {canIssueFor} from '../../lib/fidelizaPilot';
 import {makeVisitAttempt,makeLinkedVisitAttempt,linkedVisitReference,VisitRpcError,type VisitAttempt,type VisitCard,type VisitSummary} from '../../lib/fidelizaVisits';
@@ -16,7 +16,7 @@ type VisitActions={
  refresh:(signal:AbortSignal)=>Promise<VisitSummary>;
  reload:()=>void;
 };
-export function FidelizaVisitsView({summary:initial,cards,customers,actions}:{summary:VisitSummary;cards:FidelizaCard[];customers:CustomerEntry[];actions:VisitActions}){
+export function FidelizaVisitsView({summary:initial,cards,customers,actions,pilot=true}:{summary:VisitSummary;cards:FidelizaCard[];customers:CustomerEntry[];actions:VisitActions;pilot?:boolean}){
  const [summary,setSummary]=useState(initial),[selected,setSelected]=useState<VisitCard|null>(null),[reference,setReference]=useState('LAB-001');
  const [checked,setChecked]=useState(false),[confirmed,setConfirmed]=useState(false),[delivered,setDelivered]=useState(false),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState(''),[error,setError]=useState('');
  const [mode,setMode]=useState<'linked'|'manual'>('linked'),[source,setSource]=useState('');
@@ -40,8 +40,8 @@ export function FidelizaVisitsView({summary:initial,cards,customers,actions}:{su
  function identify(raw:string){if(busy||attempt)return;clearCard();void run(async signal=>{
    const card=await actions.identify(raw,signal);
    if(signal.aborted)return;
-   token.current=raw;setSelected(card);setMode(card.stamp_mode??'linked');
-   setFeedback('Tarjeta identificada. Verificá la operación de prueba.');
+   token.current=raw;setSelected(card);setMode(pilot?(card.stamp_mode??'linked'):'linked');
+   setFeedback(pilot?'Tarjeta identificada. Verificá la operación de prueba.':'Tarjeta identificada. Verificá al titular y la operación.');
  })}
  async function execute(pending:VisitAttempt,signal:AbortSignal){
    if(!token.current||!selected)throw Error('Identificá la tarjeta primero.');
@@ -50,7 +50,7 @@ export function FidelizaVisitsView({summary:initial,cards,customers,actions}:{su
      const result=await actions.record(token.current,pending,signal);
      if(signal.aborted)return;
      if(result.card_id!==selected.card_id||result.profile_id!==selected.profile_id)throw Error('No se pudo confirmar la tarjeta de la operación.');
-     setSelected(result);if(result.stamp_mode)setMode(result.stamp_mode);setSource('');setAttempt(null);setChecked(false);setConfirmed(false);setDelivered(false);
+     setSelected(result);if(pilot&&result.stamp_mode)setMode(result.stamp_mode);setSource('');setAttempt(null);setChecked(false);setConfirmed(false);setDelivered(false);
      setFeedback(result.replayed?'Este intento ya estaba registrado. No se duplicó.':pending.action!=='redeem'?(selected.compensation_due?'Sello registrado para compensar el ajuste.':'Sello registrado.'):'Canje registrado. Se descontaron los sellos.');
      try{const updated=await actions.refresh(signal);if(!signal.aborted)setSummary(updated)}
      catch{if(!signal.aborted)setError('El saldo se confirmó, pero el historial necesita actualizarse.')}
@@ -64,14 +64,14 @@ export function FidelizaVisitsView({summary:initial,cards,customers,actions}:{su
  }
  function submit(action:'stamp'|'redeem'){void run(async signal=>{
    if(!selected||!canOperate||attempt)return;
-   const p=action==='stamp'&&mode==='linked'?(chosen?makeLinkedVisitAttempt(selected,chosen.kind,chosen.id,confirmed,checked):null):makeVisitAttempt(selected,action,reference,action==='stamp'?confirmed:delivered,checked);
+   const p=action==='stamp'&&(!pilot||mode==='linked')?(chosen?makeLinkedVisitAttempt(selected,chosen.kind,chosen.id,confirmed,checked):null):makeVisitAttempt(selected,action,reference,action==='stamp'?confirmed:delivered,checked);
    if(!p)throw Error('Elegí una operación del historial.');
    await execute(p,signal);
  })}
  function refresh(){if(!attempt){clearCard();actions.reload()}}
  return <div className="space-y-4">
-   <header className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl sm:text-2xl font-bold">Sellos y canjes</h2><p className="text-sm text-slate-500 dark:text-slate-400">Identificá la tarjeta y registrá movimientos de prueba.</p></div><button className={btn} disabled={busy||!!attempt} onClick={refresh}><RefreshCw className="inline size-4 mr-2" aria-hidden/>Actualizar</button></header>
-   <div className="flex gap-2 rounded-lg border border-blue-400/40 bg-blue-50 dark:bg-blue-950/40 p-3 text-sm text-blue-800 dark:text-blue-200"><ShieldCheck className="size-5 shrink-0" aria-hidden/><span>Piloto exclusivo. Vinculá un sello a un pedido completado o a una cita atendida del Laboratorio. Las referencias manuales LAB- siguen siendo simulaciones y usan una tarjeta de prueba distinta.</span></div>
+   <header className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl sm:text-2xl font-bold">Sellos y canjes</h2><p className="text-sm text-slate-500 dark:text-slate-400">{pilot?"Identificá la tarjeta y registrá movimientos de prueba.":"Identificá la tarjeta y registrá sellos o canjes."}</p></div><button className={btn} disabled={busy||!!attempt} onClick={refresh}><RefreshCw className="inline size-4 mr-2" aria-hidden/>Actualizar</button></header>
+   <div className="flex gap-2 rounded-lg border border-blue-400/40 bg-blue-50 dark:bg-blue-950/40 p-3 text-sm text-blue-800 dark:text-blue-200"><ShieldCheck className="size-5 shrink-0" aria-hidden/><span>{pilot?'Piloto exclusivo. Vinculá un sello a un pedido completado o a una cita atendida del Laboratorio. Las referencias manuales LAB- siguen siendo simulaciones y usan una tarjeta de prueba distinta.':'Solo se acredita un pedido completado o una cita atendida de este comercio, previa verificación del titular. Cada operación suma una sola vez.'}</span></div>
    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
      <div className={box}><span className="text-xs text-slate-500 dark:text-slate-400">Sellos registrados</span><strong className="block text-2xl">{summary.issued_stamps}</strong></div>
      <div className={box}><span className="text-xs text-slate-500 dark:text-slate-400">Recompensas disponibles</span><strong className="block text-2xl">{summary.available}</strong></div>
@@ -91,10 +91,10 @@ export function FidelizaVisitsView({summary:initial,cards,customers,actions}:{su
        <button className={btn+' w-full'} disabled={busy||!!attempt} onClick={clearCard}>Identificar otra tarjeta</button></>}
      </section>
      <section className={box+' space-y-3'}><h3 className="font-bold">Registrar movimiento</h3><p className="text-xs text-slate-500 dark:text-slate-400">Un sello por operación registrada. Para una cita, verificá que la atención realmente se realizó. El sistema no acredita automáticamente por confirmar una reserva.</p>
-       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4 shrink-0" disabled={!canOperate||busy||!!attempt} checked={checked} onChange={e=>setChecked(e.target.checked)}/>Verifiqué presencialmente al titular de esta tarjeta ficticia.</label>
+       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4 shrink-0" disabled={!canOperate||busy||!!attempt} checked={checked} onChange={e=>setChecked(e.target.checked)}/>{pilot?'Verifiqué presencialmente al titular de esta tarjeta ficticia.':'Verifiqué presencialmente al titular de esta tarjeta.'}</label>
        <form className="space-y-2" onSubmit={e=>{e.preventDefault();submit('stamp')}}>
-         <label className="block text-sm font-medium">Origen del sello<select className="w-full min-h-11 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 mt-1" value={mode} disabled={!canOperate||busy||!!attempt||!!selected?.stamp_mode} onChange={e=>{setMode(e.target.value as 'linked'|'manual');setConfirmed(false);setSource('')}}><option value="linked">Pedido o cita registrada</option><option value="manual">Referencia ficticia (simulación)</option></select></label>
-         {selected?.stamp_mode&&<p className="text-xs text-slate-500">El origen queda fijo al primer sello, para no mezclar simulaciones con operaciones registradas.</p>}
+         <label className="block text-sm font-medium">Origen del sello<select className="w-full min-h-11 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 mt-1" value={mode} disabled={!pilot||!canOperate||busy||!!attempt||!!selected?.stamp_mode} onChange={e=>{setMode(e.target.value as 'linked'|'manual');setConfirmed(false);setSource('')}}><option value="linked">Pedido o cita registrada</option>{pilot&&<option value="manual">Referencia ficticia (simulación)</option>}</select></label>
+         {pilot&&selected?.stamp_mode&&<p className="text-xs text-slate-500">El origen queda fijo al primer sello, para no mezclar simulaciones con operaciones registradas.</p>}
          {mode==='linked'?<>
            <label className="block text-sm font-medium">Operación del cliente<select className="w-full min-h-11 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 mt-1" value={source} disabled={!canOperate||busy||!!attempt} onChange={e=>{setSource(e.target.value);setConfirmed(false)}} required><option value="">Elegí una operación</option>{linkedOperations.map(o=><option key={o.kind+o.id} value={o.kind+':'+o.id}>{o.kind==='order'?'Pedido '+(o.reference||o.id.slice(-6))+' · '+new Date(o.created_at).toLocaleDateString('es-BO',{timeZone:'America/La_Paz'}):'Cita '+o.date+' · '+o.start_time.slice(0,5)+' · '+o.id.slice(-6)}</option>)}</select></label>
            {canOperate&&!linkedOperations.length&&<p className="text-sm text-slate-500">No hay operaciones candidatas en el historial de este titular. No se crean pedidos ni citas desde Fideliza.</p>}
@@ -105,7 +105,7 @@ export function FidelizaVisitsView({summary:initial,cards,customers,actions}:{su
        <hr className="border-slate-200 dark:border-slate-700"/>
        <h3 className="font-bold flex items-center gap-2"><Gift className="size-5" aria-hidden/>Canjear recompensa</h3>
        <p className="text-sm">{selected?.needs_review?'Una operación acreditada cambió. No entregues el premio hasta revisar el saldo.':selected?.available?selected.reward+' · '+selected.goal+' sellos por canje':'No hay una recompensa lista para canjear.'}</p>
-       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4 shrink-0" disabled={!canOperate||(!selected?.available||selected?.needs_review)||busy||!!attempt} checked={delivered} onChange={e=>setDelivered(e.target.checked)}/>Confirmo la entrega del beneficio ficticio.</label>
+       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4 shrink-0" disabled={!canOperate||(!selected?.available||selected?.needs_review)||busy||!!attempt} checked={delivered} onChange={e=>setDelivered(e.target.checked)}/>{pilot?'Confirmo la entrega del beneficio ficticio.':'Confirmo que entregué la recompensa al titular.'}</label>
        <button type="button" className={btn+' w-full'} disabled={!canOperate||(!selected?.available||selected?.needs_review)||busy||!!attempt||!checked||!delivered} onClick={()=>submit('redeem')}>Confirmar canje</button>
      </section>
    </div>
@@ -113,7 +113,7 @@ export function FidelizaVisitsView({summary:initial,cards,customers,actions}:{su
      {!summary.recent.length?<p className="text-sm text-slate-500 dark:text-slate-400">Todavía no hay registros de sellos o canjes.</p>:<div className="divide-y divide-slate-200 dark:divide-slate-700">
        {summary.recent.map(m=><article key={m.id} className="py-3 flex justify-between gap-2"><div className="min-w-0"><strong className="text-sm block break-words">{cardNames.get(m.card_id)??'Ficha no disponible'}</strong><p className="text-xs text-slate-500 dark:text-slate-400 break-all">{m.kind==='stamp'?(m.reference?.startsWith('LAB-OP-ORDER-')?'Sello por pedido · '+m.reference.slice(-8):m.reference?.startsWith('LAB-OP-APPT-')?'Sello por atención · '+m.reference.slice(-8):'Sello ficticio · '+m.reference):'Canje de recompensa'} · {new Date(m.occurred_at).toLocaleString('es-BO',{timeZone:'America/La_Paz',hour12:false})}</p></div><strong className={m.kind==='stamp'?'text-emerald-700 dark:text-emerald-300':'text-slate-600 dark:text-slate-300'}>{m.delta>0?'+':''}{m.delta}</strong></article>)}
      </div>}
-     <p className="text-xs text-slate-500 dark:text-slate-400">Hasta 50 movimientos recientes. Una operación registrada o referencia ficticia solo puede sumar una vez en este comercio. Los registros no equivalen a ingresos.</p>
+     <p className="text-xs text-slate-500 dark:text-slate-400">Hasta 50 movimientos recientes. {pilot?"Una operación registrada o referencia ficticia solo puede sumar una vez en este comercio.":"Una operación registrada solo puede sumar una vez en este comercio."} Los registros no equivalen a ingresos.</p>
    </section>
  </div>
 }
@@ -122,5 +122,5 @@ export default function StoreFidelizaVisits({store,userId}:{store:Store;userId:s
  useEffect(()=>{const ctl=new AbortController();setData(null);setError(false);loadFidelizaVisits(store.id,userId,ctl.signal).then(d=>{if(!ctl.signal.aborted)setData(d)},()=>{if(!ctl.signal.aborted)setError(true)});return()=>ctl.abort()},[store.id,userId,version]);
  if(error)return <div role="alert" className="p-4 space-y-3"><p>No se pudo verificar el historial de Fideliza.</p><button className={btn} onClick={()=>refresh(v=>v+1)}>Reintentar</button></div>;
  if(!data)return <p role="status" className="p-6 text-center text-sm text-slate-500">Consultando sellos y canjes…</p>;
- return <FidelizaVisitsView summary={data.summary} cards={data.cards} customers={data.customers} actions={{reload:()=>refresh(v=>v+1),identify:(token,s)=>identifyFidelizaVisit(store.id,userId,token,s),record:(token,attempt,s)=>recordFidelizaVisit(store.id,userId,token,attempt,s),refresh:s=>readFidelizaVisits(store.id,userId,s)}}/>;
+ return <FidelizaVisitsView summary={data.summary} pilot={isCustomerDirectoryPilot(store.id)} cards={data.cards} customers={data.customers} actions={{reload:()=>refresh(v=>v+1),identify:(token,s)=>identifyFidelizaVisit(store.id,userId,token,s),record:(token,attempt,s)=>recordFidelizaVisit(store.id,userId,token,attempt,s),refresh:s=>readFidelizaVisits(store.id,userId,s)}}/>;
 }

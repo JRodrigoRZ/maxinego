@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import {requireStoreModule} from './storeModules';
 import { readPages } from './readPages';
 import { buildCustomerDirectory, membershipAllowsDirectory, isCustomerDirectoryPilot, type CustomerOperation } from './customerDirectory';
 
@@ -22,7 +23,7 @@ export async function authorizeDirectory(client:typeof supabase, userId:string, 
   if(error || !Array.isArray(data) || !membershipAllowsDirectory(data,userId,tenantId)) throw new Error('No tenés acceso administrativo a esta cartera.');
 }
 export async function fetchCustomerDirectory(tenantId:string,userId:string,signal?:AbortSignal,client:typeof supabase=supabase) {
-  if (!isCustomerDirectoryPilot(tenantId)) throw new Error('Clientes todavía no está habilitado para este comercio.');
+  if (!isCustomerDirectoryPilot(tenantId)) await requireStoreModule(client,tenantId,'clientes',signal);
   await authorizeDirectory(client,userId,tenantId,signal);
   const rows:CustomerOperation[]=[];
   await readPages<OrderRow>(async (from,to)=>{
@@ -48,6 +49,7 @@ export async function fetchCustomerDirectory(tenantId:string,userId:string,signa
   },row=>rows.push({...row,kind:'appointment'}));
   await authorizeDirectory(client,userId,tenantId,signal);
   signal?.throwIfAborted();
+  if (!isCustomerDirectoryPilot(tenantId)) await requireStoreModule(client,tenantId,'clientes',signal);
   // Sin copia persistente o caché local de datos personales.
   return buildCustomerDirectory(tenantId,rows);
 }
