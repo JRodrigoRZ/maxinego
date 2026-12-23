@@ -41,6 +41,7 @@ export function saludSlots(state:SaludState,key:SaludSpecialty,date:string,excep
 }
 export function saludActions(a:SaludAppointment,mode:SaludMode):SaludStatus[]{
  if(mode==='reception'&&a.status==='pending')return ['confirmed','rejected'];
+ if(mode==='professional'&&a.status==='pending')return ['confirmed'];
  if(mode==='reception'&&a.status==='confirmed')return ['arrived','absent'];
  if(mode==='professional'&&a.status==='arrived'&&a.identity_verified)return ['attended'];
  return [];

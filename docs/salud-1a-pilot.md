@@ -14,3 +14,8 @@
 
 ## Antes de liberar el rubro a comercios reales
 Autorizar explícitamente una etapa posterior; adaptar el alta, catálogo, disponibilidad y citas a Salud con permisos distintos de Servicios; validar reglas de asistencia/reprogramación y horarios reales; evitar notas clínicas y caché de datos sensibles; revisar privacidad, consentimiento y límites del aviso WhatsApp, seguridad y respaldo. Identidad y permisos de personal sanitario reales, expediente aislado, auditoría y conservación se diseñarán en Salud 1B. No usar este piloto para atención de pacientes.
+
+## Avisos bidireccionales de WhatsApp (piloto)
+Después de registrar la solicitud, se presenta el texto que el paciente enviaría al profesional elegido, indicando fecha, hora de Bolivia y referencia ficticia, pendiente de confirmación. Tras confirmar en recepción o como profesional simulado, se presenta la respuesta administrativa al paciente con fecha y hora **confirmadas**; una reprogramación confirmada actualiza el texto. La vista también se puede consultar desde una cita confirmada. Ambos botones únicamente simulan el aviso, sin abrir WhatsApp, enviar o registrar un mensaje externo.
+
+En la liberación real, validar por separado el teléfono oficial publicado del profesional (o contacto autorizado del centro) y el número aportado/verificado del paciente. Abrir el WhatsApp del destinatario con el texto prellenado solo mediante acción explícita del remitente, quien confirma el envío. No transmitir información clínica ni confundir abrir WhatsApp con entrega del mensaje. La notificación no crea otra cita, no modifica su estado y no es la fuente de confirmación: la cita debe estar registrada primero en el servidor.

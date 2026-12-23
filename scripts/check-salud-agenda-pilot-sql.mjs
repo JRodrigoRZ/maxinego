@@ -28,6 +28,7 @@ await db.exec(`
 `);
 const stores=await query('select * from public.stores order by id'),appointments=await query('select * from public.appointments');
 await db.exec('BEGIN;'+sql+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261223113949_salud_confirmacion_profesional.sql',import.meta.url),'utf8')+'COMMIT;');
 let passed=0;const check=async(name,f)=>{await f();console.log('OK',name);passed++};
 let state=await act('read'),today=state.today;
 const dateAt=n=>new Date(Date.parse(today+'T00:00:00Z')+86400000*n).toISOString().slice(0,10);
@@ -61,8 +62,8 @@ await check('same professional overlaps rejected; simultaneous different profess
 });
 const transition=(a,target,mode='reception',identity_verified=false)=>act('transition',{id:a.id,revision:a.revision,target,mode,identity_verified});
 await check('valid attendance states and simulated roles, requires identity, stale update blocked',async()=>{
- const initial=row(state,11);await rejected(transition(initial,'arrived','reception',true),'22023');await rejected(transition(initial,'confirmed','professional'),'22023');
- state=await transition(initial,'confirmed');const confirmed=row(state,11);assert.equal(confirmed.status,'confirmed');await rejected(transition(initial,'rejected'),'40001');
+ const initial=row(state,11);await rejected(transition(initial,'arrived','reception',true),'22023');await rejected(transition(initial,'rejected','professional'),'22023');
+ state=await transition(initial,'confirmed','professional');const confirmed=row(state,11);assert.equal(confirmed.status,'confirmed');await rejected(transition(initial,'rejected'),'40001');
  await rejected(transition(confirmed,'arrived','reception',false),'22023');
  state=await transition(confirmed,'arrived','reception',true);const arrived=row(state,11);assert.equal(arrived.identity_verified,true);
  await rejected(transition(arrived,'attended','reception',true),'22023');await rejected(transition(arrived,'attended','professional',false),'22023');

@@ -1,9 +1,10 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {RefreshCw,ShieldCheck,Stethoscope} from 'lucide-react';
+import {RefreshCw,ShieldCheck,Stethoscope,MessageCircle} from 'lucide-react';
 import type {Store} from '../../types';
 import {validBookingDate} from '../../lib/bookingTime';
 import {saludActions,saludBookable,saludCanReschedule,saludDateLabel,saludDay,saludKeys,saludName,saludSlots,saludSpecialties,saludStatuses,saludTime,saludTimeline,saludWeekday,type SaludAppointment,type SaludMode,type SaludSpecialty,type SaludState,type SaludStatus} from '../../lib/saludAgenda';
 import {saludAgenda,type SaludCommand} from '../../lib/saludAgendaService';
+import {saludWhatsAppDraft,type SaludWhatsAppKind} from '../../lib/saludWhatsApp';
 
 const panel='min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4 dark:border-[#263653] dark:bg-slate-900/60';
 const muted='text-sm text-slate-600 dark:text-slate-400';
@@ -20,6 +21,20 @@ const colors:Record<SaludStatus,string>={
 };
 const verbs:Record<SaludStatus,string>={pending:'Solicitar',confirmed:'Confirmar cita',rejected:'Rechazar cita',arrived:'Registrar llegada',absent:'No asistió',attended:'Marcar atendida'};
 const Badge=({status}:{status:SaludStatus})=><span className={'inline-flex rounded-md border px-2 py-1 text-xs font-semibold whitespace-nowrap '+colors[status]}>{saludStatuses[status]}</span>;
+export function SaludWhatsAppPreview({appointment,kind,onDismiss}:{appointment:SaludAppointment;kind:SaludWhatsAppKind;onDismiss?:()=>void}){
+ const [simulatedRevision,setSimulatedRevision]=useState<string|null>(null);
+ const draft=saludWhatsAppDraft(appointment,kind);
+ if(!draft)return null;
+ const noticeKey=appointment.id+':'+appointment.revision+':'+kind;
+ const simulated=simulatedRevision===noticeKey;
+ return <section aria-label="Aviso de WhatsApp simulado" className="min-w-0 rounded-lg border border-emerald-300 bg-white p-3 space-y-2 dark:border-emerald-800 dark:bg-slate-950/40">
+  <div className="flex justify-between items-start gap-2"><div className="flex items-center gap-2"><MessageCircle aria-hidden className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400"/><div><h4 className="font-bold">{kind==='request'?'Avisar al profesional por WhatsApp':'Confirmar al paciente por WhatsApp'}</h4><p className={muted}>Para: {draft.recipient} (ficticio)</p></div></div>{onDismiss&&<button type="button" className={btn} onClick={onDismiss}>Cerrar</button>}</div>
+  <div className="rounded-lg bg-emerald-50 p-3 text-sm text-slate-900 dark:bg-emerald-950/50 dark:text-slate-100 break-words">{draft.message}</div>
+  <p className={muted}>Vista previa. No contiene datos clínicos ni números reales; no se abre WhatsApp ni se envía un mensaje.</p>
+  <button type="button" disabled={simulated} className="min-h-11 w-full sm:w-auto rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-60 flex items-center justify-center gap-2" onClick={()=>setSimulatedRevision(noticeKey)}><MessageCircle className="size-4" aria-hidden/>{simulated?'Aviso simulado':'Simular aviso por WhatsApp'}</button>
+  {simulated&&<p role="status" className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Simulación completada. Ningún mensaje real fue enviado.</p>}
+ </section>;
+}
 type View='home'|'agenda'|'requests'|'booking';
 const order=(a:SaludAppointment,b:SaludAppointment)=>a.date.localeCompare(b.date)||a.start_minute-b.start_minute||a.patient_no-b.patient_no;
 function DateSelection({day,today,onChange,disabled=false}:{day:string;today:string;onChange:(day:string)=>void;disabled?:boolean}){
@@ -59,7 +74,7 @@ export function SaludPilotView({call}:{call:(cmd:SaludCommand,signal:AbortSignal
  const [professional,setProfessional]=useState<SaludSpecialty|'all'>('all'),[status,setStatus]=useState<SaludStatus|'all'>('all');
  const [specialty,setSpecialty]=useState<SaludSpecialty>('nut'),[bookingDate,setBookingDate]=useState(''),[minute,setMinute]=useState<number|null>(null);
  const [selected,setSelected]=useState<string|null>(null),[identity,setIdentity]=useState(false),[detailEdit,setDetailEdit]=useState(false),[newDate,setNewDate]=useState(''),[newMinute,setNewMinute]=useState<number|null>(null);
- const [busy,setBusy]=useState(true),[failed,setFailed]=useState(false),[message,setMessage]=useState(''),[created,setCreated]=useState<string|null>(null);
+ const [busy,setBusy]=useState(true),[failed,setFailed]=useState(false),[message,setMessage]=useState(''),[created,setCreated]=useState<string|null>(null),[confirmationNotice,setConfirmationNotice]=useState<string|null>(null);
  const requestId=useRef<string|null>(null),request=useRef<AbortController|null>(null),inFlight=useRef(false),current=useRef(call),dialog=useRef<HTMLDialogElement>(null);
  current.current=call;
  function run(cmd:SaludCommand,success='',after?:(s:SaludState)=>void){
@@ -77,13 +92,14 @@ export function SaludPilotView({call}:{call:(cmd:SaludCommand,signal:AbortSignal
  useEffect(()=>{const el=dialog.current;if(!el)return;if(item&&!el.open)el.showModal();else if(!item&&el.open)el.close()},[item?.id]);
  const open=(r:SaludAppointment)=>{setSelected(r.id);setIdentity(false);setDetailEdit(false);setNewDate(r.date);setNewMinute(null)};
  const close=()=>{if(busy)return;setSelected(null);setIdentity(false);setDetailEdit(false)};
- const goto=(v:View)=>{setSelected(null);setView(v)};
+ const goto=(v:View)=>{setSelected(null);setConfirmationNotice(null);setView(v)};
  const listDay=state?.appointments.filter(a=>a.date===day)??[];
  const filtered=listDay.filter(a=>(professional==='all'||a.specialty===professional)&&(status==='all'||a.status===status));
  const pending=state?.appointments.filter(a=>a.status==='pending')??[];
  const bookingSlots=state&&bookingDate?saludSlots(state,specialty,bookingDate):[];
  const newSlots=item&&state&&newDate?saludSlots(state,item.specialty,newDate,item.id).filter(s=>!(newDate===item.date&&s.minute===item.start_minute)):[];
  const createdAppointment=state?.appointments.find(a=>a.id===created);
+ const confirmedNotice=state?.appointments.find(a=>a.id===confirmationNotice&&a.status==='confirmed');
  const blocked=busy||failed||!state;
  function create(){
   if(blocked||minute===null||!bookingSlots.find(s=>s.minute===minute&&s.available))return;
@@ -92,20 +108,21 @@ export function SaludPilotView({call}:{call:(cmd:SaludCommand,signal:AbortSignal
  }
  function transition(target:SaludStatus){
   if(!item||blocked||!saludActions(item,mode).includes(target)||(target==='arrived'&&!identity))return;
-  run({action:'transition',input:{id:item.id,revision:item.revision,target,mode,identity_verified:target==='arrived'||target==='attended'}},'Estado actualizado: '+saludStatuses[target],()=>setSelected(null));
+  run({action:'transition',input:{id:item.id,revision:item.revision,target,mode,identity_verified:target==='arrived'||target==='attended'}},'Estado actualizado: '+saludStatuses[target],s=>{setSelected(null);if(target==='confirmed'&&s.appointments.some(a=>a.id===item.id&&a.status==='confirmed'))setConfirmationNotice(item.id)});
  }
  function reschedule(){
   if(!item||blocked||!saludCanReschedule(item,mode)||newMinute===null||!newSlots.find(s=>s.minute===newMinute&&s.available))return;
-  run({action:'reschedule',input:{id:item.id,revision:item.revision,date:newDate,start_minute:newMinute,mode:'reception'}},'Cita reprogramada sin duplicados.',()=>{setSelected(null);setDay(newDate);setView('agenda')});
+  run({action:'reschedule',input:{id:item.id,revision:item.revision,date:newDate,start_minute:newMinute,mode:'reception'}},'Cita reprogramada sin duplicados.',s=>{setSelected(null);setDay(newDate);setView('agenda');if(s.appointments.some(a=>a.id===item.id&&a.status==='confirmed'))setConfirmationNotice(item.id)});
  }
  return <div className="space-y-3 min-w-0">
   <header className="flex flex-wrap justify-between gap-2 items-start"><div className="min-w-0"><h2 className="text-xl sm:text-2xl font-bold flex items-center gap-2"><Stethoscope className="size-5 text-blue-500"/> MaxiNego Salud</h2><p className={muted}>Agenda y recepción · Piloto 1A · Laboratorio</p></div><button className={btn+' flex items-center gap-2'} disabled={busy} onClick={()=>run({action:'read',input:{}},'Agenda actualizada.')}><RefreshCw className="size-4"/>Actualizar</button></header>
-  <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200">Prueba privada, sin alta real del rubro Salud. Solo identidades ficticias generadas por el servidor. No hay citas públicas, datos clínicos, WhatsApp, ni cobros reales.</div>
+  <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200">Prueba privada, sin alta real del rubro Salud. Solo identidades ficticias generadas por el servidor. No hay citas públicas, datos clínicos, envíos por WhatsApp ni cobros reales.</div>
   <div className="flex flex-wrap items-center gap-2"><label className="text-sm font-semibold">Rol simulado<select className={input+' mt-1'} value={mode} disabled={busy||!!item} onChange={e=>setMode(e.target.value as SaludMode)}><option value="reception">Recepción</option><option value="professional">Profesional</option></select></label><span className={muted+' max-w-sm'}>La selección simula el flujo; los permisos clínicos reales se diseñarán en Salud 1B.</span></div>
   {message&&<p role={failed?'alert':'status'} className={'rounded-lg p-3 text-sm '+(failed?'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200':'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200')}>{message}</p>}
   {busy&&!state&&<p role="status" className={panel}>Cargando agenda de prueba…</p>}
   {failed&&!state&&<div className={panel+' '+muted}>Actualizá para recuperar el estado confirmado por el servidor antes de repetir una operación.</div>}
   {state&&<>
+   {confirmedNotice&&<SaludWhatsAppPreview appointment={confirmedNotice} kind="confirmation" onDismiss={()=>setConfirmationNotice(null)}/>}
    <nav aria-label="Salud" className="grid grid-cols-2 sm:flex gap-2">{([['home','Inicio'],['agenda','Agenda'],['requests','Solicitudes ('+pending.length+')'],['booking','Simular cita']] as const).map(([v,label])=><button key={v} disabled={busy} onClick={()=>goto(v)} aria-pressed={v===view} className={v===view?primary:btn}>{label}</button>)}</nav>
    {view==='home'&&<><div className="flex justify-between items-center gap-2"><h3 className="font-bold">Recepción · {saludDateLabel(day)}</h3><button className={btn} disabled={busy} onClick={()=>setDay(state.today)}>Hoy</button></div>
    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">{([['all','Citas del día'],['pending','Pendientes'],['confirmed','Confirmadas'],['attended','Atendidas']] as const).map(([k,label])=><button key={k} className={panel+' text-left'} disabled={busy} onClick={()=>{setStatus(k);setProfessional('all');setCompare(false);setView('agenda')}}><span className={muted}>{label}</span><b className="block text-2xl">{listDay.filter(a=>k==='all'||a.status===k).length}</b></button>)}</div>
@@ -117,9 +134,9 @@ export function SaludPilotView({call}:{call:(cmd:SaludCommand,signal:AbortSignal
     <p className={muted}>{filtered.length} citas · {saludDateLabel(day)}</p>
     {compare&&saludWeekday(day)?<SaludTimelineView rows={listDay} keys={professional==='all'?saludKeys:[professional]} status={status} select={open} busy={busy}/>:<AgendaList rows={filtered} select={open} busy={busy}/>}
    </section>}
-   {view==='requests'&&<section className={panel}><h3 className="font-bold">Solicitudes pendientes · {pending.length}</h3><p className={muted}>Estas solicitudes necesitan confirmación de recepción.</p><AgendaList rows={pending} select={open} busy={busy}/></section>}
+   {view==='requests'&&<section className={panel}><h3 className="font-bold">Solicitudes pendientes · {pending.length}</h3><p className={muted}>Estas solicitudes necesitan confirmación de recepción o del profesional simulado.</p><AgendaList rows={pending} select={open} busy={busy}/></section>}
    {view==='booking'&&<section className={panel+' space-y-3'}><div><h3 className="font-bold text-lg">Vista del paciente de prueba</h3><p className={muted}>Simulación de solicitud sin crear cuenta. El identificador se genera automáticamente; no se ingresan datos reales.</p></div>
-   {createdAppointment?<div className="space-y-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/30"><strong>Solicitud registrada: {saludName(createdAppointment.patient_no)}</strong><p className={muted}>{saludSpecialties[createdAppointment.specialty].service} · {saludDateLabel(createdAppointment.date)} · {saludTime(createdAppointment.start_minute)}</p><Badge status={createdAppointment.status}/><div className="flex flex-wrap gap-2"><button className={primary} disabled={busy} onClick={()=>goto('requests')}>Ver solicitudes</button><button className={btn} disabled={busy} onClick={()=>{requestId.current=null;setCreated(null);setMinute(null)}}>Simular otra cita</button></div></div>:<>
+   {createdAppointment?<div className="space-y-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/30"><strong>Solicitud registrada: {saludName(createdAppointment.patient_no)}</strong><p className={muted}>{saludSpecialties[createdAppointment.specialty].service} · {saludDateLabel(createdAppointment.date)} · {saludTime(createdAppointment.start_minute)}</p><Badge status={createdAppointment.status}/>{createdAppointment.status==='pending'&&<SaludWhatsAppPreview appointment={createdAppointment} kind="request"/>}<div className="flex flex-wrap gap-2"><button className={primary} disabled={busy} onClick={()=>goto('requests')}>Ver solicitudes</button><button className={btn} disabled={busy} onClick={()=>{requestId.current=null;setCreated(null);setMinute(null)}}>Simular otra cita</button></div></div>:<>
    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{saludKeys.map(k=><button key={k} type="button" disabled={busy} aria-pressed={specialty===k} onClick={()=>{setSpecialty(k);setMinute(null)}} className={'rounded-xl border p-3 text-left min-w-0 '+(specialty===k?'border-blue-500 bg-blue-50 dark:bg-blue-950/30':'border-slate-200 dark:border-slate-700')}><b className="block">{saludSpecialties[k].service}</b><span className={muted+' block'}>{saludSpecialties[k].professional} · {saludSpecialties[k].duration} min</span><span className="font-bold text-blue-600 dark:text-blue-300">Bs {saludSpecialties[k].price} <small className={muted}>de ejemplo</small></span></button>)}</div>
    <label className="block text-sm font-semibold">Fecha de prueba<input className={input+' mt-1'} type="date" min={state.today} max={saludDay(state.today,30)} value={bookingDate} disabled={busy} onChange={e=>{setBookingDate(e.target.value);setMinute(null)}}/></label>
    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">{bookingSlots.map(s=><button className={minute===s.minute?primary:btn} disabled={busy||!s.available} key={s.minute} aria-pressed={minute===s.minute} onClick={()=>setMinute(s.minute)}>{saludTime(s.minute)}{!s.available&&<span className="block text-[10px]">Ocupado</span>}</button>)}</div>
@@ -134,6 +151,7 @@ export function SaludPilotView({call}:{call:(cmd:SaludCommand,signal:AbortSignal
     {detailEdit?<div className="space-y-2 border-t border-slate-200 dark:border-slate-700 pt-3"><h4 className="font-bold">Reprogramar sin duplicar cita</h4><label className="block text-sm font-semibold">Nueva fecha<input className={input+' mt-1'} type="date" min={state.today} max={saludDay(state.today,30)} value={newDate} disabled={busy} onChange={e=>{setNewDate(e.target.value);setNewMinute(null)}}/></label><div className="grid grid-cols-3 gap-2">{newSlots.map(s=><button key={s.minute} className={s.minute===newMinute?primary:btn} aria-pressed={s.minute===newMinute} disabled={busy||!s.available} onClick={()=>setNewMinute(s.minute)}>{saludTime(s.minute)}</button>)}</div><div className="flex gap-2 flex-wrap"><button className={primary} disabled={busy||newMinute===null} onClick={reschedule}>Guardar cambio</button><button className={btn} disabled={busy} onClick={()=>setDetailEdit(false)}>Volver</button></div></div>:<>
     {saludActions(item,mode).includes('arrived')&&<label className="flex gap-2 text-sm items-center"><input type="checkbox" checked={identity} disabled={busy} onChange={e=>setIdentity(e.target.checked)}/>Identidad verificada en persona (simulación)</label>}
     <div className="flex flex-wrap gap-2">{saludActions(item,mode).map(target=><button className={target==='rejected'||target==='absent'?btn:primary} key={target} disabled={busy||(target==='arrived'&&!identity)} onClick={()=>transition(target)}>{verbs[target]}</button>)}{saludCanReschedule(item,mode)&&<button className={btn} disabled={busy} onClick={()=>setDetailEdit(true)}>Reprogramar</button>}</div>
+    {item.status==='confirmed'&&<SaludWhatsAppPreview appointment={item} kind="confirmation"/>}
     {saludActions(item,mode).length===0&&['pending','confirmed','arrived'].includes(item.status)&&<p className={muted}>Cerrá esta ficha y elegí el rol simulado {item.status==='arrived'?'Profesional':'Recepción'} para continuar.</p>}
     </>}
     <p className={muted}>No hay expediente clínico en esta fase.</p>

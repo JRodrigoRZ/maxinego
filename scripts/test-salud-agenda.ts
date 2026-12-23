@@ -39,6 +39,7 @@ test('la agenda por profesional conserva distintas columnas y duraciones, sin oc
 });
 test('estado confirmado no es atención; identidad y rol de demostración indispensables',()=>{
  assert.deepEqual(saludActions(rows[0],'reception'),['confirmed','rejected']);
+ assert.deepEqual(saludActions(rows[0],'professional'),['confirmed']);
  assert.deepEqual(saludActions(rows[1],'reception'),['arrived','absent']);
  assert.deepEqual(saludActions(rows[1],'professional'),[]);
  assert.deepEqual(saludActions(make(5,{status:'arrived',identity_verified:true}),'professional'),['attended']);
@@ -83,4 +84,35 @@ test('RPC de Salud valida sesión y membresía y nunca consulta otro comercio',a
  await assert.rejects(saludAgenda(other,userId,{action:'read',input:{}},signal,mockClient));assert.equal(rpcCalls,0);assert.equal(getUserCalls,0);
  assert.deepEqual(await saludAgenda(SALUD_LAB_ID,userId,{action:'read',input:{}},signal,mockClient),state);assert.equal(rpcCalls,1);assert.equal(getUserCalls,2);
  members[0].role='staff';await assert.rejects(saludAgenda(SALUD_LAB_ID,userId,{action:'read',input:{}},signal,mockClient));assert.equal(rpcCalls,1);
+});
+
+test('WhatsApp bidireccional presenta la fecha y hora sin datos clínicos ni números reales',async()=>{
+ const {saludWhatsAppDraft}=await import('../src/lib/saludWhatsApp');
+ const request=make(7,{specialty:'nut',date:'2026-12-24',start_minute:840});
+ const outgoing=saludWhatsAppDraft(request,'request')!;
+ assert.equal(outgoing.recipient,'Dra. Alba Demo');
+ assert.match(outgoing.message,/24\/12\/2026 a las 14:00/);
+ assert.match(outgoing.message,/pendiente de tu confirmación/);
+ assert.equal(saludWhatsAppDraft(request,'confirmation'),null);
+ const confirmed={...request,status:'confirmed' as const};
+ const reply=saludWhatsAppDraft(confirmed,'confirmation')!;
+ assert.equal(reply.recipient,'Paciente Demo 007');
+ assert.match(reply.message,/confirmada para el 24\/12\/2026 a las 14:00/);
+ assert.equal(reply.reference,outgoing.reference);
+ assert.equal(saludWhatsAppDraft(confirmed,'request'),null);
+ const moved=saludWhatsAppDraft({...confirmed,date:'2026-12-28',start_minute:900},'confirmation')!;
+ assert.match(moved.message,/28\/12\/2026 a las 15:00/);assert.doesNotMatch(moved.message,/24\/12\/2026|14:00/);
+ for(const draft of [outgoing,reply,moved]){
+  assert.doesNotMatch(draft.message,/nutricional|Dra\.|Paciente Demo|wa\.me|https?:|diagnóstico|\+591/i);
+ }
+ for(const status of ['rejected','absent','arrived','attended'] as const)assert.equal(saludWhatsAppDraft({...confirmed,status},'confirmation'),null);
+});
+test('aviso de WhatsApp es solo simulación y no contiene enlace a destinatario real',async()=>{
+ const {SaludWhatsAppPreview}=await import('../src/components/storeadmin/StoreAdminSalud');
+ const request=make(9);
+ const first=renderToStaticMarkup(createElement(SaludWhatsAppPreview,{appointment:request,kind:'request'}));
+ assert.match(first,/Avisar al profesional por WhatsApp/);assert.match(first,/Simular aviso por WhatsApp/);assert.match(first,/no se abre WhatsApp/);assert.doesNotMatch(first,/href=|wa\.me/);
+ const second=renderToStaticMarkup(createElement(SaludWhatsAppPreview,{appointment:{...request,status:'confirmed'},kind:'confirmation'}));
+ assert.match(second,/Confirmar al paciente por WhatsApp/);assert.match(second,/tu cita está confirmada/);assert.doesNotMatch(second,/href=|wa\.me/);
+ const denied=renderToStaticMarkup(createElement(SaludWhatsAppPreview,{appointment:request,kind:'confirmation'}));assert.equal(denied,'');
 });
