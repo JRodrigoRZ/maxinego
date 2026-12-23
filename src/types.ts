@@ -233,6 +233,7 @@ export type SuperAdminSection =
   | 'usuarios'
   | 'planes'
   | 'suscripciones'
+  | 'referidos'
   | 'actividad'
   | 'configuracion';
 

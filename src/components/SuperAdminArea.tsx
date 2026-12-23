@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   LogOut,
   ShieldAlert,
+  Handshake,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
@@ -25,6 +26,8 @@ import { SuperAdminSettings } from './superadmin/SuperAdminSettings';
 import { ThemeToggle } from './ThemeToggle';
 import { MaxiNegoLogo } from './common/MaxiNegoLogo';
 
+const SuperAdminReferrals = React.lazy(()=>import('./superadmin/SuperAdminReferrals').then(m=>({default:m.SuperAdminReferrals})));
+
 interface MenuTabItem {
   id: SuperAdminSection;
   label: string;
@@ -37,6 +40,7 @@ const MENU_ITEMS: MenuTabItem[] = [
   { id: 'usuarios', label: 'Usuarios', icon: Users },
   { id: 'planes', label: 'Planes', icon: CreditCard },
   { id: 'suscripciones', label: 'Pagos y suscripciones', icon: TrendingUp },
+  { id: 'referidos', label: 'Referidos (piloto)', icon: Handshake },
   { id: 'actividad', label: 'Actividad', icon: Activity },
   { id: 'configuracion', label: 'Configuración', icon: Settings },
 ];
@@ -134,7 +138,7 @@ export const SuperAdminArea: React.FC = () => {
       </div>
 
       {/* Contenido Dinámico de la Sección Seleccionada */}
-      <section className={activeSection==='dashboard'?'min-w-0':'min-w-0 rounded-2xl bg-slate-900 border border-slate-800 p-2.5 sm:p-4 shadow-xs text-slate-100'}>
+      <section className={(activeSection==='dashboard'||activeSection==='referidos')?'min-w-0':'min-w-0 rounded-2xl bg-slate-900 border border-slate-800 p-2.5 sm:p-4 shadow-xs text-slate-100'}>
         {activeSection === 'dashboard' && (
           <SuperAdminDashboard onNavigateSection={selectSection} />
         )}
@@ -146,6 +150,8 @@ export const SuperAdminArea: React.FC = () => {
         {activeSection === 'planes' && <SuperAdminPlans />}
 
         {activeSection === 'suscripciones' && <SuperAdminSubscriptions key={initialQueue??'all'} initialQueue={initialQueue} />}
+
+        {activeSection === 'referidos' && <React.Suspense fallback={<p role="status">Cargando Referidos…</p>}><SuperAdminReferrals /></React.Suspense>}
 
         {activeSection === 'actividad' && <SuperAdminActivity />}
 
