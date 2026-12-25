@@ -4,6 +4,7 @@ import type {Store} from '../../types';
 import {CRM_SEGMENTS,matchesCrmSegment,type CrmAudience,type CrmConsentState,type CrmDecision,type CrmSegment} from '../../lib/crmMarketingPilot';
 import {fetchCrmAudience,recordCrmSimulation} from '../../lib/crmMarketingPilotService';
 const StoreAdminCrmCampaigns=React.lazy(()=>import('./StoreAdminCrmCampaigns').then(m=>({default:m.StoreAdminCrmCampaigns})));
+const StoreAdminCrmReports=React.lazy(()=>import('./StoreAdminCrmReports').then(m=>({default:m.StoreAdminCrmReports})));
 const card='rounded-xl border border-slate-200 dark:border-[#263653] bg-white dark:bg-[#111b2e] p-3 sm:p-4 min-w-0';
 const control='min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-semibold disabled:opacity-50';
 const states:Record<CrmConsentState,string>={simulated_granted:'Autorización simulada',simulated_revoked:'Baja simulada',pending:'Sin autorización',no_profile:'Sin ficha estable',invalid_phone:'Teléfono no válido',shared_phone:'Teléfono compartido'};
@@ -55,12 +56,13 @@ function StoreAdminCrmAudiences({store,userId}:{store:Store;userId:string}){
 }
 
 export function StoreAdminCrmMarketing({store,userId}:{store:Store;userId:string}){
- const [view,setView]=useState<'audiences'|'campaigns'>('audiences');
+ const [view,setView]=useState<'audiences'|'campaigns'|'reports'>('audiences');
  return <div className="space-y-4">
   <nav aria-label="CRM y Marketing" className="flex gap-2 flex-wrap">
    <button aria-pressed={view==='audiences'} type="button" className={control+(view==='audiences'?' bg-blue-600 text-white border-blue-600':'')} onClick={()=>setView('audiences')}>Audiencias</button>
    <button aria-pressed={view==='campaigns'} type="button" className={control+(view==='campaigns'?' bg-blue-600 text-white border-blue-600':'')} onClick={()=>setView('campaigns')}>Campañas</button>
+   <button aria-pressed={view==='reports'} type="button" className={control+(view==='reports'?' bg-blue-600 text-white border-blue-600':'')} onClick={()=>setView('reports')}>Seguimiento</button>
   </nav>
-  {view==='audiences'?<StoreAdminCrmAudiences store={store} userId={userId}/>:<React.Suspense fallback={<p role="status" className="p-6 text-slate-500">Cargando campañas…</p>}><StoreAdminCrmCampaigns tenantId={store.id} userId={userId}/></React.Suspense>}
+  {view==='audiences'?<StoreAdminCrmAudiences store={store} userId={userId}/>:<React.Suspense fallback={<p role="status" className="p-6 text-slate-500">Cargando CRM…</p>}>{view==='campaigns'?<StoreAdminCrmCampaigns key={store.id+userId} tenantId={store.id} userId={userId}/>:<StoreAdminCrmReports key={store.id+userId} tenantId={store.id} userId={userId}/>}</React.Suspense>}
  </div>
 }
