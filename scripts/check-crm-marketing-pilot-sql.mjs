@@ -25,7 +25,7 @@ CREATE POLICY mcp_select ON public.merchant_customer_profiles FOR SELECT TO auth
 CREATE POLICY mcp_update ON public.merchant_customer_profiles FOR UPDATE TO authenticated USING (maxinego_internal.is_tenant_admin(tenant_id) AND maxinego_internal.module_enabled(tenant_id,'clientes')) WITH CHECK (maxinego_internal.is_tenant_admin(tenant_id) AND maxinego_internal.module_enabled(tenant_id,'clientes'));
 INSERT INTO public.merchant_customer_profiles VALUES ('${lab}','${profile(1)}','{}'),('${other}','${profile(2)}','{}');
 `);
-const migration=readFileSync(new URL('../supabase/migrations/20261225215346_crm_marketing_6a_pilot.sql',import.meta.url),'utf8');
+const migration=readFileSync(new URL('../supabase/migrations/20261225220516_crm_marketing_6a_pilot.sql',import.meta.url),'utf8');
 await db.exec('BEGIN;'+migration+'COMMIT;');
 const q=(role,uid,sql)=>db.transaction(async tx=>{await tx.exec(`SET LOCAL ROLE ${role}; SELECT set_config('request.jwt.claim.sub','${uid}',true);`);return (await tx.query(sql)).rows});
 const table='public.crm_marketing_consent_pilot';
