@@ -30,7 +30,7 @@ await db.exec('BEGIN;'+migration+'COMMIT;');
 const q=(role,uid,sql)=>db.transaction(async tx=>{await tx.exec(`SET LOCAL ROLE ${role}; SELECT set_config('request.jwt.claim.sub','${uid}',true);`);return (await tx.query(sql)).rows});
 const table='public.crm_marketing_consent_pilot';
 const insert=(tenant=lab,prof=profile(1),decision='granted',prior='NULL')=>`INSERT INTO ${table}(tenant_id,profile_id,contact_hash,decision,prior_position) VALUES ('${tenant}','${prof}','${'a'.repeat(64)}','${decision}',${prior}) RETURNING *`;
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261225222840_crm_marketing_6b_pilot.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261225224329_crm_marketing_6b_pilot.sql',import.meta.url),'utf8')+'COMMIT;');
 const drafts='public.crm_campaign_drafts_pilot', sims='public.crm_campaign_simulations_pilot';
 const make=(tenant=lab)=>`INSERT INTO ${drafts}(tenant_id,name,template,segment) VALUES ('${tenant}','Campaña ficticia','Hola {nombre}','winback') RETURNING *`;
 let d,consent,revoked,n=0;
