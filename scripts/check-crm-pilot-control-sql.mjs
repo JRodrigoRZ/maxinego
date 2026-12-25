@@ -43,7 +43,7 @@ const sim=(positions,id=req(),revision=d.revision,tenant=lab)=>`SELECT public.cr
 [consent]=await q('authenticated',u(1),insert());
 const firstReq=req();
 await q('authenticated',u(1),sim([consent.position],firstReq));
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261225230819_crm_marketing_6d_pilot_control.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261225231250_crm_marketing_6d_pilot_control.sql',import.meta.url),'utf8')+'COMMIT;');
 const admin=async(i,enabled='NULL',rev='NULL')=>(await q('authenticated',u(i),`SELECT public.crm_pilot_admin(${enabled},${rev}) AS result`))[0].result;
 const available=async(i,t=lab)=>(await q('authenticated',u(i),`SELECT public.crm_pilot_available('${t}') AS enabled`))[0].enabled;
 let initial,paused,resumed;
