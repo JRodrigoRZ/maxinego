@@ -1,3 +1,4 @@
+import {requireCrmPilot} from './crmPilotControl';
 import {supabase} from './supabase';
 import {authorizeDirectory} from './customerDirectoryService';
 import {fetchCrmAudience} from './crmMarketingPilotService';
@@ -10,7 +11,7 @@ const draftFields='id,tenant_id,name,template,segment,channel,evidence,revision,
 const simFields='id,tenant_id,campaign_id,campaign_revision,selected_count,real_messages,evidence,recorded_at';
 async function authorize(tenant:string,user:string,signal?:AbortSignal,client:typeof supabase=supabase){
  if(!isCustomerDirectoryPilot(tenant))throw Error('CRM disponible solo en Laboratorio.');
- await authorizeDirectory(client,user,tenant,signal);await requireStoreModule(client,tenant,'clientes',signal);signal?.throwIfAborted();
+ await authorizeDirectory(client,user,tenant,signal);await requireStoreModule(client,tenant,'clientes',signal);await requireCrmPilot(client,tenant,signal);signal?.throwIfAborted();
 }
 export async function fetchCrmCampaigns(tenant:string,user:string,signal?:AbortSignal,client:typeof supabase=supabase){
  await authorize(tenant,user,signal,client);

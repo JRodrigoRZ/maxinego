@@ -235,6 +235,7 @@ export type SuperAdminSection =
   | 'planes'
   | 'suscripciones'
   | 'referidos'
+  | 'crm'
   | 'actividad'
   | 'configuracion';
 

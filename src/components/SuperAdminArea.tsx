@@ -11,6 +11,7 @@ import {
   LogOut,
   ShieldAlert,
   Handshake,
+  Megaphone,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
@@ -28,6 +29,8 @@ import { MaxiNegoLogo } from './common/MaxiNegoLogo';
 
 const SuperAdminReferrals = React.lazy(()=>import('./superadmin/SuperAdminReferrals').then(m=>({default:m.SuperAdminReferrals})));
 
+const SuperAdminCrmControl=React.lazy(()=>import('./superadmin/SuperAdminCrmControl').then(m=>({default:m.SuperAdminCrmControl})));
+
 interface MenuTabItem {
   id: SuperAdminSection;
   label: string;
@@ -41,6 +44,7 @@ const MENU_ITEMS: MenuTabItem[] = [
   { id: 'planes', label: 'Planes', icon: CreditCard },
   { id: 'suscripciones', label: 'Pagos y suscripciones', icon: TrendingUp },
   { id: 'referidos', label: 'Referidos (piloto)', icon: Handshake },
+  { id: 'crm', label: 'CRM (piloto)', icon: Megaphone },
   { id: 'actividad', label: 'Actividad', icon: Activity },
   { id: 'configuracion', label: 'Configuración', icon: Settings },
 ];
@@ -138,7 +142,7 @@ export const SuperAdminArea: React.FC = () => {
       </div>
 
       {/* Contenido Dinámico de la Sección Seleccionada */}
-      <section className={(activeSection==='dashboard'||activeSection==='referidos')?'min-w-0':'min-w-0 rounded-2xl bg-slate-900 border border-slate-800 p-2.5 sm:p-4 shadow-xs text-slate-100'}>
+      <section className={(activeSection==='dashboard'||activeSection==='referidos'||activeSection==='crm')?'min-w-0':'min-w-0 rounded-2xl bg-slate-900 border border-slate-800 p-2.5 sm:p-4 shadow-xs text-slate-100'}>
         {activeSection === 'dashboard' && (
           <SuperAdminDashboard onNavigateSection={selectSection} />
         )}
@@ -152,6 +156,8 @@ export const SuperAdminArea: React.FC = () => {
         {activeSection === 'suscripciones' && <SuperAdminSubscriptions key={initialQueue??'all'} initialQueue={initialQueue} />}
 
         {activeSection === 'referidos' && <React.Suspense fallback={<p role="status">Cargando Referidos…</p>}><SuperAdminReferrals /></React.Suspense>}
+
+        {activeSection === 'crm' && <React.Suspense fallback={<p role="status">Cargando control CRM…</p>}><SuperAdminCrmControl key={user.id}/></React.Suspense>}
 
         {activeSection === 'actividad' && <SuperAdminActivity />}
 

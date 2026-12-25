@@ -58,6 +58,7 @@ import { StoreAdminPedidos } from './storeadmin/StoreAdminPedidos';
 import { StoreAdminClientes } from './storeadmin/StoreAdminClientes';
 import { canViewSalud } from '../lib/saludAgenda';
 import { canViewCustomerDirectory } from '../lib/customerDirectory';
+import {fetchCrmPilotAvailability} from '../lib/crmPilotControl';
 import { MODULE_LAB_ID, NO_STORE_MODULES, fetchStoreModules, type StoreModules } from '../lib/storeModules';
 import { StoreAdminPromociones } from './storeadmin/StoreAdminPromociones';
 import { StoreAdminEstadisticas } from './storeadmin/StoreAdminEstadisticas';
@@ -137,6 +138,14 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
     user?.profile === 'superadmin' ? (tenantId || user?.tenantId) : user?.tenantId;
 
   // Las autorizaciones se consultan al servidor y no se guardan en caché local.
+  const [crmAvailability,setCrmAvailability]=useState<{tenant:string;user:string;enabled:boolean}|null>(null);
+  useEffect(()=>{
+    if(activeTenantId!==MODULE_LAB_ID||!user?.id){setCrmAvailability(null);return;}
+    const tenant=activeTenantId,uid=user.id;let req:AbortController|undefined;
+    const refresh=()=>{req?.abort();const c=new AbortController();req=c;fetchCrmPilotAvailability(tenant,c.signal).then(enabled=>{if(!c.signal.aborted)setCrmAvailability({tenant,user:uid,enabled})}).catch(()=>{if(!c.signal.aborted)setCrmAvailability(null)})};
+    refresh();window.addEventListener('focus',refresh);const interval=window.setInterval(refresh,30000);
+    return()=>{req?.abort();window.removeEventListener('focus',refresh);window.clearInterval(interval)};
+  },[activeTenantId,user?.id]);
   const [moduleState,setModuleState]=useState<{tenant:string,user:string,values:StoreModules}|null>(null);
   useEffect(()=>{
     if(!activeTenantId||!user?.id){setModuleState(null);return;}
@@ -271,7 +280,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   const mayManageModules=canViewCustomerDirectory(user,currentStore.id,true);
   const canViewCustomers=mayManageModules&&modules.clientes;
   const canViewFideliza=canViewCustomers&&modules.fideliza;
-  const canViewCrm=canViewCustomers&&isLab;
+  const canViewCrm=canViewCustomers&&isLab&&crmAvailability?.tenant===currentStore.id&&crmAvailability?.user===user?.id&&crmAvailability?.enabled===true;
   const canViewBillar=mayManageModules&&modules.billar;
   const canViewHealth=canViewSalud(user,currentStore);
   const canViewReferidos=mayManageModules&&modules.referidos;
@@ -645,6 +654,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
               {activeTab === 'clientes' && canViewCustomers && user && <React.Fragment key={user.id + ':' + currentStore.id}><StoreAdminClientes store={currentStore} userId={user.id} fidelizaEnabled={canViewFideliza} /></React.Fragment>}
 
+              {activeTab === 'crm' && !canViewCrm && <p role="status" className="p-6 text-slate-500">CRM pausado o acceso pendiente de verificar.</p>}
               {activeTab === 'crm' && canViewCrm && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando CRM…</p>}><StoreAdminCrmMarketing key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
               {activeTab === 'fideliza' && canViewFideliza && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Fideliza…</p>}><StoreAdminFideliza key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
 
