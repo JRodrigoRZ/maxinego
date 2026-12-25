@@ -28,6 +28,7 @@ import {
   HelpCircle,
   Gift,
   Stethoscope,
+  Megaphone,
 } from 'lucide-react';
 import { StorePicker } from './StorePicker';
 import { StoreSession, useAuth } from '../context/AuthContext';
@@ -72,6 +73,7 @@ const StoreAdminReferidos = React.lazy(() => import('./storeadmin/StoreAdminRefe
 const StoreAdminReferidosLive = React.lazy(() => import('./storeadmin/StoreAdminReferidosLive').then(m => ({default:m.StoreAdminReferidosLive})));
 const StoreAdminSalud = React.lazy(() => import('./storeadmin/StoreAdminSalud').then(m => ({default:m.StoreAdminSalud})));
 const StoreAdminBillar = React.lazy(() => import('./storeadmin/StoreAdminBillar').then(m => ({default:m.StoreAdminBillar})));
+const StoreAdminCrmMarketing = React.lazy(() => import('./storeadmin/StoreAdminCrmMarketing').then(m => ({default:m.StoreAdminCrmMarketing})));
 const StoreAdminFideliza = React.lazy(() => import('./storeadmin/StoreAdminFideliza').then(m => ({default:m.StoreAdminFideliza})));
 
 interface StoreAdminAreaProps {
@@ -269,6 +271,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   const mayManageModules=canViewCustomerDirectory(user,currentStore.id,true);
   const canViewCustomers=mayManageModules&&modules.clientes;
   const canViewFideliza=canViewCustomers&&modules.fideliza;
+  const canViewCrm=canViewCustomers&&isLab;
   const canViewBillar=mayManageModules&&modules.billar;
   const canViewHealth=canViewSalud(user,currentStore);
   const canViewReferidos=mayManageModules&&modules.referidos;
@@ -337,6 +340,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
     ...(canViewBillar&&currentStore.store_type!=='billar' ? [{id:'billar' as StoreAdminTab,label:isLab?'Billar (piloto)':'Billar',icon:CircleDot,isActive:activeTab==='billar',onClick:()=>{setActiveTab('billar');setMobileMenuOpen(false);}}] : []),
     ...(canViewHealth ? [{id:'salud' as StoreAdminTab,label:'Salud (piloto)',icon:Stethoscope,isActive:activeTab==='salud',onClick:()=>{setActiveTab('salud');setMobileMenuOpen(false);}}] : []),
     ...(canViewReferidos ? [{id: 'referidos' as StoreAdminTab,label:'Mis referidos',icon:Share2,isActive:activeTab==='referidos',onClick:()=>{setActiveTab('referidos');setMobileMenuOpen(false);}}] : []),
+    ...(canViewCrm ? [{id: 'crm' as StoreAdminTab,label:'CRM y Marketing',icon:Megaphone,isActive:activeTab==='crm',onClick:()=>{setActiveTab('crm');setMobileMenuOpen(false);}}] : []),
     ...(canViewFideliza ? [{id: 'fideliza' as StoreAdminTab,label:'Fideliza',icon:Gift,isActive:activeTab==='fideliza',onClick:()=>{setActiveTab('fideliza');setMobileMenuOpen(false);}}] : []),
     {
       id: 'promociones' as StoreAdminTab,
@@ -641,6 +645,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
               {activeTab === 'clientes' && canViewCustomers && user && <React.Fragment key={user.id + ':' + currentStore.id}><StoreAdminClientes store={currentStore} userId={user.id} fidelizaEnabled={canViewFideliza} /></React.Fragment>}
 
+              {activeTab === 'crm' && canViewCrm && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando CRM…</p>}><StoreAdminCrmMarketing key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
               {activeTab === 'fideliza' && canViewFideliza && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Fideliza…</p>}><StoreAdminFideliza key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}
 
               {activeTab === 'salud' && canViewHealth && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Salud…</p>}><StoreAdminSalud key={user.id+':'+currentStore.id} store={currentStore} userId={user.id}/></React.Suspense>}

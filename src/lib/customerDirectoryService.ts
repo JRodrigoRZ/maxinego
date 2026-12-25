@@ -22,7 +22,7 @@ export async function authorizeDirectory(client:typeof supabase, userId:string, 
   signal?.throwIfAborted();
   if(error || !Array.isArray(data) || !membershipAllowsDirectory(data,userId,tenantId)) throw new Error('No tenés acceso administrativo a esta cartera.');
 }
-export async function fetchCustomerDirectory(tenantId:string,userId:string,signal?:AbortSignal,client:typeof supabase=supabase) {
+export async function fetchCustomerDirectory(tenantId:string,userId:string,signal?:AbortSignal,client:typeof supabase=supabase,scope:'all'|'orders_only'='all') {
   if (!isCustomerDirectoryPilot(tenantId)) await requireStoreModule(client,tenantId,'clientes',signal);
   await authorizeDirectory(client,userId,tenantId,signal);
   const rows:CustomerOperation[]=[];
@@ -38,7 +38,7 @@ export async function fetchCustomerDirectory(tenantId:string,userId:string,signa
     if(typeof row.total!=='number' && (typeof row.total!=='string'||!row.total.trim()))throw new Error('Importe no válido.');
     rows.push({...row,kind:'order',total:Number(row.total)});
   });
-  await readPages<AppointmentRow>(async (from,to)=>{
+  if(scope==='all') await readPages<AppointmentRow>(async (from,to)=>{
     signal?.throwIfAborted();
     let query=client.from('appointments').select(common+',date,start_time',{count:'exact'})
       .eq('tenant_id',tenantId).order('created_at',{ascending:false}).order('id').range(from,to);

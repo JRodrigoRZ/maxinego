@@ -13,9 +13,9 @@ async function requireModule(client:typeof supabase,tenantId:string,signal?:Abor
     catch {signal?.throwIfAborted();throw new Error('Clientes todavía no está habilitado para este comercio o no se pudo confirmar su acceso.')}
   }
 }
-export async function fetchCustomerDirectoryWithProfiles(tenantId:string,userId:string,signal?:AbortSignal,client:typeof supabase=supabase){
+export async function fetchCustomerDirectoryWithProfiles(tenantId:string,userId:string,signal?:AbortSignal,client:typeof supabase=supabase,scope:'all'|'orders_only'='all'){
   await requireModule(client,tenantId,signal);
-  const entries=await fetchCustomerDirectory(tenantId,userId,signal,client);
+  const entries=await fetchCustomerDirectory(tenantId,userId,signal,client,scope);
   const profiles:CustomerProfile[]=[];
   await readPages<CustomerProfile>(async (from,to)=>{
     let q=client.from(table).select(fields,{count:'exact'}).eq('tenant_id',tenantId).order('id').range(from,to);

@@ -332,6 +332,7 @@ export type StoreAdminTab =
   | 'catalogo'
   | 'pedidos'
   | 'clientes'
+  | 'crm'
   | 'fideliza'
   | 'billar'
   | 'salud'
