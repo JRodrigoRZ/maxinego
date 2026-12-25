@@ -3,6 +3,7 @@ import {Megaphone,RefreshCw,ShieldCheck,Users,Search} from 'lucide-react';
 import type {Store} from '../../types';
 import {CRM_SEGMENTS,matchesCrmSegment,type CrmAudience,type CrmConsentState,type CrmDecision,type CrmSegment} from '../../lib/crmMarketingPilot';
 import {fetchCrmAudience,recordCrmSimulation} from '../../lib/crmMarketingPilotService';
+const StoreAdminCrmCampaigns=React.lazy(()=>import('./StoreAdminCrmCampaigns').then(m=>({default:m.StoreAdminCrmCampaigns})));
 const card='rounded-xl border border-slate-200 dark:border-[#263653] bg-white dark:bg-[#111b2e] p-3 sm:p-4 min-w-0';
 const control='min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-semibold disabled:opacity-50';
 const states:Record<CrmConsentState,string>={simulated_granted:'Autorización simulada',simulated_revoked:'Baja simulada',pending:'Sin autorización',no_profile:'Sin ficha estable',invalid_phone:'Teléfono no válido',shared_phone:'Teléfono compartido'};
@@ -45,10 +46,21 @@ export function CrmMarketingView({rows,onRefresh,onRecord}:{rows:CrmAudience[];o
   <p className="text-xs text-slate-500 dark:text-slate-400">La recuperación considera la fecha de solicitud del pedido que figura como completado, no su fecha exacta de entrega. Una solicitud pendiente posterior no reinicia este segmento. Las compras, las reservas y Fideliza no conceden consentimiento.</p>
  </div>
 }
-export function StoreAdminCrmMarketing({store,userId}:{store:Store;userId:string}){
+function StoreAdminCrmAudiences({store,userId}:{store:Store;userId:string}){
  const [version,setVersion]=useState(0),[state,setState]=useState<{rows?:CrmAudience[];error?:boolean}>({});
  useEffect(()=>{const controller=new AbortController();setState({});fetchCrmAudience(store.id,userId,controller.signal).then(rows=>{if(!controller.signal.aborted)setState({rows})},()=>{if(!controller.signal.aborted)setState({error:true})});return()=>controller.abort()},[store.id,userId,version]);
  if(state.error)return <div role="alert" className={card+' space-y-3'}><p>No se pudo verificar el acceso o consultar la audiencia completa.</p><button className={control} onClick={()=>setVersion(v=>v+1)}>Reintentar</button></div>;
  if(!state.rows)return <p role="status" className="p-6 text-center text-slate-500">Consultando CRM del Laboratorio…</p>;
  return <CrmMarketingView rows={state.rows} onRefresh={()=>setVersion(v=>v+1)} onRecord={(r,d,s)=>recordCrmSimulation(store.id,userId,r.entry.profile!.id,r.contactHash,d,r.latest?.position??null,s)}/>;
+}
+
+export function StoreAdminCrmMarketing({store,userId}:{store:Store;userId:string}){
+ const [view,setView]=useState<'audiences'|'campaigns'>('audiences');
+ return <div className="space-y-4">
+  <nav aria-label="CRM y Marketing" className="flex gap-2 flex-wrap">
+   <button aria-pressed={view==='audiences'} type="button" className={control+(view==='audiences'?' bg-blue-600 text-white border-blue-600':'')} onClick={()=>setView('audiences')}>Audiencias</button>
+   <button aria-pressed={view==='campaigns'} type="button" className={control+(view==='campaigns'?' bg-blue-600 text-white border-blue-600':'')} onClick={()=>setView('campaigns')}>Campañas</button>
+  </nav>
+  {view==='audiences'?<StoreAdminCrmAudiences store={store} userId={userId}/>:<React.Suspense fallback={<p role="status" className="p-6 text-slate-500">Cargando campañas…</p>}><StoreAdminCrmCampaigns tenantId={store.id} userId={userId}/></React.Suspense>}
+ </div>
 }
