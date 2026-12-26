@@ -54,7 +54,7 @@ await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/202612260357
 const queue=async(i,action='read',id=null,rev=null,tmpl=null,crm=null,t=lab,fn='public.conversa_7b_queue')=>{const sqlval=x=>x===null?'NULL':"'"+x+"'";return (await q('authenticated',u(i),`SELECT ${fn}('${t}',${sqlval(action)},${sqlval(id)},${sqlval(rev)},${sqlval(tmpl)},${sqlval(crm)}) AS result`))[0].result};
 let run,chosen,standalone,paused,done,linked;
 const current=x=>x.runs.find(r=>r.id===x.active_id);const ids=()=>crypto.randomUUID();
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226040416_conversa_7c_inbox.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226041001_conversa_7c_inbox.sql',import.meta.url),'utf8')+'COMMIT;');
 
 const inbox=async(i,action='read',id=null,k=null,body=null,t=lab,fn='public.conversa_7c_inbox')=>{const sqlval=x=>x===null?'NULL':"'"+String(x).replaceAll("'","''")+"'";return (await q('authenticated',u(i),`SELECT ${fn}('${t}',${sqlval(action)},${sqlval(id)},${sqlval(k)},${sqlval(body)}) AS result`))[0].result};
 const thread=(s,k)=>s.threads.find(t=>t.key===k);
