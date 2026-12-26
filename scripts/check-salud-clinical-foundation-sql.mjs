@@ -183,4 +183,56 @@ await check('solo migration does not grant intake or self-registration to ordina
  await q(`UPDATE salud_real_private.centres SET locked=true WHERE centre_id='${soloCentre}'`);
  assert.equal((await soloCall('profile')).ok,false);
 });
+// Restore the original locked fixture state before applying the release candidate.
+await q("UPDATE salud_real_private.centres SET locked=true,clinical_reviewed_at=NULL,recovery_reviewed_at=NULL,privacy_version=NULL");
+await q("ALTER TABLE salud_real_private.centres ADD CONSTRAINT centres_locked_check CHECK(locked)");
+await q(`UPDATE salud_real_private.staff SET active=false WHERE centre_id='${soloCentre}';`);
+await q(`DELETE FROM salud_real_private.staff WHERE centre_id='${soloCentre}' AND user_id='${secondDoctor}';`);
+await q(`INSERT INTO auth.mfa_factors VALUES('${admin}','verified','totp')`);
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226162400_tirce_clinical_release_gate.sql',import.meta.url),'utf8')+'COMMIT;');
+const release=(actor,centre,action,confirmation=null,evidence=null,aal='aal2',sid=actor===admin?id(190):soloSid,role='authenticated')=>as(role,actor,sid,aal,`select public.tirce_clinical_release('${centre}','${action}',${confirmation?"'"+confirmation+"'":'null'},${evidence?"'"+evidence+"'":'null'}) value`).then(x=>x[0].value);
+const opening='TIRCE-APERTURA-EXCLUSIVA',recovery='TIRCE-RECUPERACION-VERIFICADA',policy='TIRCE-SALUD-PRIV-1',digest='abcd'.repeat(16);
+await check('release migration alone never opens; no other centre can be opened',async()=>{
+ assert.equal((await release(admin,soloCentre,'admin_read')).locked,true);
+ assert.equal((await soloCall('profile')).ok,false);
+ await denied(release(admin,a,'open',opening));
+ await denied(q(`UPDATE salud_real_private.centres SET locked=false WHERE centre_id='${a}'`),'23514');
+ await denied(q(`UPDATE salud_real_private.centres SET locked=false WHERE centre_id='${soloCentre}'`),'23514');
+ await denied(release(admin,soloCentre,'open',opening));
+ await denied(release(admin,soloCentre,'admin_read',null,null,'aal1'));
+ for(const role of ['anon','service_role'])await denied(release(admin,soloCentre,'admin_read',null,null,'aal2',id(190),role));
+ await denied(as('authenticated',soloDoctor,soloSid,'aal2',`select salud_real_private.records_before_release('${soloCentre}',null,'profile','{}')`));
+});
+await check('two separate reviewers, exact version and recovery evidence; no activation from review alone',async()=>{
+ await denied(release(admin,soloCentre,'clinical_review',policy));
+ await denied(release(soloDoctor,soloCentre,'recovery_review',recovery,digest));
+ await denied(release(soloDoctor,soloCentre,'clinical_review','other'));
+ assert.equal((await release(soloDoctor,soloCentre,'clinical_review',policy)).clinical_reviewed,true);
+ assert.equal((await soloCall('profile')).ok,false);
+ await denied(release(admin,soloCentre,'open',opening));
+ await denied(release(admin,soloCentre,'recovery_review',recovery,'bad'));
+ assert.equal((await release(admin,soloCentre,'recovery_review',recovery,digest)).recovery_reviewed,true);
+ await denied(release(soloDoctor,soloCentre,'open',opening));
+ await denied(release(admin,soloCentre,'open','bad'));
+ await q(`UPDATE salud_real_private.centres SET recovery_reviewed_at=clock_timestamp()-interval '8 days' WHERE centre_id='${soloCentre}'`);
+ await denied(release(admin,soloCentre,'open',opening));
+ await release(admin,soloCentre,'recovery_review',recovery,digest);
+});
+await check('exclusive opening, new session and current MFA required; emergency lock revokes access',async()=>{
+ assert.equal((await release(admin,soloCentre,'open',opening)).locked,false);
+ assert.equal((await rpc(admin,soloCentre,'read')).locked,false);
+ assert.equal((await soloCall('profile')).ok,false);
+ const fresh=id(1200);
+ await q(`INSERT INTO auth.sessions(id,user_id,created_at) VALUES('${fresh}','${soloDoctor}',clock_timestamp()+interval '1 millisecond')`);
+ assert.equal((await realRpc(soloDoctor,soloCentre,null,'profile',{},fresh)).ok,true);
+ assert.equal((await realRpc(soloDoctor,a,null,'profile',{},fresh)).ok,false);
+ assert.equal((await realRpc(admin,soloCentre,null,'profile',{},id(190))).ok,false);
+ await q(`DELETE FROM auth.mfa_factors WHERE user_id='${soloDoctor}'`);
+ assert.equal((await realRpc(soloDoctor,soloCentre,null,'profile',{},fresh)).ok,false);
+ await q(`INSERT INTO auth.mfa_factors VALUES('${soloDoctor}','verified','totp')`);
+ assert.equal((await release(admin,soloCentre,'lock','TIRCE-BLOQUEAR')).locked,true);
+ assert.equal((await realRpc(soloDoctor,soloCentre,null,'profile',{},fresh)).ok,false);
+ assert.equal((await q(`SELECT count(*)::int n FROM salud_real_private.staff WHERE centre_id='${soloCentre}' AND active`))[0].n,0);
+ assert.equal((await q("SELECT count(*)::int n FROM salud_real_private.centres WHERE NOT locked"))[0].n,0);
+});
 console.log(checks+' SQL groups passed'); await db.close();

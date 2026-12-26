@@ -55,3 +55,26 @@ test('successful Tirce onboarding ends at a dedicated confirmation with no login
  assert.match(html,/href="\/tienda\/tirce"/);
  assert.doesNotMatch(html,/<form|<input|<button|Registrar paciente|Nueva consulta/);
 });
+
+test('clinical release only sends explicit signed review actions for Tirce and rejects malformed evidence',async()=>{
+ const {tirceClinicalRelease,TIRCE_PRIVACY_VERSION}=await import('../src/lib/tirceClinicalRelease');
+ const {TIRCE_CLINICAL_CENTRE}=await import('../src/lib/tirceClinicalOnboarding');
+ const calls:unknown[]=[];
+ const payload={locked:true,clinical_reviewed:false,recovery_reviewed:false,privacy_reviewed:false};
+ const client={rpc:(m:string,a:unknown)=>{calls.push({m,a});return Promise.resolve({data:payload,error:null})}} as unknown as RealClinicalClient;
+ await assert.rejects(()=>tirceClinicalRelease(client,tenant,'open'));
+ await assert.rejects(()=>tirceClinicalRelease(client,TIRCE_CLINICAL_CENTRE,'recovery_review','bad'));
+ assert.equal(calls.length,0);
+ await tirceClinicalRelease(client,TIRCE_CLINICAL_CENTRE,'clinical_review');
+ assert.deepEqual(calls[0],{m:'tirce_clinical_release',a:{p_centre:TIRCE_CLINICAL_CENTRE,p_action:'clinical_review',p_confirmation:TIRCE_PRIVACY_VERSION,p_evidence:null}});
+ await tirceClinicalRelease(client,TIRCE_CLINICAL_CENTRE,'recovery_review','a'.repeat(64));
+ assert.equal(calls.length,2);
+});
+test('the professional review has no records and starts without approval',async()=>{
+ const React=await import('react'),{renderToStaticMarkup}=await import('react-dom/server');
+ const {TirceClinicalReview}=await import('../src/components/storeadmin/TirceClinicalReview');
+ const html=renderToStaticMarkup(React.createElement(TirceClinicalReview,{busy:false,onApprove:()=>{},onExit:()=>{}}));
+ assert.match(html,/TIRCE-SALUD-PRIV-1/);
+ assert.match(html,/disabled=""[^>]*>Registrar mi aprobación clínica/);
+ assert.doesNotMatch(html,/Registrar paciente|Nueva consulta/);
+});
