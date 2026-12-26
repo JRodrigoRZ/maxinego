@@ -32,7 +32,7 @@ INSERT INTO public.products VALUES('${id(20)}','${existing}');
 INSERT INTO maxinego_internal.store_module_entitlements VALUES('${existing}','fideliza',true);
 `);
 const before={stores:await q('select * from stores'),members:await q('select * from store_users'),products:await q('select * from products'),entitlements:await q('select * from maxinego_internal.store_module_entitlements')};
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226171800_modular_workspace_m1b.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226175117_modular_workspace_m1b.sql',import.meta.url),'utf8')+'COMMIT;');
 let checks=0;async function test(name,fn){await fn();checks++;console.log('OK',name)}
 await test('no workspaces, backfill, accounts, plans or legacy changes',async()=>{assert.deepEqual(await call(admin,null,'list'),{total:0,items:[]});assert.deepEqual(await q('select * from stores'),before.stores);assert.deepEqual(await q('select * from store_users'),before.members);assert.deepEqual(await q('select * from products'),before.products);assert.deepEqual(await q('select * from maxinego_internal.store_module_entitlements'),before.entitlements);assert.equal((await q("select count(*)::int n from pg_class where relnamespace='maxinego_internal'::regnamespace and relname in ('modular_workspaces','modular_workspace_entitlements','modular_workspace_audit') and relrowsecurity"))[0].n,3)});
 await test('requires authentic SuperAdmin and verified factor, not browser claim or stale session',async()=>{
