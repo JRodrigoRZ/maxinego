@@ -103,7 +103,7 @@ await check('optout possible while disconnected, new authority requires connecti
 });
 
 const pre=await snap(1),preQueue=await queue(1),preInbox=await inbox(1);
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226041623_conversa_7d_pilot_control.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226042202_conversa_7d_pilot_control.sql',import.meta.url),'utf8')+'COMMIT;');
 const control=async(i,enabled='NULL',rev='NULL',fn='public.conversa_7d_admin')=>(await q('authenticated',u(i),`SELECT ${fn}(${enabled},${rev}) AS result`))[0].result;
 const ref=x=>"'"+x.revision+"'";
 let ctl;
