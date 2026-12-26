@@ -26,7 +26,7 @@ insert into stores values ('${lab}','servicios','inactivo','free'),('${other}','
 insert into appointments values ('${id(50)}','${other}','confirmed');
 `);
 const baseline=await query('select * from stores order by id'),appointments=await query('select * from appointments');
-const file=new URL('../supabase/migrations/20261226063210_salud_rubro_alta_privada.sql',import.meta.url);
+const file=new URL('../supabase/migrations/20261226064121_salud_rubro_alta_privada.sql',import.meta.url);
 await db.exec('BEGIN;'+readFileSync(file,'utf8')+'COMMIT;');
 await run('migration preserves existing stores and appointments',async()=>{assert.deepEqual(await query('select * from stores order by id'),baseline);assert.deepEqual(await query('select * from appointments'),appointments)});
 await run('only service-role private Basic/Pro creation, no public or free',async()=>{
