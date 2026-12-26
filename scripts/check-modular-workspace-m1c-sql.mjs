@@ -43,7 +43,7 @@ INSERT INTO auth.users(id,email,email_confirmed_at,raw_app_meta_data) VALUES
 ('${id(33)}','m1c-33333333333333333333333333333333@example.invalid',now(),'{"mx_modular_pilot_workspace":"${a}"}');
 INSERT INTO auth.sessions VALUES('${id(130)}','${id(30)}',null),('${id(131)}','${id(31)}',null),('${id(132)}','${id(32)}',null),('${id(133)}','${id(33)}',null),('${id(135)}','${id(30)}',now()-interval '1 hour');
 INSERT INTO salud_real_private.staff VALUES('${id(33)}');`);
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226183600_modular_workspace_m1c.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226191359_modular_workspace_m1c.sql',import.meta.url),'utf8')+'COMMIT;');
 const access=(actor,w,op,uid=null,revision=null,role='authenticated',aal='aal2',session=sid)=>as(role,actor,session,aal,`SELECT public.modular_workspace_access_admin('${w}','${op}',${uid?"'"+uid+"'":"null"},${revision?"'"+revision+"'":"null"},'M1C-PILOTO-SIN-TIENDA') AS value`).then(x=>x[0].value);
 const mine=(actor,session,role='authenticated',aal='aal1')=>as(role,actor,session,aal,'SELECT public.modular_my_workspace() AS value').then(x=>x[0].value);
 let checks=0;async function test(name,fn){await fn();checks++;console.log('OK',name)}
