@@ -59,7 +59,7 @@ await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/202612260410
 
 await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226042202_conversa_7d_pilot_control.sql',import.meta.url),'utf8')+'COMMIT;');
 const original=await snap(1);await snap(1,'true',"'"+original.revision+"'");
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226045319_connect_8a_pilot.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226045948_connect_8a_pilot.sql',import.meta.url),'utf8')+'COMMIT;');
 const val=x=>x===null?'NULL':"'"+x+"'";
 const connAvail=async(i,t=lab)=>(await q('authenticated',u(i),`SELECT public.connect_8a_available('${t}') AS x`))[0].x;
 const conn=async(i,t=lab,fn='public.connect_8a_snapshot')=>(await q('authenticated',u(i),`SELECT ${fn}('${t}') AS x`))[0].x;
