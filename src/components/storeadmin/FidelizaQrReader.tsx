@@ -12,7 +12,7 @@ async function decodeImage(source:CanvasImageSource,width:number,height:number,d
  return decoder(img.data,img.width,img.height,{inversionAttempts:'attemptBoth'})?.data??null;
 }
 const btn='min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-semibold disabled:opacity-50 flex-1';
-export function FidelizaQrReader({disabled,onToken}:{disabled:boolean;onToken:(token:string)=>void}){
+export function FidelizaQrReader({disabled,onToken,parseCode=parseFidelizaQr,placeholder="MXF1:…"}:{disabled:boolean;onToken:(token:string)=>void;parseCode?:(code:string)=>string;placeholder?:string}){
  const [camera,setCamera]=useState(false),[working,setWorking]=useState(false),[manual,setManual]=useState(''),[error,setError]=useState('');
  const video=useRef<HTMLVideoElement>(null), tracks=useRef<MediaStream|null>(null),frame=useRef(0),generation=useRef(0);
  const active=useRef(true);
@@ -20,7 +20,7 @@ export function FidelizaQrReader({disabled,onToken}:{disabled:boolean;onToken:(t
  useEffect(()=>{active.current=true;return()=>{active.current=false;stop()}},[]);
  useEffect(()=>{if(disabled){stop();setCamera(false);setWorking(false);setManual('')}},[disabled]);
  const accept=(code:string)=>{
-   try{const token=parseFidelizaQr(code);stop();setCamera(false);setWorking(false);setManual('');setError('');onToken(token);return true}
+   try{const token=parseCode(code);stop();setCamera(false);setWorking(false);setManual('');setError('');onToken(token);return true}
    catch{setError('El QR no corresponde a MaxiNego Fideliza.');return false}
  };
  async function start(){
@@ -71,7 +71,7 @@ export function FidelizaQrReader({disabled,onToken}:{disabled:boolean;onToken:(t
    </div>
    <div className={camera?'space-y-2':'hidden'}><video ref={video} autoPlay muted playsInline className="w-full max-h-56 rounded-lg bg-black object-contain" aria-label="Vista previa de cámara"/><button type="button" className={btn+' w-full'} onClick={()=>{stop();setCamera(false);setWorking(false)}}><X className="inline size-4" aria-hidden/>Cerrar cámara</button></div>
    <form className="space-y-2" onSubmit={e=>{e.preventDefault();accept(manual)}}>
-     <label className="block text-sm font-medium">Código QR (alternativa manual)<input type="password" value={manual} onChange={e=>setManual(e.target.value)} autoComplete="off" spellCheck={false} placeholder="MXF1:…" disabled={disabled||working} className="w-full min-h-11 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 mt-1 text-sm"/></label>
+     <label className="block text-sm font-medium">Código QR (alternativa manual)<input type="password" value={manual} onChange={e=>setManual(e.target.value)} autoComplete="off" spellCheck={false} placeholder={placeholder} disabled={disabled||working} className="w-full min-h-11 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 mt-1 text-sm"/></label>
      <button className={btn+' w-full'} disabled={disabled||working||!manual.trim()}><ScanLine className="inline size-4 mr-1" aria-hidden/>Identificar tarjeta</button>
    </form>
    {working&&<p role="status" className="text-sm text-slate-500">Preparando lector QR…</p>}
