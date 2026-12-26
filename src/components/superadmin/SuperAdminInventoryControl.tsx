@@ -1,0 +1,12 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {inventoryAvailability,inventoryControl} from '../../lib/generalInventory';
+import type {SuperAdminStoreRecord} from '../../types';
+
+export function SuperAdminInventoryControl({store}:{store:SuperAdminStoreRecord}){
+ const [enabled,setEnabled]=useState<boolean|null>(null),[confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const controller=useRef<AbortController|null>(null);
+ const refresh=()=>{controller.current?.abort();const c=new AbortController();controller.current=c;setError('');setEnabled(null);inventoryAvailability(store.id,c.signal).then(v=>{if(!c.signal.aborted)setEnabled(v)}).catch(e=>{if(!c.signal.aborted)setError(e.message)})};
+ useEffect(()=>{refresh();return()=>controller.current?.abort()},[store.id]);
+ async function save(){if(enabled===null||busy)return;setBusy(true);setError('');controller.current?.abort();const c=new AbortController();controller.current=c;try{const v=await inventoryControl(store.id,!enabled,c.signal);if(!c.signal.aborted){setEnabled(v);setConfirm(false)}}catch(e){if(!c.signal.aborted)setError((e as Error).message)}finally{if(!c.signal.aborted)setBusy(false)}}
+ return <section className="rounded-xl border border-slate-700 p-3 space-y-2" aria-label="Piloto de inventario"><h4 className="font-bold">Inventario (habilitación individual)</h4><p className="text-xs text-slate-400">Solo Comercio General. Activar no cambia existencias, precios ni productos. Cada producto decide si controla unidades.</p>{error&&<p role="alert" className="text-rose-400 text-xs">{error}</p>}<p role="status" className="text-sm">{enabled===null?'Sin verificar':enabled?'Habilitado':'No habilitado'}</p>{enabled!==null&&<button disabled={busy} className="min-h-11 rounded-lg bg-slate-800 px-3 text-sm" onClick={()=>setConfirm(true)}>{enabled?'Pausar inventario':'Habilitar inventario'}</button>}{enabled===null&&<button className="min-h-11 underline" onClick={refresh}>Reconsultar</button>}{confirm&&<div className="rounded-lg border border-amber-500 p-2"><p>{enabled?'Pausar solo si no quedan productos con seguimiento ni reservas.':'Habilitar únicamente este comercio.'}</p><div className="flex gap-2"><button className="min-h-11 rounded bg-indigo-700 p-2" disabled={busy} onClick={save}>Confirmar</button><button className="min-h-11 p-2" disabled={busy} onClick={()=>setConfirm(false)}>Cancelar</button></div></div>}</section>
+}

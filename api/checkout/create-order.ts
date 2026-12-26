@@ -627,6 +627,9 @@ export default async function handler(req: any, res: any) {
       if (saveError?.code === '23505') {
         return res.status(409).json({ success: false, error: 'Ese identificador ya se usó. Verifica el pedido con la tienda antes de repetirlo.' });
       }
+      if (saveError?.code === '22023' && saveError.message==='STOCK_INSUFFICIENT') {
+        return res.status(409).json({ success: false, error: 'No hay suficientes unidades de uno de los productos. Revisá el carrito o consultá al comercio.' });
+      }
       if (saveError?.code === '22023') {
         return res.status(409).json({ success: false, error: 'Cambió la disponibilidad del pedido. Revisa el carrito.' });
       }

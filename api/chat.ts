@@ -200,7 +200,7 @@ export default async function handler(req: any, res: any) {
     } catch { categoriesFailed = true; }
 
     const isServices = store.store_type === 'servicios';
-    const [catalog, staff] = await Promise.all([
+    const [catalog, staff, stockCheck] = await Promise.all([
       candidates(userMessage, 80, categoryMap, (from, to) => supabase.from('products')
         .select('id,name,description,price,is_available,status,attributes,category_id', { count: 'exact' })
         .eq('tenant_id', store.id).eq('status', 'activo').eq('is_available', true)
@@ -209,8 +209,10 @@ export default async function handler(req: any, res: any) {
         .select('id,name,specialty', { count: 'exact' })
         .eq('tenant_id', store.id).eq('is_active', true)
         .order('name').order('id').range(from, to)) : null,
+      store.store_type==='general'?supabase.rpc('general_inventory_sold_out',{p_tenant:store.id}):null,
     ]);
     const link = store.slug ? ' [Ver catálogo](https://www.maxinego.app/tienda/' + encodeURIComponent(store.slug) + ')' : '';
+    if(stockCheck&&(stockCheck.error||!Array.isArray(stockCheck.data)||stockCheck.data.some(id=>!isValidUUID(id))))return res.status(200).json({success:true,retry:true,reply:'No pude verificar las existencias del catálogo. Consultá al comercio antes de elegir.'+link});
     if (catalog.failed || staff?.failed || categoriesFailed) {
       // Una consulta interrumpida nunca equivale a un catálogo vacío.
       const partial = (catalog.failed && catalog.count > 0) || (staff?.failed && staff.count > 0);
@@ -220,7 +222,9 @@ export default async function handler(req: any, res: any) {
         reply: warning + ' No pude verificar ' + problem + '. Vuelve a intentarlo.' + link });
     }
     const selected = catalog.partial || staff?.partial;
-    const products = catalog.rows;
+    const soldOut=new Set<string>(stockCheck?.data??[]);
+    const products = catalog.rows.filter(p=>!soldOut.has(p.id));
+    const availableCount=Math.max(products.length,catalog.count-soldOut.size);
     const exact=exactArticles(userMessage,products);
     const categoryHits=[...categoryMap].filter(([,label])=>!!normalize(label)&&(' '+normalizedMessage+' ').includes(' '+normalize(label)+' ')).map(([id])=>id);
     const categoryItems=!catalog.partial&&categoryHits.length?products.filter(p=>categoryHits.includes(p.category_id??'')):[];
@@ -242,7 +246,7 @@ export default async function handler(req: any, res: any) {
     }
     const trustedCatalog=(specific=false)=>{
       const rows=specific?exact:categoryItems.length?categoryItems:products;
-      const count=categoryItems.length&&!specific?categoryItems.length:catalog.count;
+      const count=categoryItems.length&&!specific?categoryItems.length:availableCount;
       const coverages=rows.filter(coverage);
       const sale=rows.filter(p=>!coverage(p));
       const summary=(sale.length||!coverages.length?catalogReply(sale,Math.max(sale.length,count-coverages.length),isServices,categoryMap,link,specific,!isPayment):'')+(coverages.length?'\n\n'+coverageInfo(coverages)+'\nElegí la cobertura dentro de una bandeja.':'');
@@ -257,7 +261,7 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json({success:true,reply:trustedCatalog(!!exact.length)+(methods?'\n\n'+methods:''),choices:choices(visible),previewQR,action:undefined});
     }
     const scope = selected
-      ? 'Selección parcial por relevancia. Se muestran ' + products.length + ' de ' + catalog.count +
+      ? 'Selección parcial por relevancia. Se muestran ' + products.length + ' de ' + availableCount +
         ' artículos' + (staff ? ' y ' + staff.rows.length + ' de ' + staff.count + ' profesionales' : '') +
         '. Si no encuentras una coincidencia, pide el nombre exacto. No afirmes que no existe o que no está disponible.'
       : 'Consulta completa de los artículos y profesionales disponibles.';

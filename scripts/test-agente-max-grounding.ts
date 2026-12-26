@@ -27,11 +27,12 @@ test('API: menú y precios por tenant, pagos leídos del comercio, sin depender 
   [a]:[{id:'p1',name:'Pollito crunch',price:25,category_id:'c1',attributes:{}},{id:'p2',name:'Tuna',price:30,category_id:'c1',attributes:{offer_active:true,offer_price:28}}],
   [b]:[{id:'p3',name:'Valoración nutricional',price:100,attributes:{duration_minutes:45}}]
  };
- let failure=false,modelCalls=0,reads=0;
+ let failure=false,modelCalls=0,reads=0,soldOut:string[]=[];
  t.mock.method(globalThis,'fetch',async(input:string|URL|Request,init?:RequestInit)=>{
   const url=new URL(input instanceof Request?input.url:String(input));
   if(url.hostname==='generativelanguage.googleapis.com'){modelCalls++;return Response.json({candidates:[{content:{role:'model',parts:[{text:'Catálogo registrado. Puedes consultar los productos.'}]}}]});}
   assert.equal(url.hostname,'max-fixture.invalid');
+  if(url.pathname.endsWith('/general_inventory_sold_out')){assert.equal(init?.method,'POST');assert.equal(JSON.parse(String(init?.body)).p_tenant,a);return Response.json(soldOut);}
   assert.equal(init?.method??'GET','GET');
   const type=url.pathname.split('/').pop();reads++;
   if(type==='stores'){const id=url.searchParams.get('id')?.slice(3);return Response.json([stores[id!]]);}
@@ -65,4 +66,5 @@ test('API: menú y precios por tenant, pagos leídos del comercio, sin depender 
  process.env.GEMINI_API_KEY='synthetic';
  r=await ask(a,'¿Qué me recomiendas?');assert.match(r.reply,/Pollito crunch/);assert.match(r.reply,/Cuál te llama/);assert.doesNotMatch(r.reply,/Abre el carrito/);assert.equal(r.choices.length,2);
  assert.equal(modelCalls,1);assert.ok(reads>0);
+ stores[a].store_type='general';const exhausted='33333333-3333-4333-8333-333333333333';products[a][0].id=exhausted;soldOut=[exhausted];r=await ask(a,'¿Cuál es el catálogo?');assert.doesNotMatch(r.reply,/Pollito crunch/);assert.match(r.reply,/Tuna/);assert(!r.choices.some((p:any)=>p.id===exhausted));
 });

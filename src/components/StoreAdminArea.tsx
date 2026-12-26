@@ -62,6 +62,7 @@ import { canViewSalud } from '../lib/saludAgenda';
 import { canViewCustomerDirectory } from '../lib/customerDirectory';
 import {fetchCrmPilotAvailability} from '../lib/crmPilotControl';
 import {fetchConversaAvailability} from '../lib/conversaPilot';
+import {inventoryAvailability} from '../lib/generalInventory';
 import {fetchConnectAvailability} from '../lib/connectPilot';
 import { MODULE_LAB_ID, NO_STORE_MODULES, fetchStoreModules, type StoreModules } from '../lib/storeModules';
 import { StoreAdminPromociones } from './storeadmin/StoreAdminPromociones';
@@ -81,6 +82,7 @@ const StoreAdminBillar = React.lazy(() => import('./storeadmin/StoreAdminBillar'
 const StoreAdminConversa = React.lazy(() => import('./storeadmin/StoreAdminConversa').then(m => ({default:m.StoreAdminConversa})));
 const StoreAdminConnect=React.lazy(()=>import('./storeadmin/StoreAdminConnect').then(m=>({default:m.StoreAdminConnect})));
 const StoreAdminCrmMarketing = React.lazy(() => import('./storeadmin/StoreAdminCrmMarketing').then(m => ({default:m.StoreAdminCrmMarketing})));
+const StoreAdminInventory=React.lazy(()=>import('./storeadmin/StoreAdminInventory').then(m=>({default:m.StoreAdminInventory})));
 const StoreAdminFideliza = React.lazy(() => import('./storeadmin/StoreAdminFideliza').then(m => ({default:m.StoreAdminFideliza})));
 
 interface StoreAdminAreaProps {
@@ -144,6 +146,13 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
     user?.profile === 'superadmin' ? (tenantId || user?.tenantId) : user?.tenantId;
 
   // Las autorizaciones se consultan al servidor y no se guardan en caché local.
+  const [inventoryState,setInventoryState]=useState<{tenant:string;user:string;enabled:boolean}|null>(null);
+  useEffect(()=>{
+    if(!activeTenantId||!user?.id||store?.id!==activeTenantId||store.store_type!=='general'){setInventoryState(null);return;}
+    const tenant=activeTenantId,uid=user.id;let req:AbortController|undefined;
+    const refresh=()=>{req?.abort();const c=new AbortController();req=c;inventoryAvailability(tenant,c.signal).then(enabled=>{if(!c.signal.aborted)setInventoryState({tenant,user:uid,enabled})}).catch(()=>{if(!c.signal.aborted)setInventoryState(null)})};
+    refresh();window.addEventListener('focus',refresh);return()=>{req?.abort();window.removeEventListener('focus',refresh)};
+  },[activeTenantId,user?.id,store?.id,store?.store_type]);
   const [crmAvailability,setCrmAvailability]=useState<{tenant:string;user:string;enabled:boolean}|null>(null);
   useEffect(()=>{
     if(activeTenantId!==MODULE_LAB_ID||!user?.id){setCrmAvailability(null);return;}
@@ -301,6 +310,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   const modules = moduleState?.tenant===currentStore.id&&moduleState.user===user?.id?moduleState.values:NO_STORE_MODULES;
   const isLab=currentStore.id===MODULE_LAB_ID;
   const mayManageModules=canViewCustomerDirectory(user,currentStore.id,true);
+  const canViewInventory=currentStore.store_type==='general'&&mayManageModules&&inventoryState?.tenant===currentStore.id&&inventoryState?.user===user?.id&&inventoryState?.enabled===true;
   const canViewCustomers=mayManageModules&&modules.clientes;
   const canViewFideliza=canViewCustomers&&modules.fideliza;
   const canViewCrm=canViewCustomers&&isLab&&crmAvailability?.tenant===currentStore.id&&crmAvailability?.user===user?.id&&crmAvailability?.enabled===true;
@@ -364,6 +374,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
         setMobileMenuOpen(false);
       },
     },
+    ...(canViewInventory ? [{id:'inventario' as StoreAdminTab,label:'Inventario',icon:Package,isActive:activeTab==='inventario',onClick:()=>{setActiveTab('inventario');setMobileMenuOpen(false);}}] : []),
     ...(canViewCustomers ? [{
       id: 'clientes' as StoreAdminTab,
       label: 'Clientes',
@@ -679,6 +690,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               {/* PEDIDOS */}
               {activeTab === 'pedidos' && <StoreAdminPedidos key={currentStore.id} store={currentStore} />}
 
+              {activeTab === 'inventario' && (canViewInventory?<React.Suspense fallback={<p role="status">Cargando inventario…</p>}><StoreAdminInventory key={user?.id+':'+currentStore.id} tenantId={currentStore.id}/></React.Suspense>:<p role="status">Inventario no habilitado o acceso pendiente.</p>)}
               {activeTab === 'clientes' && canViewCustomers && user && <React.Fragment key={user.id + ':' + currentStore.id}><StoreAdminClientes store={currentStore} userId={user.id} fidelizaEnabled={canViewFideliza} /></React.Fragment>}
 
               {activeTab === 'connect' && !canViewConnect && <p role="status" className="p-6 text-slate-500">Connect no disponible o acceso pendiente de verificar.</p>}

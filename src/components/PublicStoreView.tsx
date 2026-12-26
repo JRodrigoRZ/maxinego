@@ -90,6 +90,7 @@ import { PriceDisplay } from './common/PriceDisplay';
 import { StorePWAInstallButton } from './publicStore/StorePWAInstallButton';
 import { StoreHighlights } from './publicStore/StoreHighlights';
 import { PublicStorePromotions } from './publicStore/PublicStorePromotions';
+import {fetchPublicSoldOut} from '../lib/generalInventory';
 import { canUseAgenteMax, canUseAgenteMaxPro } from '../lib/agenteMaxAccess';
 import { ChatWidget } from './chat/ChatWidget';
 import { isSushiBill, SushiBillStorefront } from './publicStore/sushibill/SushiBillStorefront';
@@ -146,7 +147,9 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   const catalog = useCatalogList(tenant, getCachedPublicProducts, fetchPublicProducts);
   const groups = useCatalogList(tenant, getCachedPublicCategories, fetchPublicCategories);
   const coupons = useCatalogList(tenant, getCachedPublicPromotions, fetchPublicActivePromotions, today);
-  const products = React.useMemo(()=>store?.store_type==='salud'?catalog.items.filter(p=>p.attributes?.is_service===true):catalog.items,[store?.store_type,catalog.items]);
+  const [soldOut,setSoldOut]=useState<{tenant:string;ids:string[]}|null>(null);
+  useEffect(()=>{if(!tenant||store?.store_type!=='general'){setSoldOut(null);return;}let req:AbortController|undefined;const refresh=()=>{req?.abort();const c=new AbortController();req=c;fetchPublicSoldOut(tenant,c.signal).then(ids=>{if(!c.signal.aborted)setSoldOut({tenant,ids})}).catch(()=>{});};refresh();window.addEventListener('focus',refresh);const timer=window.setInterval(refresh,30000);return()=>{req?.abort();window.removeEventListener('focus',refresh);window.clearInterval(timer)}},[tenant,store?.store_type]);
+  const products=React.useMemo(()=>{if(store?.store_type==='salud')return catalog.items.filter(p=>p.attributes?.is_service===true);if(soldOut?.tenant!==tenant||!soldOut.ids.length)return catalog.items;const ids=new Set(soldOut.ids);return catalog.items.filter(p=>!ids.has(p.id));},[catalog.items,soldOut,tenant,store?.store_type]);
   const categories = groups.items;
   const [professionals, setProfessionals] = useState<ProfessionalItem[]>([]);
   const [directoryState, setDirectoryState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -553,6 +556,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   };
 
   const handleOrderCompleted = () => {
+    if(store?.store_type==='general'){const id=store.id;void fetchPublicSoldOut(id).then(ids=>setSoldOut({tenant:id,ids})).catch(()=>{});}
     setCartItems([]);
     setSelectedPromo(null);
   };
@@ -564,6 +568,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
 
   const handleChatArticle = async (id:string) => {
     if (!store) return false;
+    if(store.store_type==='general'){try{const ids=await fetchPublicSoldOut(store.id);setSoldOut({tenant:store.id,ids});if(ids.includes(id))return false;}catch{return false;}}
     const rows=await catalog.reload();
     const product=rows?.find(p=>p.id===id&&p.tenant_id===store.id&&p.status==='activo'&&p.is_available===true);
     if (!product||isSushiBillCoverage(store.id,product)) return false;
