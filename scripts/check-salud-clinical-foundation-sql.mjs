@@ -189,7 +189,7 @@ await q("ALTER TABLE salud_real_private.centres ADD CONSTRAINT centres_locked_ch
 await q(`UPDATE salud_real_private.staff SET active=false WHERE centre_id='${soloCentre}';`);
 await q(`DELETE FROM salud_real_private.staff WHERE centre_id='${soloCentre}' AND user_id='${secondDoctor}';`);
 await q(`INSERT INTO auth.mfa_factors VALUES('${admin}','verified','totp')`);
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226162400_tirce_clinical_release_gate.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226162828_tirce_clinical_release_gate.sql',import.meta.url),'utf8')+'COMMIT;');
 const release=(actor,centre,action,confirmation=null,evidence=null,aal='aal2',sid=actor===admin?id(190):soloSid,role='authenticated')=>as(role,actor,sid,aal,`select public.tirce_clinical_release('${centre}','${action}',${confirmation?"'"+confirmation+"'":'null'},${evidence?"'"+evidence+"'":'null'}) value`).then(x=>x[0].value);
 const opening='TIRCE-APERTURA-EXCLUSIVA',recovery='TIRCE-RECUPERACION-VERIFICADA',policy='TIRCE-SALUD-PRIV-1',digest='abcd'.repeat(16);
 await check('release migration alone never opens; no other centre can be opened',async()=>{
