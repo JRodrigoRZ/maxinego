@@ -15,6 +15,7 @@ const PublicStoreView = React.lazy(() => import('./components/PublicStoreView').
 const SuperAdminArea = React.lazy(() => import('./components/SuperAdminArea').then(m => ({ default: m.SuperAdminArea })));
 const SaludRecordsPanel = React.lazy(() => import('./components/storeadmin/SaludRecordsPanel').then(m=>({default:m.SaludRecordsPanel})));
 const RealSaludRecordsPanel = React.lazy(() => import('./components/storeadmin/RealSaludRecordsPanel').then(m=>({default:m.RealSaludRecordsPanel})));
+const ModularWorkspacePanel=React.lazy(()=>import('./components/ModularWorkspacePanel').then(m=>({default:m.ModularWorkspacePanel})));
 const StoreAdminArea = React.lazy(() => import('./components/StoreAdminArea').then(m => ({ default: m.StoreAdminArea })));
 
 function LegalRouteFallback({ slug }: { slug: 'terminos-y-condiciones' | 'privacidad' }) {
@@ -36,6 +37,7 @@ function AppContent() {
   const isSuperAdmin = currentRoute.type === 'superadmin';
   const isClinicalPilot = currentRoute.type === 'clinical_pilot';
   const isClinicalReal = currentRoute.type === 'clinical_real';
+  const isModular=currentRoute.type==='modular_workspace';
   if (currentRoute.type === 'legal') return <LegalRouteFallback slug={currentRoute.slug} />;
 
   return (
@@ -49,7 +51,7 @@ function AppContent() {
       } flex flex-col transition-colors`}
     >
       {/* Barra de navegación superior responsive - Excluida en tienda pública y en panel administrativo */}
-      {!isPublicStore && !isStoreAdmin && !isSuperAdmin && !isClinicalPilot && !isClinicalReal && (
+      {!isPublicStore && !isStoreAdmin && !isSuperAdmin && !isClinicalPilot && !isClinicalReal && !isModular && (
         <Header pwaStatus={pwaStatus} onInstallClick={pwaStatus.install} />
       )}
 
@@ -72,6 +74,7 @@ function AppContent() {
 
             {currentRoute.type === 'superadmin' && <SuperAdminArea />}
             {isClinicalPilot && <SaludRecordsPanel />}
+            {isModular && <ModularWorkspacePanel />}
             {currentRoute.type==='clinical_real' && <RealSaludRecordsPanel key={currentRoute.centreId} centreId={currentRoute.centreId}/>}
 
             {currentRoute.type === 'store_admin' && (
@@ -92,7 +95,7 @@ function AppContent() {
       </main>
 
       {/* Pie de página institucional - Excluido en tienda pública y en panel administrativo */}
-      {!isPublicStore && !isStoreAdmin && !isSuperAdmin && !isClinicalPilot && !isClinicalReal && <Footer />}
+      {!isPublicStore && !isStoreAdmin && !isSuperAdmin && !isClinicalPilot && !isClinicalReal && !isModular && <Footer />}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   Smartphone,
   Sparkles,
 } from 'lucide-react';
+import { isModularPilotEmail } from '../lib/modularWorkspace';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { PWAStatus } from '../types';
@@ -86,6 +87,8 @@ export const Header: React.FC<HeaderProps> = ({ pwaStatus, onInstallClick }) => 
     if (user) {
       if (profile === 'superadmin') {
         navigate('/superadmin');
+      } else if (profile === 'public_client' && isModularPilotEmail(user.email)) {
+        navigate('/mis-modulos');
       } else if (profile === 'store_admin' && user.tenantId) {
         navigate(`/admin/${user.tenantId}`);
       } else if (user.tenantId) {
@@ -191,7 +194,7 @@ export const Header: React.FC<HeaderProps> = ({ pwaStatus, onInstallClick }) => 
               >
                 <LogIn className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                 <span className="truncate max-w-[120px]">
-                  {profile === 'superadmin' ? 'SuperAdmin' : 'Panel Comercio'}
+                  {profile === 'superadmin' ? 'SuperAdmin' : profile === 'public_client' && isModularPilotEmail(user.email) ? 'Mis módulos' : 'Panel Comercio'}
                 </span>
               </button>
 
@@ -294,7 +297,7 @@ export const Header: React.FC<HeaderProps> = ({ pwaStatus, onInstallClick }) => 
                   className="text-left text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5"
                 >
                   <LogIn className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  <span>{profile === 'superadmin' ? 'SuperAdmin' : 'Panel de Comercio'}</span>
+                  <span>{profile === 'superadmin' ? 'SuperAdmin' : profile === 'public_client' && isModularPilotEmail(user.email) ? 'Mis módulos' : 'Panel de Comercio'}</span>
                 </button>
 
                 <button

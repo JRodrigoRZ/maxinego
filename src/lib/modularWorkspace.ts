@@ -34,3 +34,30 @@ export async function createWorkspace(id:string,name:string,signal?:AbortSignal)
 export async function assignWorkspaceModule(w:Workspace,module:WorkspaceModule,assigned:boolean,signal?:AbortSignal){return decodeWorkspace(await call(w.id,'assign',{module,assigned,revision:w.revision,confirmation:'M1B-SIN-ACTIVACION'},signal))}
 export async function changeWorkspaceStatus(w:Workspace,action:'configure'|'suspend'|'resume',signal?:AbortSignal){return decodeWorkspace(await call(w.id,action,{revision:w.revision,confirmation:'M1B-SIN-ACTIVACION'},signal))}
 export async function workspaceAudit(id:string,signal?:AbortSignal):Promise<WorkspaceEvent[]>{const x=await call(id,'audit',{},signal);if(!obj(x)||!Array.isArray(x.events)||x.events.length>30||x.events.some(e=>!obj(e)||typeof e.id!=='string'||!['create','assign','revoke','configure','suspend','resume'].includes(String(e.action))||(e.module!==null&&!moduleId(e.module))||typeof e.at!=='string'))throw Error('Auditoría no verificada.');return x.events as WorkspaceEvent[];}
+
+export type ModularAccessStatus={linked:boolean;history_count:number};
+const CONFIRM_ACCESS='M1C-PILOTO-SIN-TIENDA';
+export const isModularPilotEmail=(email:string)=>/^m1c-[0-9a-f]{32}@example[.]invalid$/.test(email);
+export async function readMyWorkspace(signal?:AbortSignal):Promise<Workspace|null>{
+ let q=supabase.rpc('modular_my_workspace');if(signal)q=q.abortSignal(signal);
+ const {data,error}=await q;signal?.throwIfAborted();if(error)throw Error('No se pudo comprobar tu acceso a módulos.');
+ if(data===null)return null;const w=decodeWorkspace(data);if(w.status!=='configured'||!w.assigned.length)throw Error('El espacio no tiene acceso vigente.');return w;
+}
+export async function modularAccessStatus(w:Workspace,signal?:AbortSignal):Promise<ModularAccessStatus>{
+ let q=supabase.rpc('modular_workspace_access_admin',{p_workspace:w.id,p_action:'status'});if(signal)q=q.abortSignal(signal);
+ const {data,error}=await q;signal?.throwIfAborted();
+ if(error||!obj(data)||typeof data.linked!=='boolean'||typeof data.history_count!=='number')throw Error('No se pudo verificar la cuenta piloto.');
+ return {linked:data.linked,history_count:data.history_count};
+}
+export async function revokeModularAccess(w:Workspace){
+ const {data,error}=await supabase.rpc('modular_workspace_access_admin',{p_workspace:w.id,p_action:'revoke',p_revision:w.revision,p_confirmation:CONFIRM_ACCESS});
+ if(error||data?.linked!==false)throw Error('No se confirmó la revocación. Actualizá el espacio.');
+}
+export async function createModularPilotAccount(w:Workspace):Promise<{email:string;password:string}>{
+ const {data}=await supabase.auth.getSession();const token=data.session?.access_token;
+ if(!token)throw Error('Sesión no disponible.');
+ const r=await fetch('/api/superadmin/create-store-owner',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({operation:'modular_pilot_account',workspaceId:w.id,revision:w.revision,confirmation:CONFIRM_ACCESS})});
+ const body=await r.json();
+ if(!r.ok||body.success!==true||typeof body.email!=='string'||!isModularPilotEmail(body.email)||typeof body.password!=='string')throw Error(typeof body.error==='string'?body.error:'No se confirmó la creación de la cuenta.');
+ return {email:body.email,password:body.password};
+}

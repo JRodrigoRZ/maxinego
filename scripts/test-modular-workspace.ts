@@ -22,7 +22,7 @@ test('SuperAdmin preview exposes individual administrative rights only, no payme
  const {ModularWorkspaceCard}=await import('../src/components/superadmin/SuperAdminModularWorkspaces');
  const props={w:decodeWorkspace(base),busy:false,onAssign:()=>{},onState:()=>{},onAudit:()=>{}};
  const html=renderToStaticMarkup(createElement(ModularWorkspaceCard,props));
- assert.match(html,/Sin escaparate/);assert.match(html,/Derecho registrado · no operativo/);assert.match(html,/No hay plan, cobro ni cuenta de usuario/);
+ assert.match(html,/Sin escaparate/);assert.match(html,/Derecho registrado · no operativo/);assert.match(html,/No hay plan ni cobro/);
  assert.match(html,/MaxiNego Connect/);assert.match(html,/Marcar configuración lista/);
  assert.doesNotMatch(html,/Activar tienda|Pagar plan|<form/);
  const suspended=renderToStaticMarkup(createElement(ModularWorkspaceCard,{...props,w:{...props.w,status:'suspended'} as Workspace}));

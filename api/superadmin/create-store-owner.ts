@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'node:crypto';
+import { createModularPilotAccount } from '../../src/server/modularPilotAccount.js';
 import { registrationPhone } from '../../src/lib/ownerContact.js';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://wuerdwkcpurbtcwyqjep.supabase.co';
@@ -238,6 +239,7 @@ export default async function handler(req: any, res: any) {
       }
     }
     body = body || {};
+    if (body.operation === 'modular_pilot_account') return await createModularPilotAccount(body, token, supabaseUrl, supabaseServiceRoleKey, res);
 
     // Extracción de datos según el Payload real
     const targetEmail = body.ownerEmail || body.email || body.adminEmail || body.correo;

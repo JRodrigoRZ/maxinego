@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
+import { isModularPilotEmail } from '../lib/modularWorkspace';
 import { MaxiNegoLogo } from './common/MaxiNegoLogo';
 
 interface LoginViewProps {
@@ -185,6 +186,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
       setLockSecondsRemaining(0);
 
       if (res.user) {
+        if(res.user.profile==='public_client'&&isModularPilotEmail(res.user.email)){navigate('/mis-modulos');return;}
         if (res.user.profile === 'store_admin') {
           const requested = redirectPath?.match(/^\/admin\/([^/?#]+)$/)?.[1];
           const id = res.user.tenantId || res.user.memberships?.find(m => m.tenantId === requested)?.tenantId;

@@ -198,6 +198,7 @@ export interface AuthenticatedUser {
 export type AppRoute =
   | { type: 'home' }
   | { type: 'clinical_pilot' }
+  | { type: 'modular_workspace' }
   | { type: 'clinical_real'; centreId: string }
   | { type: 'legal'; slug: 'terminos-y-condiciones' | 'privacidad' }
   | { type: 'login'; redirect?: string }
