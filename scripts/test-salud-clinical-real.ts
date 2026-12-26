@@ -1,0 +1,31 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {realClinicalCall,parseRealProfile,emptyBody,clinicalSpecialties,type RealClinicalClient} from '../src/lib/saludClinicalReal';
+const id='00000000-0000-4000-8000-000000000001',tenant='00000000-0000-4000-8000-000000000002';
+test('real clinical roles do not inherit commercial identity or pilot role',()=>{
+ assert.equal(parseRealProfile({user_id:id,role:'professional',specialty:'nut',privacy_version:'TEST-1'}).role,'professional');
+ assert.throws(()=>parseRealProfile({user_id:id,role:'superadmin',specialty:null,privacy_version:'TEST-1'}));
+ assert.throws(()=>parseRealProfile({user_id:id,role:'reception',specialty:'den',privacy_version:'TEST-1'}));
+ assert.throws(()=>parseRealProfile({user_id:id,role:'professional',specialty:'nut',privacy_version:''}));
+});
+test('real clinical body is empty for each validated specialty, not synthetic selectable diagnoses',()=>{
+ for(const s of Object.keys(clinicalSpecialties) as Array<keyof typeof clinicalSpecialties>){const body=emptyBody(s);assert.equal(body.specialty,s);assert.equal(body.reason,'');assert.equal(body.assessment,'');assert.equal(body.plan,'');}
+});
+test('real RPC uses explicit centre only and rejects denied responses',async()=>{
+ const calls:unknown[]=[];const client={rpc:(m:string,a:unknown)=>{calls.push({m,a});return Promise.resolve({data:{ok:true,data:[]},error:null})}} as unknown as RealClinicalClient;
+ await realClinicalCall(client,tenant,'list',null,{query:'Ficticio'});
+ assert.deepEqual(calls,[{m:'salud_clinical_records',a:{p_centre:tenant,p_patient:null,p_operation:'list',p_input:{query:'Ficticio'}}}]);
+ await assert.rejects(()=>realClinicalCall(client,'invalid','list'));
+ await assert.rejects(()=>realClinicalCall({rpc:()=>Promise.resolve({data:{ok:false},error:null})} as unknown as RealClinicalClient,tenant,'list'));
+});
+test('login and workspaces render without clinical content; registration is reception-only',async()=>{
+ const React=await import('react'),{renderToStaticMarkup}=await import('react-dom/server');
+ const {RealSaludRecordsPanel,RealClinicalWorkspace}=await import('../src/components/storeadmin/RealSaludRecordsPanel');
+ const login=renderToStaticMarkup(React.createElement(RealSaludRecordsPanel,{centreId:tenant}));
+ assert.match(login,/Acceso clínico/);assert.doesNotMatch(login,/Registrar paciente/);
+ for(const [role,specialty] of [['reception',null],['professional','nut']] as const){
+  const html=renderToStaticMarkup(React.createElement(RealClinicalWorkspace,{centreId:tenant,client:{} as RealClinicalClient,profile:{user_id:id,role,specialty,privacy_version:'TEST-1'},onExit:()=>{}}));
+  assert.match(html,/Sin fichas autorizadas/);
+  if(role==='reception')assert.match(html,/Registrar paciente/);else assert.doesNotMatch(html,/Registrar paciente/);
+ }
+});

@@ -94,3 +94,8 @@ export function createClinicalPilotClient() {
     global: {fetch:(input,init)=>fetch(input,{...init,cache:'no-store'})},
   });
 }
+
+// Distinct in-memory clinical session; never reuse commercial or pilot credentials.
+export function createClinicalRealClient() {
+ return createClient(supabaseUrl,supabaseAnonKey,{auth:{storageKey:'maxinego-salud-real',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(input,init)=>fetch(input,{...init,cache:'no-store'})}});
+}

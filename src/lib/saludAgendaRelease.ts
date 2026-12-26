@@ -7,3 +7,11 @@ export async function saludAgendaRelease(tenantId:string,action:'read'|'set'='re
  if(typeof data?.enabled!=='boolean')throw Error('Autorización no verificada.');
  return data.enabled as boolean;
 }
+export type ClinicalPreparation={prepared:boolean;locked:boolean;clinical_reviewed:boolean;recovery_reviewed:boolean;privacy_reviewed:boolean};
+export async function saludClinicalPreparation(centreId:string,operation:'read'|'prepare'|'lock',signal?:AbortSignal):Promise<ClinicalPreparation>{
+ let q=supabase.rpc('salud_clinical_control',{p_centre:centreId,p_operation:operation});
+ if(signal)q=q.abortSignal(signal);
+ const {data,error}=await q;signal?.throwIfAborted();
+ if(error||!data||!['prepared','locked','clinical_reviewed','recovery_reviewed','privacy_reviewed'].every(k=>typeof data[k]==='boolean'))throw Error('No se confirmó la preparación. Se requiere SuperAdmin con verificación en dos pasos.');
+ return data as ClinicalPreparation;
+}
