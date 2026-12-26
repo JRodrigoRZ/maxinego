@@ -99,7 +99,7 @@ await db.exec(`INSERT INTO stores VALUES('${soloCentre}','salud','activo','tirce
  INSERT INTO auth.sessions(id,user_id) VALUES('${soloSid}','${soloDoctor}');
  INSERT INTO professionals VALUES('${soloProf}','${soloCentre}',true,'Ficticia'),('${secondProf}','${soloCentre}',true,'Otra ficticia');`);
 await rpc(admin,soloCentre,'prepare');
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226090900_salud_solo_practice.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226091230_salud_solo_practice.sql',import.meta.url),'utf8')+'COMMIT;');
 const soloCall=(op,p=null,input={})=>realRpc(soloDoctor,soloCentre,p,op,input,soloSid);
 await check('solo migration only changes prepared Tirce mode; stays locked, no records/extra staff',async()=>{
  const cfg=await q(`SELECT locked,solo_practice FROM salud_real_private.centres WHERE centre_id='${soloCentre}'`);
