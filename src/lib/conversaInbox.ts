@@ -26,7 +26,7 @@ export async function fetchConversaInbox(tenant:string,userId:string,signal?:Abo
  if(tenant!==MODULE_LAB_ID||action&&(!uuid(action.id)||!key(action.key)||!kind(action.kind)||(action.kind==='reply'?typeof action.body!=='string'||!action.body.trim()||action.body.trim().length>500:action.body!==undefined)))throw Error('Solicitud no autorizada.');
  await authorizeDirectory(client,userId,tenant,signal);signal?.throwIfAborted();
  let q=client.rpc('conversa_7c_inbox',{p_tenant:tenant,p_action:action?.kind??'read',p_request:action?.id??null,p_test_key:action?.key??null,p_body:action?.kind==='reply'?action.body!.trim():null});if(signal)q=q.abortSignal(signal);
- const {data,error}=await q;signal?.throwIfAborted();if(error)throw Error('No se confirmó la operación. Actualizá la bandeja antes de repetir.');
+ const {data,error}=await q;signal?.throwIfAborted();if(error?.code==='54000')throw Error('Se alcanzó el límite de prueba de la última hora. Esperá a que se libere el cupo.');if(error)throw Error('No se confirmó la operación. Actualizá la bandeja antes de repetir.');
  const snap=decodeInbox(data);if(action&&snap.last_request!==action.id)throw Error('No se confirmó el evento.');
  await authorizeDirectory(client,userId,tenant,signal);signal?.throwIfAborted();return snap;
 }

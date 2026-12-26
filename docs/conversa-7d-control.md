@@ -1,0 +1,8 @@
+# MaxiNego Conversa — 7D
+- Único ámbito: Laboratorio. No activa ni conecta WhatsApp Business, no envía mensajes ni modifica permisos reales. El piloto continúa activo al aplicar la migración, conservando la conexión ficticia existente.
+- SuperAdmin → Conversa (piloto): estado, pausa/reactivación con confirmación y revisión, auditoría de responsable/fecha, totales sin datos personales, límites de prueba.
+- Pausa bloquea las RPC públicas y privadas 7A/7B/7C para cualquier rol (incluido SuperAdmin operando como comercio). Todas comprueban el estado después de obtener el bloqueo compartido/exclusivo de la misma fila 7A; no cambia la conexión, los permisos ficticios, el historial ni la cola activa. Reactivar no avanza la cola. El CRM sigue independiente.
+- Límites fijos, no de Meta: 10 nuevas campañas y 60 nuevos eventos de bandeja (sin semillas ni bajas) por ventana móvil de 60 minutos; máximo una cola activa. Reintentos idempotentes no consumen cupo. La baja ficticia nueva está exenta de cuota cuando el piloto está activo; no duplica decisiones ya registradas. No hay recepción de eventos reales en este piloto.
+- Eventos administrativos privados (RLS y permisos directos revocados). RPC pública invoker, implementación privada definer con comprobación de SuperAdmin. Los reportes no devuelven contactos, cuerpos ni credenciales.
+- Pruebas aisladas: `node scripts/check-conversa-7d-control-sql.mjs` (PGlite; `PGLITE_MODULE` cuando se instala en otra carpeta) y `node --import tsx --test scripts/test-conversa-pilot-control.ts`.
+- La futura conexión oficial de Meta, revisión, consentimiento real, seguridad de webhooks, retención y bajas efectivas son parte de Connect, no 7D.

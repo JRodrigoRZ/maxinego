@@ -26,7 +26,7 @@ export async function fetchConversaQueue(tenant:string,userId:string,signal?:Abo
  await authorizeDirectory(client,userId,tenant,signal);signal?.throwIfAborted();
  const args={p_tenant:tenant,p_action:action?.kind??'read',p_run:action?.id??null,p_expected:action&&action.kind!=='create'?action.revision:null,p_template:action?.kind==='create'?action.template:null,p_crm_sim:action?.kind==='create'?action.source:null};
  let q=client.rpc('conversa_7b_queue',args);if(signal)q=q.abortSignal(signal);
- const {data,error}=await q;signal?.throwIfAborted();if(error)throw Error('No se confirmó la operación. Actualizá la cola antes de repetir.');
+ const {data,error}=await q;signal?.throwIfAborted();if(error?.code==='54000')throw Error('Se alcanzó el límite de prueba de la última hora. Esperá a que se libere el cupo.');if(error)throw Error('No se confirmó la operación. Actualizá la cola antes de repetir.');
  const snapshot=decodeQueue(data);if(action&&!snapshot.runs.some(r=>r.id===action.id))throw Error('No se confirmó la cola solicitada. Actualizá antes de repetir.');
  await authorizeDirectory(client,userId,tenant,signal);signal?.throwIfAborted();return snapshot;
 }
