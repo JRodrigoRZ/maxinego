@@ -31,7 +31,7 @@ INSERT INTO products VALUES('${p}','${a}','Alimento ficticio','activo',true),('$
 const existing=readFileSync(new URL('../supabase/migrations/20261220095839_buyer_history.sql',import.meta.url),'utf8');
 await db.exec(existing.slice(existing.indexOf('CREATE OR REPLACE FUNCTION public.create_buyer_order'),existing.indexOf('CREATE OR REPLACE FUNCTION public.create_buyer_appointment')));
 const baseline=await query('select * from products order by id');
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226064217_general_inventory_pilot.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226165846_general_inventory_pilot.sql',import.meta.url),'utf8')+'COMMIT;');
 let checks=0;const test=async(n,fn)=>{await fn();checks++;console.log('OK',n)};
 await test('no changes or rights enabled by migration',async()=>{assert.deepEqual(await query('select * from products order by id'),baseline);assert.equal((await rpc(owner,a,'status')).enabled,false);assert.equal((await query('select count(*)::int n from maxinego_internal.general_inventory_controls'))[0].n,0);await denied(rpc(owner,a,'list'))});
 await test('only authorized tenant admin reads, superadmin enables general only',async()=>{
