@@ -63,11 +63,11 @@ test('Agenda pública sin sesión ni acceso a datos reales', async t => {
     assert.equal(init.method, 'GET');
     projections.push(q.select);
     if (table === 'stores') {
-      if (q.select === 'id') {
-        assert.equal(q.store_type, q.id==='eq.'+tirce?'eq.servicios':'in.(servicios,salud)');
+      if (q.select === 'id' || q.select === 'id,store_type,status') {
+        assert.equal(q.store_type, 'in.(servicios,salud)');
         assert.equal(q.status, 'in.(activo,prueba)');
       }
-      return Response.json(mode === 'inactive' ? [] : [{ id: q.id.slice(3), status: 'activo' }]);
+      return Response.json(mode === 'inactive' ? [] : [{ id: q.id.slice(3), status: mode === 'health-trial' ? 'prueba' : 'activo', store_type: mode.startsWith('health') ? 'salud' : 'servicios' }]);
     }
     if (table === 'appointments' || table === 'appointment_blocks') {
       return Response.json({ message: 'privado' }, { status: 400 });
@@ -80,7 +80,7 @@ test('Agenda pública sin sesión ni acceso a datos reales', async t => {
     if (table === 'products') {
       assert.equal(q.status, 'eq.activo');
       assert.equal(q.is_available, 'eq.true');
-      return page([{ id: service, tenant_id: id, is_service: true },
+      return page([{ id: service, tenant_id: id, is_service: mode === 'health-missing-service' ? null : true },
         { id: product, tenant_id: id, is_service: false }, { id: foreign, tenant_id: foreign }]);
     }
     assert.equal(table, 'professionals');
@@ -146,6 +146,19 @@ test('Agenda pública sin sesión ni acceso a datos reales', async t => {
     assert.equal(list[0].specialty, 'Nutrición');
     mode = 'other';
     assert.deepEqual(await fetchPublicProfessionals(store.id), []);
+    mode = 'ok';
+  });
+
+  await t.test('Tirce Salud activa conserva su ficha profesional sin admitir servicios ambiguos o prueba', async () => {
+    mode = 'health';
+    const list = await fetchPublicProfessionals(tirce);
+    assert.equal(list.length, 1);
+    assert.deepEqual(list[0].serviceIds,[service]);
+    assert.equal(list[0].specialty,'Nutrición');
+    mode = 'health-trial';
+    assert.deepEqual(await fetchPublicProfessionals(tirce),[]);
+    mode = 'health-missing-service';
+    assert.deepEqual(await fetchPublicProfessionals(tirce),[]);
     mode = 'ok';
   });
 

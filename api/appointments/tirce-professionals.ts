@@ -36,8 +36,8 @@ export default async function handler(req: any, res: any) {
   try {
     const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
     const [store, professional, services] = await Promise.all([
-      db.from('stores').select('id').eq('id', TENANT_ID).eq('slug', 'tirce')
-        .eq('store_type', 'servicios').in('status', ['activo', 'prueba']).maybeSingle(),
+      db.from('stores').select('id,store_type,status').eq('id', TENANT_ID).eq('slug', 'tirce')
+        .in('store_type', ['servicios','salud']).in('status', ['activo', 'prueba']).maybeSingle(),
       db.from('professionals').select('id,name,service_ids,schedule')
         .eq('tenant_id', TENANT_ID).eq('id', PROFESSIONAL_ID).eq('is_active', true).maybeSingle(),
       readAllPages((from, to) => db.from('products')
@@ -46,11 +46,14 @@ export default async function handler(req: any, res: any) {
     ]);
 
     if (store.error || professional.error) return res.status(503).json({ success: false });
-    if (!store.data?.id || professional.data?.name !== CONFIRMED_NAME) {
+    if (store.data?.id !== TENANT_ID || !['servicios','salud'].includes(store.data.store_type) ||
+        (store.data.store_type === 'salud' && store.data.status !== 'activo') ||
+        professional.data?.name !== CONFIRMED_NAME) {
       return res.status(200).json({ success: true, professionals: [] });
     }
 
-    const published = new Set(services.filter(p => p.tenant_id === TENANT_ID && p.is_service !== false).map(p => p.id));
+    const isHealth = store.data.store_type === 'salud';
+    const published = new Set(services.filter(p => p.tenant_id === TENANT_ID && (isHealth ? p.is_service === true : p.is_service !== false)).map(p => p.id));
     const serviceIds = (Array.isArray(professional.data.service_ids) ? professional.data.service_ids : [])
       .filter((id: unknown): id is string => typeof id === 'string' && published.has(id));
     const schedule = publicSchedule(professional.data.schedule);
