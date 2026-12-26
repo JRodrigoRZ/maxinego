@@ -49,7 +49,7 @@ const mine=(actor,session,role='authenticated',aal='aal1')=>as(role,actor,sessio
 
 await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226193510_modular_fideliza_m1d.sql',import.meta.url),'utf8')+'COMMIT;');
 
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226200000_modular_communications_m1e.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226200544_modular_communications_m1e.sql',import.meta.url),'utf8')+'COMMIT;');
 let checks=0;async function test(name,fn){await fn();checks++;console.log('OK',name)}
 let w=await create(a,'Piloto M1B CRM'),w2=await create(b,'Piloto M1B Connect'),w3=await create(id(12),'Piloto M1B Conversa');
 for(const m of ['crm','conversa'])w=await mutation(w,'assign',{module:m,assigned:true});w=await mutation(w,'configure');
