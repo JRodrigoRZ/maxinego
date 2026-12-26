@@ -50,7 +50,7 @@ await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/202612260341
 const available=async(i,t=lab)=>(await q('authenticated',u(i),`SELECT public.conversa_7a_available('${t}') AS allowed`))[0].allowed;
 const snap=async(i,c='NULL',v='NULL',t=lab,fn='public.conversa_7a_snapshot')=>(await q('authenticated',u(i),`SELECT ${fn}('${t}',${c},${v}) AS result`))[0].result;
 let before,connected,disconnected;
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226034844_conversa_7b_queue.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226035753_conversa_7b_queue.sql',import.meta.url),'utf8')+'COMMIT;');
 const queue=async(i,action='read',id=null,rev=null,tmpl=null,crm=null,t=lab,fn='public.conversa_7b_queue')=>{const sqlval=x=>x===null?'NULL':"'"+x+"'";return (await q('authenticated',u(i),`SELECT ${fn}('${t}',${sqlval(action)},${sqlval(id)},${sqlval(rev)},${sqlval(tmpl)},${sqlval(crm)}) AS result`))[0].result};
 let run,chosen,standalone,paused,done,linked;
 const current=x=>x.runs.find(r=>r.id===x.active_id);const ids=()=>crypto.randomUUID();
