@@ -45,3 +45,13 @@ test('Tirce clinical onboarding only accepts the exact site and does not open re
  const denied={rpc:()=>Promise.resolve({error:{code:'42501'},data:null})} as unknown as RealClinicalClient;
  await assert.rejects(()=>tirceClinicalOnboarding(denied,TIRCE_CLINICAL_CENTRE,'verify'));
 });
+
+test('successful Tirce onboarding ends at a dedicated confirmation with no login or MFA repetition',async()=>{
+ const React=await import('react'),{renderToStaticMarkup}=await import('react-dom/server');
+ const {ClinicalOnboardingComplete}=await import('../src/components/storeadmin/RealSaludRecordsPanel');
+ const html=renderToStaticMarkup(React.createElement(ClinicalOnboardingComplete));
+ assert.match(html,/Cuenta clínica validada con doble factor/);
+ assert.match(html,/expedientes siguen bloqueados/);
+ assert.match(html,/href="\/tienda\/tirce"/);
+ assert.doesNotMatch(html,/<form|<input|<button|Registrar paciente|Nueva consulta/);
+});

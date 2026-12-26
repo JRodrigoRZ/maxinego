@@ -62,6 +62,18 @@ export function RealClinicalWorkspace({client,centreId,profile,onExit}:{client:R
  </div></div>
 }
 
+// This is a terminal, informational screen, not a clinical session.
+export function ClinicalOnboardingComplete(){
+ return <section className={card+' max-w-lg mx-auto space-y-4 text-center'} aria-labelledby="clinical-validation-title">
+  <ShieldCheck className="size-12 mx-auto text-emerald-600" aria-hidden="true"/>
+  <h1 id="clinical-validation-title" className="text-2xl font-extrabold">Cuenta clínica validada con doble factor</h1>
+  <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">Validación completada correctamente.</p>
+  <p className={muted}>No necesitás volver a ingresar tu contraseña ni repetir esta verificación de alta. Por seguridad, cerramos la sesión de validación.</p>
+  <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">Los expedientes siguen bloqueados hasta que el centro complete las revisiones de seguridad y autorice su apertura. La agenda pública de Tirce continúa disponible.</div>
+  <div className="flex flex-col gap-2 sm:flex-row sm:justify-center"><a href="/tienda/tirce" className={primary+' inline-flex items-center justify-center'}>Ver Tirce</a><a href="/" className={button+' inline-flex items-center justify-center'}>Volver al inicio</a></div>
+ </section>
+}
+
 export function RealSaludRecordsPanel({centreId}:{centreId:string}){
  const [client]=useState(createClinicalRealClient),[profile,setProfile]=useState<RealProfile|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[factor,setFactor]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [onboarding,setOnboarding]=useState(false),[enrolling,setEnrolling]=useState(false),[qr,setQr]=useState(''),[validated,setValidated]=useState(false);
@@ -73,12 +85,13 @@ export function RealSaludRecordsPanel({centreId}:{centreId:string}){
  if(onboarding){
  const result=await tirceClinicalOnboarding(client,centreId,'verify');
  if(!result.assigned||!result.verified||!result.locked)throw Error('Validación no confirmada');
- if(alive.current&&epoch.current===token){exit();setValidated(true);setNotice('Cuenta clínica validada con doble factor. Expedientes aún bloqueados.')}
+ if(alive.current&&epoch.current===token){exit();setValidated(true)}
  return;
  }
  const p=parseRealProfile(await realClinicalCall(client,centreId,'profile'));if(alive.current&&epoch.current===token){setProfile(p);setCode('');setFactor('')}}
+ if(validated)return <ClinicalOnboardingComplete/>;
  if(profile)return <RealClinicalWorkspace client={client} centreId={centreId} profile={profile} onExit={exit}/>;
- return <section className={card+' max-w-lg mx-auto space-y-4'}><LockKeyhole className="size-8 text-blue-500"/><h1 className="text-2xl font-extrabold">Salud · Acceso clínico</h1><p className={muted}>Exclusivo para cuentas clínicas individuales autorizadas por el centro. El acceso comercial no habilita expedientes.</p>{notice&&<p role={validated?'status':'alert'} className={'text-sm '+(validated?'text-emerald-600':'text-rose-600')}>{notice}</p>}
+ return <section className={card+' max-w-lg mx-auto space-y-4'}><LockKeyhole className="size-8 text-blue-500"/><h1 className="text-2xl font-extrabold">Salud · Acceso clínico</h1><p className={muted}>Exclusivo para cuentas clínicas individuales autorizadas por el centro. El acceso comercial no habilita expedientes.</p>{notice&&<p role="alert" className="text-sm text-rose-600">{notice}</p>}
  {!factor&&!enrolling?<form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(async token=>{
  const {error}=await client.auth.signInWithPassword({email:email.trim(),password});setPassword('');if(error)throw error;
  if(!alive.current||epoch.current!==token){await client.auth.signOut({scope:'local'});return}
