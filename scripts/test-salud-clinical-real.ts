@@ -7,6 +7,8 @@ test('real clinical roles do not inherit commercial identity or pilot role',()=>
  assert.throws(()=>parseRealProfile({user_id:id,role:'superadmin',specialty:null,privacy_version:'TEST-1'}));
  assert.throws(()=>parseRealProfile({user_id:id,role:'reception',specialty:'den',privacy_version:'TEST-1'}));
  assert.throws(()=>parseRealProfile({user_id:id,role:'professional',specialty:'nut',privacy_version:''}));
+ assert.throws(()=>parseRealProfile({user_id:id,role:'reception',specialty:null,privacy_version:'TEST-1',solo_practice:true}));
+ assert.throws(()=>parseRealProfile({user_id:id,role:'professional',specialty:'nut',privacy_version:'TEST-1',solo_practice:'true'}));
 });
 test('real clinical body is empty for each validated specialty, not synthetic selectable diagnoses',()=>{
  for(const s of Object.keys(clinicalSpecialties) as Array<keyof typeof clinicalSpecialties>){const body=emptyBody(s);assert.equal(body.specialty,s);assert.equal(body.reason,'');assert.equal(body.assessment,'');assert.equal(body.plan,'');}
@@ -18,7 +20,7 @@ test('real RPC uses explicit centre only and rejects denied responses',async()=>
  await assert.rejects(()=>realClinicalCall(client,'invalid','list'));
  await assert.rejects(()=>realClinicalCall({rpc:()=>Promise.resolve({data:{ok:false},error:null})} as unknown as RealClinicalClient,tenant,'list'));
 });
-test('login and workspaces render without clinical content; registration is reception-only',async()=>{
+test('login and workspaces render without clinical content; registration restricted to reception or an approved solo professional',async()=>{
  const React=await import('react'),{renderToStaticMarkup}=await import('react-dom/server');
  const {RealSaludRecordsPanel,RealClinicalWorkspace}=await import('../src/components/storeadmin/RealSaludRecordsPanel');
  const login=renderToStaticMarkup(React.createElement(RealSaludRecordsPanel,{centreId:tenant}));
@@ -28,4 +30,6 @@ test('login and workspaces render without clinical content; registration is rece
   assert.match(html,/Sin fichas autorizadas/);
   if(role==='reception')assert.match(html,/Registrar paciente/);else assert.doesNotMatch(html,/Registrar paciente/);
  }
+ const solo=renderToStaticMarkup(React.createElement(RealClinicalWorkspace,{centreId:tenant,client:{} as RealClinicalClient,profile:{user_id:id,role:'professional',specialty:'nut',privacy_version:'TEST-1',solo_practice:true},onExit:()=>{}}));
+ assert.match(solo,/consulta unipersonal/);assert.match(solo,/Registrar paciente/);assert.match(solo,/Responsable: tu cuenta clínica individual/);assert.doesNotMatch(solo,/Profesional responsable<select/);
 });

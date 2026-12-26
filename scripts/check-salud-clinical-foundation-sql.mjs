@@ -90,4 +90,62 @@ await check('copy request, preparation, secure reading and delivery remain role-
  await denied(q('delete from salud_real_private.copy_requests'));
 });
 await check('inactive session, revoked auth session and emergency lock block renewed access',async()=>{await q(`update salud_real_private.session_use set last_seen=now()-interval '16 minutes' where session_id='${id(193)}'`);assert.equal((await realRpc(staff,a,patient,'open')).ok,false);await q(`delete from auth.sessions where id='${id(195)}'`);assert.equal((await realRpc(rec,a,null,'list',{},recSid)).ok,false);await q(`update salud_real_private.centres set locked=true where centre_id='${b}'`);assert.equal((await realRpc(otherDoc,b,null,'profile',{},otherSid)).ok,false);});
+
+// Unipersonal migration: synthetic Tirce fixture; no production connection.
+const soloCentre='9e371582-a1a4-4bcf-bc8a-f389906c51a8',soloDoctor=id(1101),soloSid=id(1102),soloProf=id(1103),soloPatient=id(1104),soloConsult=id(1105),soloCopy=id(1106),soloAppt=id(1107),legacyAppt=id(1108),secondDoctor=id(1109),secondProf=id(1110);
+await db.exec(`INSERT INTO stores VALUES('${soloCentre}','salud','activo','tirce');
+ INSERT INTO maxinego_internal.salud_agenda_release VALUES('${soloCentre}',true);
+ INSERT INTO auth.users(id) VALUES('${soloDoctor}'),('${secondDoctor}');
+ INSERT INTO auth.sessions(id,user_id) VALUES('${soloSid}','${soloDoctor}');
+ INSERT INTO professionals VALUES('${soloProf}','${soloCentre}',true,'Ficticia'),('${secondProf}','${soloCentre}',true,'Otra ficticia');`);
+await rpc(admin,soloCentre,'prepare');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226090900_salud_solo_practice.sql',import.meta.url),'utf8')+'COMMIT;');
+const soloCall=(op,p=null,input={})=>realRpc(soloDoctor,soloCentre,p,op,input,soloSid);
+await check('solo migration only changes prepared Tirce mode; stays locked, no records/extra staff',async()=>{
+ const cfg=await q(`SELECT locked,solo_practice FROM salud_real_private.centres WHERE centre_id='${soloCentre}'`);
+ assert.deepEqual(cfg,[{locked:true,solo_practice:true}]);
+ assert.equal((await q(`SELECT count(*)::int n FROM salud_real_private.centres WHERE centre_id<>'${soloCentre}' AND solo_practice`))[0].n,0);
+ assert.equal((await q(`SELECT count(*)::int n FROM salud_real_private.patients WHERE centre_id='${soloCentre}'`))[0].n,0);
+ await denied(add(soloCentre,secondDoctor,'reception',null,null));
+ await add(soloCentre,soloDoctor,'professional','nut',soloProf);
+ await q(`UPDATE salud_real_private.staff SET active=true WHERE user_id='${soloDoctor}'`);
+ await add(soloCentre,secondDoctor,'professional','nut',secondProf);
+ await denied(q(`UPDATE salud_real_private.staff SET active=true WHERE user_id='${secondDoctor}'`));
+ assert.equal((await soloCall('profile')).ok,false);
+});
+await check('test fixture solo clinical access is only self-registration, own confirmation, never another owner',async()=>{
+ // Only isolated fixture: prior test removed the original locked constraint, never production.
+ await q(`UPDATE salud_real_private.centres SET locked=false,clinical_reviewed_at=now(),recovery_reviewed_at=now(),privacy_version='SOLO-TEST-1' WHERE centre_id='${soloCentre}'`);
+ const profile=await soloCall('profile');assert.equal(profile.data.solo_practice,true);
+ const payload={full_name:'Paciente ficticio unipersonal',birth_date:'2000-01-01',owner_id:soloDoctor,identity_verified:true};
+ assert.equal((await soloCall('register',soloPatient,{...payload,identity_verified:false})).ok,false);
+ assert.equal((await soloCall('register',soloPatient,{...payload,owner_id:secondDoctor})).ok,false);
+ assert.equal((await soloCall('register',soloPatient,payload)).ok,true);
+ assert.equal((await soloCall('register',soloPatient,payload)).ok,true);
+ assert.equal((await realRpc(soloDoctor,a,null,'intakes',{},soloSid)).ok,false);
+ assert.equal((await realRpc(admin,soloCentre,null,'profile',{},id(190))).ok,false);
+ await db.exec(`INSERT INTO appointments VALUES('${soloAppt}','${soloCentre}','${soloProf}','confirmed','SALUD-AGENDA-1','Paciente ficticio unipersonal',CURRENT_DATE,'09:00'),('${legacyAppt}','${soloCentre}','${soloProf}','confirmed',NULL,'Paciente ficticio unipersonal',CURRENT_DATE,'10:00');`);
+ const intakes=await soloCall('intakes');assert.equal(intakes.data.length,1);assert.equal(intakes.data[0].id,soloAppt);
+ assert.equal((await soloCall('link_visit',soloPatient,{appointment_id:legacyAppt,identity_verified:true})).ok,false);
+ assert.equal((await soloCall('link_visit',soloPatient,{appointment_id:soloAppt,identity_verified:false})).ok,false);
+ assert.equal((await soloCall('link_visit',soloPatient,{appointment_id:soloAppt,identity_verified:true})).ok,true);
+ assert.equal((await soloCall('attend',soloPatient,{appointment_id:soloAppt})).ok,true);
+ assert.equal((await soloCall('record_consent',soloPatient,{accepted:true,version:'SOLO-TEST-1'})).ok,true);
+ assert.equal((await soloCall('create_draft',soloPatient,{id:soloConsult,body:demobody})).ok,true);
+ assert.equal((await soloCall('close',soloPatient,{id:soloConsult,revision:1,body:demobody})).ok,true);
+ assert.equal((await soloCall('request_copy',soloPatient,{id:soloCopy,identity_verified:true})).ok,true);
+ assert.equal((await soloCall('deliver_copy',soloPatient,{id:soloCopy,identity_verified:true})).ok,false);
+ assert.equal((await soloCall('prepare_copy',soloPatient,{id:soloCopy})).ok,true);
+ assert.equal((await soloCall('deliver_copy',soloPatient,{id:soloCopy,identity_verified:false})).ok,false);
+ assert.equal((await soloCall('deliver_copy',soloPatient,{id:soloCopy,identity_verified:true})).ok,true);
+ assert.equal((await soloCall('open',soloPatient)).data.consultations.length,1);
+});
+await check('solo migration does not grant intake or self-registration to ordinary professionals',async()=>{
+ const resumed=id(1112);await db.exec(`INSERT INTO auth.sessions(id,user_id) VALUES('${resumed}','${staff}');`);
+ const p=await realRpc(staff,a,null,'profile',{},resumed);assert.equal(p.data.solo_practice,false);
+ assert.equal((await realRpc(staff,a,null,'intakes',{},resumed)).ok,false);
+ assert.equal((await realRpc(staff,a,id(1113),'register',{full_name:'Ficticio adicional',birth_date:'2000-01-01',owner_id:staff,identity_verified:true},resumed)).ok,false);
+ await q(`UPDATE salud_real_private.centres SET locked=true WHERE centre_id='${soloCentre}'`);
+ assert.equal((await soloCall('profile')).ok,false);
+});
 console.log(checks+' SQL groups passed'); await db.close();
