@@ -6,7 +6,7 @@ const INITIAL_SERVICE = '3abf3137-0d4e-4102-bbad-5f7c7c310d70';
 const BOLIVIAN_PRICE = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 2 });
 
 export function isTirceStorefront(store: Pick<Store, 'id' | 'slug' | 'store_type'>, disabled = false) {
-  return !disabled && store.id === TIRCE_TENANT_ID && store.slug === 'tirce' && store.store_type === 'servicios';
+  return !disabled && store.id === TIRCE_TENANT_ID && store.slug === 'tirce' && (store.store_type === 'servicios' || store.store_type === 'salud');
 }
 
 export function listTirceServices(tenantId: string, products: Product[]) {

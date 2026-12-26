@@ -615,6 +615,7 @@ export interface AppointmentRequest {
   createdAt: string;
   updatedAt?: string;
   notes?: string;
+  healthConsentVersion?: 'SALUD-AGENDA-1' | null;
 }
 
 export interface PromotionCode {

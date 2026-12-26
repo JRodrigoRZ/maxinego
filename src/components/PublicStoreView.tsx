@@ -652,7 +652,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           professionals={tirceProfessionals}
           whatsapp={whatsapp}
           onBook={handleRequestAppointment}
-          onHistory={() => setIsOrdersHistoryOpen(true)}
+          onHistory={store.store_type==='salud'?undefined:()=>setIsOrdersHistoryOpen(true)}
           onViewPanel={storeAccess(user, store.id) ? () => navigate(`/admin/${store.id}`) : undefined}
         />
         <React.Suspense fallback={<div role="status" className="fixed bottom-6 left-1/2 z-[100] -translate-x-1/2 rounded-xl bg-slate-900 px-5 py-3 text-sm text-white">Cargando…</div>}>
@@ -664,11 +664,12 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             services={bookableServices}
             professionals={tirceProfessionals}
             preselectedServiceId={bookingServiceId}
+            healthAgenda={store.store_type==='salud'}
             onClose={() => setIsBookingOpen(false)}
             primaryColor={color}
           />
         )}
-        {isOrdersHistoryOpen && (
+        {isOrdersHistoryOpen && store.store_type!=='salud' && (
           <CustomerOrdersModal initialTab={(store.store_type === 'servicios'||store.store_type==='salud') ? 'appointments' : 'orders'}
             tenantId={store.id}
             storeName={profile.name || store.name}

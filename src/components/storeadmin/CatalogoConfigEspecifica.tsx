@@ -429,7 +429,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store,he
     id: string,
     newStatus: 'confirmed' | 'rejected'
   ) => {
-    if (!requests.ready || (newStatus === 'confirmed' && !agendaReady)) return;
+    if (!requests.ready || (newStatus === 'confirmed' && !agendaReady) || (health&&appointments.find(a=>a.id===id)?.healthConsentVersion!=='SALUD-AGENDA-1')) return;
     const res = await saveAgenda(() => updateAppointmentStatus(store.id, id, newStatus,!health));
     if (!res.success) {
       showNotification(res.error || 'No se pudo actualizar la agenda.', true);
@@ -663,8 +663,8 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store,he
                       {staff.ready && apt.status!=='rejected' && apt.status!=='rechazada' && professionals.some(p=>p.id===apt.professionalId) && <button type="button"
                         className="min-h-11 rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-slate-700"
                         onClick={()=>{setCalendarProfId(apt.professionalId);setAgendaDate(apt.date);setOnlyOccupied(true);setAgendaView('daily')}}>Ver turno</button>}
-                      {health&&healthAgendaAccess&&healthConfirmationWhatsApp(apt.customerPhone,apt)&&<a className="min-h-11 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white" href={healthConfirmationWhatsApp(apt.customerPhone,apt)!} target="_blank" rel="noopener noreferrer">Avisar confirmación por WhatsApp</a>}
-                      {!requests.ready ? (
+                      {health&&healthAgendaAccess&&apt.healthConsentVersion==='SALUD-AGENDA-1'&&healthConfirmationWhatsApp(apt.customerPhone,apt)&&<a className="min-h-11 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white" href={healthConfirmationWhatsApp(apt.customerPhone,apt)!} target="_blank" rel="noopener noreferrer">Avisar confirmación por WhatsApp</a>}
+                      {health&&apt.healthConsentVersion!=='SALUD-AGENDA-1'?<span className="text-xs font-medium text-slate-600 dark:text-slate-300">Historial previo · solo lectura</span>:!requests.ready ? (
                       <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Estado sin verificar</span>
                     ) : apt.status === 'pending' || apt.status === 'pendiente' ? (
                         <>
@@ -869,7 +869,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store,he
                               </p>
                             )}
 
-                            {isPending && slot.appointment && (
+                            {isPending && slot.appointment && (!health||slot.appointment.healthConsentVersion==='SALUD-AGENDA-1') && (
                               <div className="space-y-0.5 text-amber-900 dark:text-amber-200">
                                 <p className="font-semibold text-[#14213D] dark:text-white truncate">
                                   {slot.appointment.customerName}
@@ -917,7 +917,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store,he
                               </button>
                             )}
 
-                            {isPending && slot.appointment && (
+                            {isPending && slot.appointment && (!health||slot.appointment.healthConsentVersion==='SALUD-AGENDA-1') && (
                               <>
                                 <button
                                   type="button"

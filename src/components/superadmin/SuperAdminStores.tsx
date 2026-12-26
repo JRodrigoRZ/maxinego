@@ -37,6 +37,7 @@ import {
   suspendStore,
 } from '../../lib/superadminService';
 import {SuperAdminSaludRelease} from './SuperAdminSaludRelease';
+import {SuperAdminTirceMigration,TIRCE_HEALTH_TENANT} from './SuperAdminTirceMigration';
 import { SuperAdminStoreModules } from './SuperAdminStoreModules';
 import { CreateStoreWizard } from './CreateStoreWizard';
 import { ConfirmStoreActivation } from './ConfirmStoreActivation';
@@ -861,6 +862,7 @@ export const SuperAdminStores: React.FC = () => {
               </div>
             </div>
 
+            {selectedStore.id===TIRCE_HEALTH_TENANT&&selectedStore.slug==='tirce'&&selectedStore.store_type==='servicios'&&<SuperAdminTirceMigration key={selectedStore.id} onConverted={()=>{setSelectedId(null);setToast({id:Date.now(),type:'success',message:'Tirce migrada a Salud. Expedientes bloqueados.'});retry()}}/>}
             {selectedStore.store_type==='salud'?<SuperAdminSaludRelease key={selectedStore.id} store={selectedStore} onState={(id,enabled)=>setHealthRelease({id,enabled})}/>:<SuperAdminStoreModules key={selectedStore.id} store={selectedStore}/>}
 
             {/* Barra de Acciones de Ciclo de Vida dentro del Detalle */}

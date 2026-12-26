@@ -3266,6 +3266,7 @@ function sanitizeAppointmentRequest(data: any, tenantId: string): AppointmentReq
     createdAt: data.createdAt || data.created_at || new Date().toISOString(),
     updatedAt: data.updatedAt || data.updated_at,
     notes: data.notes || '',
+    healthConsentVersion: (data.healthConsentVersion || data.health_consent_version)==='SALUD-AGENDA-1'?'SALUD-AGENDA-1':null,
   };
 }
 
@@ -3586,6 +3587,7 @@ export async function fetchStoreAppointments(
     durationMinutes: row.duration_minutes,
     status: row.status,
     notes: row.notes || '',
+    healthConsentVersion: row.health_consent_version === 'SALUD-AGENDA-1' ? 'SALUD-AGENDA-1' : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
@@ -3595,7 +3597,11 @@ export async function fetchStoreAppointments(
 
 // Salud: nunca persistir datos de contacto ni citas en almacenamiento del dispositivo.
 export const noCachedHealthAppointments=(_tenantId:string):AppointmentRequest[]=>[];
-export const fetchHealthAppointments=(tenantId:string,signal?:AbortSignal)=>fetchStoreAppointments(tenantId,signal,false);
+export const fetchHealthAppointments=(tenantId:string,signal?:AbortSignal)=>{
+  // Delete only obsolete admin cache; the authoritative appointment records remain in CentralBo.
+  if(typeof localStorage!=='undefined')try{localStorage.removeItem(getStorageKey(tenantId,'appointments'));localStorage.removeItem(getLegacyStorageKey(tenantId,'appointments'))}catch{}
+  return fetchStoreAppointments(tenantId,signal,false);
+};
 
 export async function createStoreAppointment(
   tenantId: string,

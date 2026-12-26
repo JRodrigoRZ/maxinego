@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import type { Product, ProfessionalItem } from '../src/types';
 import { isTirceStorefront, isTirceServiceBookable, listTirceServices, tirceContact, tirceHours, tircePrice } from '../src/components/publicStore/tirce/model';
 
@@ -22,6 +23,9 @@ test('activates only for the exact Tirce tenant and can roll back to S1', () => 
   assert.equal(isTirceStorefront({ ...target, id: 'another-shop' }), false);
   assert.equal(isTirceStorefront({ ...target, slug: 'mi-salud' }), false);
   assert.equal(isTirceStorefront({ ...target, store_type: 'general' }), false);
+  assert.equal(isTirceStorefront({...target,store_type:'salud'}),true);
+  assert.equal(isTirceStorefront({...target,id:'another-shop',store_type:'salud'}),false);
+  assert.equal(isTirceStorefront({...target,store_type:'salud'},true),false);
 });
 
 test('only lists active services for this tenant and books only with an assigned active professional', () => {
@@ -43,4 +47,13 @@ test('formats actual clinic hours, price and hides example contacts', () => {
     'Lun a Mar · 10:00 a 18:00', 'Jue a Vie · 10:00 a 18:00',
   ]);
   assert.equal(tirceContact('+591 70000000', '70000000'), '');
+});
+
+test('Tirce custom route uses Salud consent after conversion and hides customer history in Salud only',()=>{
+ const source=readFileSync(new URL('../src/components/PublicStoreView.tsx',import.meta.url),'utf8');
+ const custom=source.slice(source.indexOf('if (customTirce) {'),source.indexOf('const isRestaurant',source.indexOf('if (customTirce) {')));
+ assert.match(custom,/healthAgenda=\{store.store_type==='salud'\}/);
+ assert.match(custom,/onHistory=\{store.store_type==='salud'\?undefined/);
+ assert.match(custom,/isOrdersHistoryOpen && store.store_type!=='salud'/);
+ assert.match(custom,/showAgenteMax&&/);
 });

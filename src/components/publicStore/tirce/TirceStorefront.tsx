@@ -12,7 +12,7 @@ interface Props {
   professionals: ProfessionalItem[];
   whatsapp: string;
   onBook: (serviceId: string) => void;
-  onHistory: () => void;
+  onHistory?: () => void;
   onViewPanel?: () => void;
 }
 
@@ -45,7 +45,7 @@ export function TirceStorefront({ tenantId, services, professionals, whatsapp, o
         </button>
         <div className="tirce-bar-actions">
           {onViewPanel && <button type="button" className="tirce-text-button" onClick={onViewPanel}>Panel</button>}
-          <button type="button" className="tirce-text-button" onClick={onHistory}>Mis citas</button>
+          {onHistory ? <button type="button" className="tirce-text-button" onClick={onHistory}>Mis citas</button> : contact && <a className="tirce-text-button" href={'https://wa.me/'+contact+'?text='+encodeURIComponent('Hola, quisiera consultar mi cita.')} target="_blank" rel="noopener noreferrer">Consultar cita</a>}
         </div>
       </header>
 
