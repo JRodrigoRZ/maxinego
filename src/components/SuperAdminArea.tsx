@@ -14,6 +14,7 @@ import {
   Megaphone,
   MessageCircle,
   Link2,
+  Layers,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
@@ -35,6 +36,8 @@ const SuperAdminCrmControl=React.lazy(()=>import('./superadmin/SuperAdminCrmCont
 
 const SuperAdminConversaControl=React.lazy(()=>import('./superadmin/SuperAdminConversaControl').then(m=>({default:m.SuperAdminConversaControl})));
 
+const SuperAdminModularWorkspaces=React.lazy(()=>import('./superadmin/SuperAdminModularWorkspaces').then(m=>({default:m.SuperAdminModularWorkspaces})));
+
 const SuperAdminConnectControl=React.lazy(()=>import('./superadmin/SuperAdminConnectControl').then(m=>({default:m.SuperAdminConnectControl})));
 
 interface MenuTabItem {
@@ -46,6 +49,7 @@ interface MenuTabItem {
 const MENU_ITEMS: MenuTabItem[] = [
   { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
   { id: 'comercios', label: 'Comercios', icon: StoreIcon },
+  { id: 'espacios', label: 'Espacios de módulos', icon: Layers },
   { id: 'usuarios', label: 'Usuarios', icon: Users },
   { id: 'planes', label: 'Planes', icon: CreditCard },
   { id: 'suscripciones', label: 'Pagos y suscripciones', icon: TrendingUp },
@@ -150,12 +154,13 @@ export const SuperAdminArea: React.FC = () => {
       </div>
 
       {/* Contenido Dinámico de la Sección Seleccionada */}
-      <section className={(activeSection==='dashboard'||activeSection==='referidos'||activeSection==='crm'||activeSection==='conversa'||activeSection==='connect')?'min-w-0':'min-w-0 rounded-2xl bg-slate-900 border border-slate-800 p-2.5 sm:p-4 shadow-xs text-slate-100'}>
+      <section className={(activeSection==='dashboard'||activeSection==='referidos'||activeSection==='crm'||activeSection==='conversa'||activeSection==='connect'||activeSection==='espacios')?'min-w-0':'min-w-0 rounded-2xl bg-slate-900 border border-slate-800 p-2.5 sm:p-4 shadow-xs text-slate-100'}>
         {activeSection === 'dashboard' && (
           <SuperAdminDashboard onNavigateSection={selectSection} />
         )}
 
         {activeSection === 'comercios' && <SuperAdminStores />}
+        {activeSection === 'espacios' && <React.Suspense fallback={<p role="status">Cargando espacios de módulos…</p>}><SuperAdminModularWorkspaces key={user.id}/></React.Suspense>}
 
         {activeSection === 'usuarios' && <SuperAdminUsers />}
 

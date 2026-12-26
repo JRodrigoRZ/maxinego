@@ -232,6 +232,7 @@ export interface DirectStoreOwnerCredentials {
 export type SuperAdminSection =
   | 'dashboard'
   | 'comercios'
+  | 'espacios'
   | 'usuarios'
   | 'planes'
   | 'suscripciones'

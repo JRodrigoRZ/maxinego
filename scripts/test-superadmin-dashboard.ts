@@ -24,16 +24,16 @@ test('Resumen: muestra todas las fuentes y separa actividad de ingresos propios'
    assert.doesNotMatch(html,/1 comercios|Hoy \(Comercio|>15,00</);
  }
 });
-test('Navegación ofrece las once secciones y marca la sección actual',async()=>{
+test('Navegación ofrece las doce secciones y marca la sección actual',async()=>{
  const {SuperAdminNavigation}=await import('../src/components/SuperAdminArea');
  const html=renderToStaticMarkup(createElement(SuperAdminNavigation,{activeSection:'suscripciones',onSelect:noop}));
- assert.equal((html.match(/<option /g)||[]).length,11);
+ assert.equal((html.match(/<option /g)||[]).length,12);
  assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
  assert.match(html,/value="suscripciones" selected=""/);
  assert.match(html,/Referidos \(piloto\)/);
  assert.match(html,/CRM \(piloto\)/);
  assert.match(html,/Conversa \(piloto\)/);
- assert.match(html,/Connect \(piloto\)/);
+ assert.match(html,/Connect \(piloto\)/);assert.match(html,/Espacios de módulos/);
 });
 test('Acceso directo a colas inicializa filtros sin crear, verificar ni rechazar pagos',async()=>{
  const {SubscriptionList}=await import('../src/components/superadmin/SuperAdminSubscriptions');
