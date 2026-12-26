@@ -1,0 +1,10 @@
+# Conversa 7C · bandeja ficticia
+
+Sólo Laboratorio, con el mismo control administrativo de 7A. No se consume una API, webhook, número ni cuenta real. La única migración crea una tabla privada con RLS y permisos directos revocados, más dos mensajes sintéticos (ventanas abierta y vencida); el tercer contacto no tiene mensajes. Las conversaciones no son accesibles desde otros comercios.
+
+- El servidor calcula la ventana a partir del último mensaje entrante ficticio (incluye las decisiones explícitas BAJA/ALTA). Responder no extiende la ventana; a las 24 horas exactas se bloquea. Requiere conexión ficticia, texto no vacío hasta 500 caracteres y UUID de solicitud. La interfaz muestra la hora Bolivia y actualiza el vencimiento mientras está abierta. No incluir datos reales ni expedientes clínicos en las pruebas.
+- Bandeja adaptable: lista de conversaciones en computadora y selector compacto en celular/tablet. Últimos 20 mensajes por conversación; el historial persistente completo requerirá paginación posterior. Las consultas entrantes son textos predefinidos, no datos de Meta.
+- La baja ficticia se registra incluso si la conexión simulada está apagada. Comparte el bloqueo del estado 7A con la cola 7B, excluye inmediatamente sólo los pendientes, cambia la revisión y termina una cola sin pendientes. No revoca registros CRM ni borra eventos históricos. Una nueva autorización ficticia explícita permite ensayos futuros; jamás vuelve a encolar un destinatario excluido. No autoriza ningún envío real.
+- La identidad sintética conserva historial de eventos con UUID idempotente, tenant y usuario; no existe endpoint de mensajería externa. 7D añadirá controles administrativos y reportes; Connect requiere integración y permisos reales de Meta por separado.
+
+Validación: `node --import tsx --test scripts/test-conversa-inbox.ts`, `PGLITE_MODULE=<ruta>/index.js node scripts/check-conversa-7c-inbox-sql.mjs`. Las pruebas SQL abarcan ventana abierta/vencida/ausente, duplicación, revocación, reautorización, consistencia de cola, acceso cruzado, datos existentes intactos. La migración y publicación requieren autorizaciones separadas.
