@@ -1,10 +1,11 @@
-import {useEffect,useMemo,useState} from 'react';
+import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
 import {BarChart3,RefreshCw,ShieldCheck,CalendarDays} from 'lucide-react';
 import {buildCrmCampaignReport,simulationLabel,type CrmReportPeriod} from '../../lib/crmCampaignReports';
 import {fetchCrmCampaigns} from '../../lib/crmCampaignsPilotService';
 import {fetchCrmAudience} from '../../lib/crmMarketingPilotService';
 import type {CrmDraft,CrmSimulation} from '../../lib/crmCampaignsPilot';
 import type {CrmAudience} from '../../lib/crmMarketingPilot';
+const CrmConversaFeedback=lazy(()=>import('./StoreAdminConversaQueue').then(m=>({default:m.CrmConversaFeedback})));
 const card='rounded-xl border border-slate-200 dark:border-[#263653] bg-white dark:bg-[#111b2e] p-3 sm:p-4 min-w-0';
 const control='min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-semibold disabled:opacity-50';
 const muted='text-xs text-slate-500 dark:text-slate-400';
@@ -47,5 +48,5 @@ export function StoreAdminCrmReports({tenantId,userId}:{tenantId:string;userId:s
  const refresh=()=>{setState({});setVersion(v=>v+1)};
  if(state.error)return <div role="alert" className={card}><p>No se pudo consultar el seguimiento completo o verificar los permisos.</p><button className={control+' mt-2'} onClick={refresh}>Reintentar</button></div>;
  if(!state.data)return <p role="status" className="p-6 text-center text-slate-500">Consultando seguimiento del Laboratorio…</p>;
- return <CrmReportsView tenantId={tenantId} data={state.data} onRefresh={refresh}/>;
+ return <><CrmReportsView tenantId={tenantId} data={state.data} onRefresh={refresh}/><Suspense fallback={null}><CrmConversaFeedback tenantId={tenantId} userId={userId} version={version}/></Suspense></>;
 }

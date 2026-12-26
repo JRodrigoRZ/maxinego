@@ -27,6 +27,6 @@ test('guardado exige sesión actual, revisión; no toca CRM ni acepta otro tenan
 });
 test('panel responsive muestra estado y no incluye botones de envío real',()=>{
  const html=renderToStaticMarkup(createElement(ConversaView,{data:s,busy:false,error:'',onRefresh:()=>{},onToggle:()=>{}}));
- assert.match(html,/MaxiNego Conversa/);assert.match(html,/API oficial: desconectada/);assert.match(html,/Mensajes reales/);assert.match(html,/Activar simulación/);assert.match(html,/grid-cols-2 sm:grid-cols-4/);assert.match(html,/Destinatarios/);assert.doesNotMatch(html,/Enviar (campaña|mensaje)/);
+ assert.match(html,/MaxiNego Conversa/);assert.match(html,/API oficial: desconectada/);assert.match(html,/Mensajes reales/);assert.match(html,/Activar simulación/);assert.match(html,/grid-cols-2 sm:grid-cols-3/);assert.match(html,/Destinatarios/);assert.doesNotMatch(html,/Enviar (campaña|mensaje)/);
  const noCRM=renderToStaticMarkup(createElement(ConversaView,{data:{...s,crm_available:false,crm_drafts:null,crm_simulations:null},busy:false,error:'',onRefresh:()=>{},onToggle:()=>{}}));assert.match(noCRM,/CRM no disponible/);
 });
