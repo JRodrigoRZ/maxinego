@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {LockKeyhole,ShieldCheck,Stethoscope} from 'lucide-react';
 import {createClinicalRealClient} from '../../lib/supabase';
+import {tirceClinicalOnboarding,TIRCE_CLINICAL_CENTRE} from '../../lib/tirceClinicalOnboarding';
+import {mfaQrImage} from '../superadmin/SuperAdminMfa';
 import {clinicalSpecialties,emptyBody,parseRealProfile,realClinicalCall,type RealClinicalClient,type RealProfile,type Patient,type StaffDirectory,type RecordView,type Consultation,type Body,type RealClinicalAction,type SnapshotEntry,type Referral,type CopyStatus,type Intake} from '../../lib/saludClinicalReal';
 const card='rounded-xl border border-slate-200 bg-white p-4 min-w-0 dark:border-slate-700 dark:bg-slate-900';
 const input='block w-full min-w-0 min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950';
@@ -62,13 +64,46 @@ export function RealClinicalWorkspace({client,centreId,profile,onExit}:{client:R
 
 export function RealSaludRecordsPanel({centreId}:{centreId:string}){
  const [client]=useState(createClinicalRealClient),[profile,setProfile]=useState<RealProfile|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[factor,setFactor]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const [onboarding,setOnboarding]=useState(false),[enrolling,setEnrolling]=useState(false),[qr,setQr]=useState(''),[validated,setValidated]=useState(false);
  const alive=useRef(true),lock=useRef(false),epoch=useRef(0);
- const exit=()=>{epoch.current++;setProfile(null);setFactor('');setPassword('');setCode('');void client.auth.signOut({scope:'local'})};
+ const exit=()=>{epoch.current++;setProfile(null);setFactor('');setPassword('');setCode('');setQr('');setOnboarding(false);setEnrolling(false);void client.auth.signOut({scope:'local'})};
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;epoch.current++;void client.auth.signOut({scope:'local'})}},[client]);
- async function run(task:(token:number)=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setNotice('');const token=epoch.current;try{await task(token)}catch{if(alive.current&&epoch.current===token){exit();setNotice('Acceso clínico no habilitado o cuenta/código no verificados. Contactá al responsable del centro.')}}finally{lock.current=false;if(alive.current)setBusy(false)}}
- async function authorize(token:number){const p=parseRealProfile(await realClinicalCall(client,centreId,'profile'));if(alive.current&&epoch.current===token){setProfile(p);setCode('');setFactor('')}}
+ async function run(task:(token:number)=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setNotice('');setValidated(false);const token=epoch.current;try{await task(token)}catch{if(alive.current&&epoch.current===token){exit();setNotice('Acceso clínico no habilitado o cuenta/código no verificados. Contactá al responsable del centro.')}}finally{lock.current=false;if(alive.current)setBusy(false)}}
+ async function authorize(token:number){
+ if(onboarding){
+ const result=await tirceClinicalOnboarding(client,centreId,'verify');
+ if(!result.assigned||!result.verified||!result.locked)throw Error('Validación no confirmada');
+ if(alive.current&&epoch.current===token){exit();setValidated(true);setNotice('Cuenta clínica validada con doble factor. Expedientes aún bloqueados.')}
+ return;
+ }
+ const p=parseRealProfile(await realClinicalCall(client,centreId,'profile'));if(alive.current&&epoch.current===token){setProfile(p);setCode('');setFactor('')}}
  if(profile)return <RealClinicalWorkspace client={client} centreId={centreId} profile={profile} onExit={exit}/>;
- return <section className={card+' max-w-lg mx-auto space-y-4'}><LockKeyhole className="size-8 text-blue-500"/><h1 className="text-2xl font-extrabold">Salud · Acceso clínico</h1><p className={muted}>Exclusivo para cuentas clínicas individuales autorizadas por el centro. El acceso comercial no habilita expedientes.</p>{notice&&<p role="alert" className="text-sm text-rose-600">{notice}</p>}
- {!factor?<form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(async token=>{const {error}=await client.auth.signInWithPassword({email:email.trim(),password});setPassword('');if(error)throw error;if(!alive.current||epoch.current!==token){await client.auth.signOut({scope:'local'});return}const {data,error:e2}=await client.auth.mfa.listFactors();if(e2)throw e2;const f=data.totp.find(t=>t.status==='verified');if(!f)throw Error('MFA requerido');if(alive.current&&epoch.current===token)setFactor(f.id)})}}><label className={muted}>Correo clínico<input type="email" required autoComplete="username" className={input} value={email} onChange={e=>setEmail(e.target.value)}/></label><label className={muted}>Contraseña<input type="password" required autoComplete="current-password" className={input} value={password} onChange={e=>setPassword(e.target.value)}/></label><button className={primary+' w-full'} disabled={busy}>Continuar</button></form>:<form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(async token=>{const {error}=await client.auth.mfa.challengeAndVerify({factorId:factor,code});setCode('');if(error)throw error;await authorize(token)})}}><h2 className="flex gap-2 font-bold"><ShieldCheck className="text-emerald-500"/>Verificación en dos pasos</h2><input className={input} aria-label="Código de autenticador" autoComplete="one-time-code" inputMode="numeric" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,6))}/><button className={primary+' w-full'} disabled={busy||code.length!==6}>Verificar</button><button className={button} type="button" onClick={exit}>Salir</button></form>}
+ return <section className={card+' max-w-lg mx-auto space-y-4'}><LockKeyhole className="size-8 text-blue-500"/><h1 className="text-2xl font-extrabold">Salud · Acceso clínico</h1><p className={muted}>Exclusivo para cuentas clínicas individuales autorizadas por el centro. El acceso comercial no habilita expedientes.</p>{notice&&<p role={validated?'status':'alert'} className={'text-sm '+(validated?'text-emerald-600':'text-rose-600')}>{notice}</p>}
+ {!factor&&!enrolling?<form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(async token=>{
+ const {error}=await client.auth.signInWithPassword({email:email.trim(),password});setPassword('');if(error)throw error;
+ if(!alive.current||epoch.current!==token){await client.auth.signOut({scope:'local'});return}
+ let eligible=false;
+ if(centreId===TIRCE_CLINICAL_CENTRE){try{const ready=await tirceClinicalOnboarding(client,centreId,'preflight');eligible=ready.assigned&&ready.locked}catch{eligible=false}}
+ const {data,error:e2}=await client.auth.mfa.listFactors();if(e2)throw e2;
+ const f=data.totp.find(t=>t.status==='verified');
+ if(!alive.current||epoch.current!==token)return;
+ setOnboarding(eligible);
+ if(f){setFactor(f.id);return}
+ if(!eligible||data.all.some(t=>t.status==='verified'))throw Error('MFA requerido');
+ setEnrolling(true)
+ })}}><label className={muted}>Correo clínico<input type="email" required autoComplete="username" className={input} value={email} onChange={e=>setEmail(e.target.value)}/></label><label className={muted}>Contraseña<input type="password" required autoComplete="current-password" className={input} value={password} onChange={e=>setPassword(e.target.value)}/></label><button className={primary+' w-full'} disabled={busy}>Continuar</button></form>:
+ <div className="space-y-3"><h2 className="flex gap-2 font-bold"><ShieldCheck className="text-emerald-500"/>Verificación en dos pasos</h2>
+ {enrolling&&!factor&&<><p className={muted}>Esta cuenta está asignada, pero no puede consultar expedientes. Configurá tu autenticador personal. Si dejaste un registro sin verificar, se reiniciará únicamente ese registro.</p><button className={primary+' w-full'} disabled={busy} onClick={()=>void run(async token=>{
+ const ready=await tirceClinicalOnboarding(client,centreId,'preflight');if(!ready.assigned||!ready.locked||!onboarding)throw Error('No autorizado');
+ const {data,error}=await client.auth.mfa.listFactors();if(error||data.all.some(t=>t.status==='verified'))throw Error('Ya hay un autenticador verificado');
+ for(const old of data.all.filter(t=>t.factor_type==='totp'&&t.status==='unverified'&&t.friendly_name==='MaxiNego Tirce clínica')){if(!alive.current||epoch.current!==token)return;const {error}=await client.auth.mfa.unenroll({factorId:old.id});if(error)throw error}
+ if(!alive.current||epoch.current!==token)return;
+ const {data:created,error:err}=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'MaxiNego Tirce clínica'});if(err||!created)throw err||Error('No se generó QR');
+ if(alive.current&&epoch.current===token){setFactor(created.id);setQr(mfaQrImage(created.totp.qr_code))}
+ })}>Crear o reiniciar QR privado</button></>}
+ {qr&&<div className="space-y-2"><p className={muted}>Escaneá con tu autenticador. No compartas ni fotografíes este QR.</p><img alt="QR privado de autenticador clínico" src={qr} referrerPolicy="no-referrer" className="size-44 bg-white rounded-lg mx-auto"/></div>}
+ {factor&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(async token=>{const {error}=await client.auth.mfa.challengeAndVerify({factorId:factor,code});setCode('');if(error)throw error;setQr('');await authorize(token)})}}><input className={input} aria-label="Código de autenticador" autoComplete="one-time-code" inputMode="numeric" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,6))}/><button className={primary+' w-full'} disabled={busy||code.length!==6}>Verificar</button></form>}
+ <button className={button} type="button" disabled={busy} onClick={exit}>Salir</button></div>}
+
  </section>;
 }

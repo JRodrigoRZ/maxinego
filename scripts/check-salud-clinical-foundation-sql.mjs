@@ -92,7 +92,7 @@ await check('copy request, preparation, secure reading and delivery remain role-
 await check('inactive session, revoked auth session and emergency lock block renewed access',async()=>{await q(`update salud_real_private.session_use set last_seen=now()-interval '16 minutes' where session_id='${id(193)}'`);assert.equal((await realRpc(staff,a,patient,'open')).ok,false);await q(`delete from auth.sessions where id='${id(195)}'`);assert.equal((await realRpc(rec,a,null,'list',{},recSid)).ok,false);await q(`update salud_real_private.centres set locked=true where centre_id='${b}'`);assert.equal((await realRpc(otherDoc,b,null,'profile',{},otherSid)).ok,false);});
 
 // Unipersonal migration: synthetic Tirce fixture; no production connection.
-const soloCentre='9e371582-a1a4-4bcf-bc8a-f389906c51a8',soloDoctor=id(1101),soloSid=id(1102),soloProf=id(1103),soloPatient=id(1104),soloConsult=id(1105),soloCopy=id(1106),soloAppt=id(1107),legacyAppt=id(1108),secondDoctor=id(1109),secondProf=id(1110);
+const soloCentre='9e371582-a1a4-4bcf-bc8a-f389906c51a8',soloDoctor=id(1101),soloSid=id(1102),soloProf='1f301142-0ca8-4f3b-84b0-832f52c01259',soloPatient=id(1104),soloConsult=id(1105),soloCopy=id(1106),soloAppt=id(1107),legacyAppt=id(1108),secondDoctor=id(1109),secondProf=id(1110);
 await db.exec(`INSERT INTO stores VALUES('${soloCentre}','salud','activo','tirce');
  INSERT INTO maxinego_internal.salud_agenda_release VALUES('${soloCentre}',true);
  INSERT INTO auth.users(id) VALUES('${soloDoctor}'),('${secondDoctor}');
@@ -100,15 +100,50 @@ await db.exec(`INSERT INTO stores VALUES('${soloCentre}','salud','activo','tirce
  INSERT INTO professionals VALUES('${soloProf}','${soloCentre}',true,'Ficticia'),('${secondProf}','${soloCentre}',true,'Otra ficticia');`);
 await rpc(admin,soloCentre,'prepare');
 await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226091230_salud_solo_practice.sql',import.meta.url),'utf8')+'COMMIT;');
+// Extend only the fixture with auth metadata used by the new enrollment gate.
+await db.exec(`ALTER TABLE auth.users ADD COLUMN email text; ALTER TABLE auth.users ADD COLUMN email_confirmed_at timestamptz;
+ CREATE TABLE auth.mfa_factors(user_id uuid,status text,factor_type text);
+ CREATE TABLE public.orders(customer_id uuid);
+ ALTER TABLE public.appointments ADD COLUMN customer_id uuid;
+ UPDATE auth.users SET email='clinica@example.invalid',email_confirmed_at=now() WHERE id='${soloDoctor}';
+ UPDATE auth.users SET email='comercial@example.invalid',email_confirmed_at=now() WHERE id='${owner}';
+ UPDATE auth.users SET email='sin-verificar@example.invalid' WHERE id='${secondDoctor}';`);
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226092200_tirce_clinical_onboarding.sql',import.meta.url),'utf8')+'COMMIT;');
+const onboard=(actor,centre,op,aal='aal2',sid=id(190),email=null,confirmation=null,role='authenticated')=>as(role,actor,sid,aal,
+ `select public.tirce_clinical_onboarding('${centre}','${op}',${email?"'"+email+"'":'null'},${confirmation?"'"+confirmation+"'":'null'}) value`).then(x=>x[0].value);
 const soloCall=(op,p=null,input={})=>realRpc(soloDoctor,soloCentre,p,op,input,soloSid);
-await check('solo migration only changes prepared Tirce mode; stays locked, no records/extra staff',async()=>{
+await check('solo migration and inactive-account MFA validation remain locked; deny unapproved and commercial identities',async()=>{
  const cfg=await q(`SELECT locked,solo_practice FROM salud_real_private.centres WHERE centre_id='${soloCentre}'`);
  assert.deepEqual(cfg,[{locked:true,solo_practice:true}]);
  assert.equal((await q(`SELECT count(*)::int n FROM salud_real_private.centres WHERE centre_id<>'${soloCentre}' AND solo_practice`))[0].n,0);
  assert.equal((await q(`SELECT count(*)::int n FROM salud_real_private.patients WHERE centre_id='${soloCentre}'`))[0].n,0);
  await denied(add(soloCentre,secondDoctor,'reception',null,null));
- await add(soloCentre,soloDoctor,'professional','nut',soloProf);
- await q(`UPDATE salud_real_private.staff SET active=true WHERE user_id='${soloDoctor}'`);
+ const confirm='TIRCE-CUENTA-INDIVIDUAL-1';
+ await denied(onboard(admin,soloCentre,'admin_read','aal2',id(190),null,null,'anon'));
+ await denied(onboard(admin,soloCentre,'admin_read','aal2',id(190),null,null,'service_role'));
+ await denied(onboard(secondDoctor,soloCentre,'preflight','aal1',id(1111)));
+ await denied(onboard(admin,soloCentre,'assign','aal1',id(190),'clinica@example.invalid',confirm));
+ await denied(onboard(admin,a,'assign','aal2',id(190),'clinica@example.invalid',confirm));
+ await denied(onboard(admin,soloCentre,'assign','aal2',id(190),'clinica@example.invalid',null));
+ await denied(onboard(admin,soloCentre,'assign','aal2',id(190),'comercial@example.invalid',confirm),'22023');
+ await denied(onboard(admin,soloCentre,'assign','aal2',id(190),'sin-verificar@example.invalid',confirm),'22023');
+ await denied(onboard(soloDoctor,soloCentre,'assign','aal2',soloSid,'clinica@example.invalid',confirm));
+ const assigned=await onboard(admin,soloCentre,'assign','aal2',id(190),'clinica@example.invalid',confirm);
+ assert.deepEqual(assigned,{assigned:true,verified:false,locked:true});
+ assert.deepEqual(await onboard(admin,soloCentre,'assign','aal2',id(190),'clinica@example.invalid',confirm),assigned);
+ assert.equal((await q(`SELECT count(*)::int n FROM salud_real_private.staff WHERE centre_id='${soloCentre}' AND active`))[0].n,0);
+ await denied(onboard(soloDoctor,soloCentre,'preflight','aal1',soloSid)); // old auth session precedes assignment
+ await q(`UPDATE auth.sessions SET created_at=clock_timestamp() WHERE id='${soloSid}'`);
+ assert.equal((await onboard(soloDoctor,soloCentre,'preflight','aal1',soloSid)).assigned,true);
+ await denied(onboard(soloDoctor,soloCentre,'verify','aal1',soloSid));
+ await denied(onboard(soloDoctor,soloCentre,'verify','aal2',soloSid));
+ await q(`INSERT INTO auth.mfa_factors VALUES('${soloDoctor}','verified','totp')`);
+ assert.deepEqual(await onboard(soloDoctor,soloCentre,'verify','aal2',soloSid),{assigned:true,verified:true,locked:true});
+ assert.equal((await onboard(admin,soloCentre,'admin_read')).verified,true);
+ assert.equal((await soloCall('profile')).ok,false);
+ assert.equal((await q(`SELECT count(*)::int n FROM salud_real_private.control_audit WHERE centre_id='${soloCentre}' AND operation='staff_mfa_verified'`))[0].n,1);
+ await q(`UPDATE salud_real_private.staff SET active=true WHERE user_id='${soloDoctor}'`); // local fixture only
+
  await add(soloCentre,secondDoctor,'professional','nut',secondProf);
  await denied(q(`UPDATE salud_real_private.staff SET active=true WHERE user_id='${secondDoctor}'`));
  assert.equal((await soloCall('profile')).ok,false);

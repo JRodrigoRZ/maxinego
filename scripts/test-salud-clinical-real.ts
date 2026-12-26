@@ -33,3 +33,15 @@ test('login and workspaces render without clinical content; registration restric
  const solo=renderToStaticMarkup(React.createElement(RealClinicalWorkspace,{centreId:tenant,client:{} as RealClinicalClient,profile:{user_id:id,role:'professional',specialty:'nut',privacy_version:'TEST-1',solo_practice:true},onExit:()=>{}}));
  assert.match(solo,/consulta unipersonal/);assert.match(solo,/Registrar paciente/);assert.match(solo,/Responsable: tu cuenta clínica individual/);assert.doesNotMatch(solo,/Profesional responsable<select/);
 });
+
+test('Tirce clinical onboarding only accepts the exact site and does not open records',async()=>{
+ const {tirceClinicalOnboarding,TIRCE_CLINICAL_CENTRE}=await import('../src/lib/tirceClinicalOnboarding');
+ const calls:unknown[]=[];
+ const client={rpc:(m:string,a:unknown)=>{calls.push({m,a});return Promise.resolve({data:{assigned:true,verified:false,locked:true},error:null})}} as unknown as RealClinicalClient;
+ const result=await tirceClinicalOnboarding(client,TIRCE_CLINICAL_CENTRE,'assign','clinic@example.invalid');
+ assert.deepEqual(result,{assigned:true,verified:false,locked:true});
+ assert.deepEqual(calls,[{m:'tirce_clinical_onboarding',a:{p_centre:TIRCE_CLINICAL_CENTRE,p_action:'assign',p_email:'clinic@example.invalid',p_confirmation:'TIRCE-CUENTA-INDIVIDUAL-1'}}]);
+ await assert.rejects(()=>tirceClinicalOnboarding(client,tenant,'verify'));
+ const denied={rpc:()=>Promise.resolve({error:{code:'42501'},data:null})} as unknown as RealClinicalClient;
+ await assert.rejects(()=>tirceClinicalOnboarding(denied,TIRCE_CLINICAL_CENTRE,'verify'));
+});
