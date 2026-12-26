@@ -12,6 +12,7 @@ test('Alta progresiva: valores iniciales, enlace y validación por etapa',()=>{
   draft.name='Ágora & Café';draft.slug='agora-cafe';
   assert.deepEqual(validateStoreDraft(draft,0),{});
   assert.deepEqual(validateStoreDraft({...draft,store_type:'billar'},0),{});
+  assert.deepEqual(validateStoreDraft({...draft,store_type:'salud'},0),{});
   assert.ok(validateStoreDraft(draft,1).ownerEmail);
   draft.ownerName='Responsable ficticio';draft.ownerEmail='responsable@example.invalid';draft.ownerPhone='+1 202-555-0171';
   assert.deepEqual(validateStoreDraft(draft,1),{});
@@ -20,6 +21,8 @@ test('Alta progresiva: valores iniciales, enlace y validación por etapa',()=>{
     assert.ok(validateStoreDraft({...draft,status},2).confirm);
     assert.deepEqual(validateStoreDraft({...draft,status},2,true),{});
   }
+  assert.deepEqual(validateStoreDraft({...draft,store_type:'salud',status:'inactivo'},2),{});
+  for (const status of ['activo','prueba'] as const) assert.ok(validateStoreDraft({...draft,store_type:'salud',status},2,true).status);
   assert.ok(validateStoreDraft({...draft,ownerPhone:'70000000'},2).ownerPhone);
   assert.ok(validateStoreDraft({...draft,ownerEmail:'mal@'},2).ownerEmail);
 });
@@ -73,5 +76,10 @@ test('API de alta: inactivo por omisión, excepciones explícitas y rechazo prev
   assert.equal(billiards.code,200,JSON.stringify(billiards.payload));
   assert.equal(writes[1].body[0].store_type,'billar');
   assert.equal(billiards.payload.store.store_type,'billar');
+  writes.length=0;
+  for (const patch of [{status:'activo'},{status:'prueba'},{status:'suspendido'},{planId:'free'}]) assert.equal((await request({...draft,store_type:'salud',...patch})).code,400);
+  assert.equal(writes.length,0);
+  const health=await request({...draft,store_type:'salud',status:'inactivo'});
+  assert.equal(health.code,200);assert.equal(health.payload.store.store_type,'salud');assert.equal(writes[1].body[0].status,'inactivo');
   writes.length=0;collision=true;assert.equal((await request(draft)).code,409);assert.deepEqual(writes.map(w=>w.path),['/auth/v1/admin/users']);
 });

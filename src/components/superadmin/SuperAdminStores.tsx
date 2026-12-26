@@ -3,6 +3,7 @@ import {
   Store as StoreIcon,
   Utensils,
   CircleDot,
+  Stethoscope,
   Shirt,
   Briefcase,
   ShoppingBag,
@@ -62,6 +63,7 @@ const typeLabels: Record<StoreType, string> = {
   servicios: 'Servicios Profesionales',
   general: 'Comercio General',
   billar: 'Billar',
+  salud: 'Salud (preparación privada)',
 };
 
 const typeIcons: Record<StoreType, React.ElementType> = {
@@ -70,6 +72,7 @@ const typeIcons: Record<StoreType, React.ElementType> = {
   servicios: Briefcase,
   general: ShoppingBag,
   billar: CircleDot,
+  salud: Stethoscope,
 };
 
 const statusBadges: Record<
@@ -220,7 +223,7 @@ export const SuperAdminStores: React.FC = () => {
     retry();
   };
 
-  const requestActivation = (store: SuperAdminStoreRecord) => { setActivationError(''); setActivatingStore(store); };
+  const requestActivation = (store: SuperAdminStoreRecord) => { if (store.store_type==='salud') {showToast('Salud permanece en preparación privada.', 'warning');return;} setActivationError(''); setActivatingStore(store); };
 
   // Manejo de Activación (Canónico Supabase)
   const handleActivate = async (store: SuperAdminStoreRecord) => {
@@ -397,6 +400,7 @@ export const SuperAdminStores: React.FC = () => {
             <option value="servicios">Servicios</option>
             <option value="general">Comercio General</option>
             <option value="billar">Billar</option>
+            <option value="salud">Salud</option>
           </select>
 
           <select
@@ -577,7 +581,7 @@ export const SuperAdminStores: React.FC = () => {
                           </button>
 
                           {/* Activar (si no está activo) */}
-                          {st.status !== 'activo' && (
+                          {st.status !== 'activo' && st.store_type !== 'salud' && (
                             <button
                               id={`btn-activar-${st.id}`}
                               disabled={isUpdatingStatus}
@@ -667,7 +671,7 @@ export const SuperAdminStores: React.FC = () => {
                     </span>
                   </div>
                   <span className="text-xs text-slate-400 font-mono">
-                    Slug público: /tienda/{selectedStore.slug}
+                    {selectedStore.store_type==='salud'?'Enlace reservado (no publicado)':'Slug público: /tienda/'+selectedStore.slug}
                   </span>
                 </div>
               </div>
@@ -865,7 +869,7 @@ export const SuperAdminStores: React.FC = () => {
 
               <div className="flex flex-wrap items-center gap-2">
                 {/* Abrir Tienda Pública (si está operativa) */}
-                {selectedStore.slug && (
+                {selectedStore.slug && selectedStore.store_type!=='salud' && (
                   <button
                     onClick={() => {
                       setSelectedId(null);
@@ -892,7 +896,8 @@ export const SuperAdminStores: React.FC = () => {
                 </button>
 
                 {/* Activar */}
-                {selectedStore.status !== 'activo' && (
+                {selectedStore.store_type === 'salud' && <span className="text-xs text-amber-300">Publicación pendiente de validación</span>}
+                {selectedStore.status !== 'activo' && selectedStore.store_type !== 'salud' && (
                   <button
                     disabled={isUpdatingStatus}
                     onClick={() => requestActivation(selectedStore)}

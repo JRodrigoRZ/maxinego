@@ -65,7 +65,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
   const categories = groups.items;
   const [deleting, setDeleting] = useState(false);
   const locked = !catalog.ready || !groups.ready || deleting;
-  const serviceStore = store.store_type === 'servicios';
+  const serviceStore = (store.store_type === 'servicios' || store.store_type === 'salud');
   const staff = useAgendaList(serviceStore ? store.id : '', getStoreProfessionals, fetchAgendaProfessionals);
   const professionals = staff.ready ? staff.items.filter(person => person.tenant_id === store.id) : [];
   const [choices, setChoices] = useState<Record<string, boolean>>({});
@@ -320,9 +320,9 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
         combo_items: store.store_type === 'restaurante' ? [] : undefined,
         sizes: store.store_type === 'moda' ? ['S', 'M', 'L'] : undefined,
         colors: store.store_type === 'moda' ? [{ name: 'Negro', hex: '#000000' }] : undefined,
-        is_service: store.store_type === 'servicios' ? true : undefined,
-        duration_minutes: store.store_type === 'servicios' ? 45 : undefined,
-        specialty: store.store_type === 'servicios' ? '' : undefined,
+        is_service: (store.store_type === 'servicios' || store.store_type === 'salud') ? true : undefined,
+        duration_minutes: (store.store_type === 'servicios' || store.store_type === 'salud') ? 45 : undefined,
+        specialty: (store.store_type === 'servicios' || store.store_type === 'salud') ? '' : undefined,
       },
     };
     setCurrentProduct(newProd);
@@ -504,7 +504,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
           .map((ci: string) => ci.trim().slice(0, 150))
           .slice(0, 30);
       }
-    } else if (store.store_type === 'servicios') {
+    } else if ((store.store_type === 'servicios' || store.store_type === 'salud')) {
       cleanAttributes.is_service = baseAttributes.is_service !== false;
       const rawDur = Number(baseAttributes.duration_minutes);
       cleanAttributes.duration_minutes = Number.isFinite(rawDur) && rawDur > 0 ? rawDur : 45;
@@ -870,7 +870,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                         : 'Sin reservas. Edita el servicio para confirmar el profesional y su horario.'}
                     </p>
                   )}
-                  {store.store_type === 'servicios' && product.attributes?.duration_minutes && (
+                  {(store.store_type === 'servicios' || store.store_type === 'salud') && product.attributes?.duration_minutes && (
                     <div className="[overflow-wrap:anywhere] text-[11px] text-[#52627A] dark:text-slate-400 bg-[#F8FAFC] dark:bg-slate-900/60 p-2 rounded-lg border border-[#DEE7F2] dark:border-slate-800">
                       <span className="font-semibold text-[#14213D] dark:text-slate-300 block">Duración de Sesión:</span>
                       <span>{product.attributes.duration_minutes} minutos</span>
@@ -1487,7 +1487,7 @@ const ProductPanel: React.FC<CatalogoProductosProps> = ({ store }) => {
                 </div>
               )}
 
-              {store.store_type === 'servicios' && (
+              {(store.store_type === 'servicios' || store.store_type === 'salud') && (
                 <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/80 border border-[#DEE7F2] dark:border-slate-700/80 space-y-4">
                   <div className="flex items-center gap-2 text-xs font-bold text-teal-600 dark:text-teal-400 uppercase tracking-wider">
                     <Scissors className="w-4 h-4" />

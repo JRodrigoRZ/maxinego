@@ -51,7 +51,7 @@ function sanitizeCartItem(item: any): CartItem | null {
     return null;
   }
 
-  const validStoreTypes: StoreType[] = ['general', 'restaurante', 'moda', 'servicios', 'billar'];
+  const validStoreTypes: StoreType[] = ['general', 'restaurante', 'moda', 'servicios', 'billar', 'salud'];
   const storeType: StoreType = validStoreTypes.includes(item.storeType) ? item.storeType : 'general';
 
   return {

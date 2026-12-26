@@ -7,7 +7,7 @@ import type { DirectStoreOwnerCredentials, SuperAdminStoreRecord } from '../../t
 
 type Props = { onClose: () => void; onCreated: (store: SuperAdminStoreRecord, credentials: DirectStoreOwnerCredentials) => void };
 const field = 'block w-full min-w-0 min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-indigo-400';
-const rubros = { general:'Comercio general', restaurante:'Restaurante / Gastronomía', moda:'Moda', servicios:'Servicios profesionales', billar:'Billar' } as const;
+const rubros = { general:'Comercio general', restaurante:'Restaurante / Gastronomía', moda:'Moda', servicios:'Servicios profesionales', billar:'Billar', salud:'Salud' } as const;
 const stateNames = { inactivo:'Inactivo, por activar', activo:'Activo', prueba:'En prueba', suspendido:'Suspendido' };
 
 export function CreateStoreWizard({onClose,onCreated}:Props) {
@@ -25,9 +25,9 @@ export function CreateStoreWizard({onClose,onCreated}:Props) {
   useEffect(()=>{bodyRef.current?.scrollTo({top:0});if(step>0)bodyRef.current?.querySelector<HTMLElement>('h3')?.focus({preventScroll:true});},[step]);
 
   const change=<K extends keyof CreateStoreInput>(key:K,value:CreateStoreInput[K])=>{
-    setDraft(prev=>({...prev,[key]:value}));
+    setDraft(prev=>({...prev,[key]:value,...(key==='store_type'&&value==='salud'?{status:'inactivo' as const}:{})}));
     setErrors(prev=>({...prev,[key]:''}));
-    if(key==='status')setConfirmPublication(false);
+    if(key==='status'||key==='store_type')setConfirmPublication(false);
     setServerError('');
   };
   const close=()=>{if(!submitLock.current)onClose();};
@@ -71,8 +71,8 @@ export function CreateStoreWizard({onClose,onCreated}:Props) {
         {step===0 && <>
           <h3 tabIndex={-1} className="flex items-center gap-2 text-base font-bold"><Store className="size-5 text-indigo-300"/>Datos del negocio</h3>
           <div><label htmlFor="create-store-name" className="mb-1 block text-sm font-semibold">Nombre del comercio *</label><input autoFocus id="create-store-name" value={draft.name} onChange={e=>{const name=e.target.value;setDraft(prev=>({...prev,name,slug:slugEdited.current?prev.slug:storeSlug(name)}));setErrors(prev=>({...prev,name:'',slug:''}));}} {...a11y('name')} placeholder="Ej. Taller El Motor" className={field}/>{error('name')}</div>
-          <div><label htmlFor="create-store-type" className="mb-1 block text-sm font-semibold">Rubro *</label><select id="create-store-type" value={draft.store_type} onChange={e=>change('store_type',e.target.value as CreateStoreInput['store_type'])} className={field}>{Object.entries(rubros).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select>{error('store_type')}{draft.store_type==='billar'&&<p className="mt-2 text-xs text-slate-400">Incluye gestión interna de mesas, reservas, partidas y consumos al activar Basic o Pro. No requiere habilitar otro módulo.</p>}</div>
-          <div><label htmlFor="create-store-slug" className="mb-1 block text-sm font-semibold">Enlace de la tienda</label><input id="create-store-slug" value={draft.slug??''} onChange={e=>{slugEdited.current=true;change('slug',e.target.value);}} {...a11y('slug')} className={field} placeholder="taller-el-motor"/>{error('slug')}<p className="mt-2 break-all text-xs text-indigo-300">maxinego.app/tienda/{storeSlug(draft.slug||draft.name)||'tu-comercio'}</p><p className="mt-1 text-xs text-slate-400">El sistema asignará un enlace único si este ya existe.</p></div>
+          <div><label htmlFor="create-store-type" className="mb-1 block text-sm font-semibold">Rubro *</label><select id="create-store-type" value={draft.store_type} onChange={e=>change('store_type',e.target.value as CreateStoreInput['store_type'])} className={field}>{Object.entries(rubros).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select>{error('store_type')}{draft.store_type==='billar'&&<p className="mt-2 text-xs text-slate-400">Incluye gestión interna de mesas, reservas, partidas y consumos al activar Basic o Pro. No requiere habilitar otro módulo.</p>}{draft.store_type==='salud'&&<p className="mt-2 text-xs text-amber-300">Configuración privada de servicios de salud. Expedientes clínicos y citas reales no habilitados; el piloto permanece aislado.</p>}</div>
+          <div><label htmlFor="create-store-slug" className="mb-1 block text-sm font-semibold">Enlace de la tienda</label><input id="create-store-slug" value={draft.slug??''} onChange={e=>{slugEdited.current=true;change('slug',e.target.value);}} {...a11y('slug')} className={field} placeholder="taller-el-motor"/>{error('slug')}<p className="mt-2 break-all text-xs text-indigo-300">{draft.store_type==='salud'?'Enlace reservado (no publicado): ':''}maxinego.app/tienda/{storeSlug(draft.slug||draft.name)||'tu-comercio'}</p><p className="mt-1 text-xs text-slate-400">El sistema asignará un enlace único si este ya existe.</p></div>
         </>}
         {step===1 && <>
           <h3 tabIndex={-1} className="flex items-center gap-2 text-base font-bold"><User className="size-5 text-indigo-300"/>Cuenta del administrador</h3>
@@ -84,14 +84,14 @@ export function CreateStoreWizard({onClose,onCreated}:Props) {
         {step===2 && <>
           <h3 tabIndex={-1} className="flex items-center gap-2 text-base font-bold"><CreditCard className="size-5 text-indigo-300"/>Plan y confirmación</h3>
           <fieldset className="min-w-0"><legend className="mb-2 text-sm font-semibold">Plan elegido *</legend><div className="grid grid-cols-2 gap-2">
-            {(['basic','pro'] as OfferPlan[]).map(plan=><label key={plan} className={'min-w-0 cursor-pointer rounded-xl border p-3 '+(draft.planId===plan?'border-indigo-400 bg-indigo-950/70':'border-slate-700 bg-slate-950')}><span className="flex items-center gap-2"><input type="radio" name="alta-plan" value={plan} checked={draft.planId===plan} onChange={()=>change('planId',plan)}/><strong>{OFFER_NAMES[plan]}</strong></span><span className="mt-2 block text-sm font-bold">Bs {OFFER_PRICES[plan][1]}/mes</span><span className="mt-1 block text-xs text-slate-300">{plan==='pro'?'Incluye Agente Max':'Catálogo y agenda de citas'}</span></label>)}
+            {(['basic','pro'] as OfferPlan[]).map(plan=><label key={plan} className={'min-w-0 cursor-pointer rounded-xl border p-3 '+(draft.planId===plan?'border-indigo-400 bg-indigo-950/70':'border-slate-700 bg-slate-950')}><span className="flex items-center gap-2"><input type="radio" name="alta-plan" value={plan} checked={draft.planId===plan} onChange={()=>change('planId',plan)}/><strong>{OFFER_NAMES[plan]}</strong></span><span className="mt-2 block text-sm font-bold">Bs {OFFER_PRICES[plan][1]}/mes</span><span className="mt-1 block text-xs text-slate-300">{draft.store_type==='salud'?'Preparación privada, sin cobro ni activación':plan==='pro'?'Incluye Agente Max':'Catálogo y agenda de citas'}</span></label>)}
           </div>{error('planId')}</fieldset>
           <div className="min-w-0 rounded-xl border border-slate-700 bg-slate-950 p-3">
             <label htmlFor="create-store-status" className="mb-1 block text-sm font-semibold">Estado inicial</label>
             <select id="create-store-status" value={draft.status} onChange={e=>change('status',e.target.value as CreateStoreInput['status'])} className={field}>
-              <option value="inactivo">Inactivo (recomendado)</option><option value="prueba">En prueba (publicar manualmente)</option><option value="activo">Activo (excepción manual)</option>
+              <option value="inactivo">Inactivo (recomendado)</option>{draft.store_type!=='salud'&&<><option value="prueba">En prueba (publicar manualmente)</option><option value="activo">Activo (excepción manual)</option></>}
             </select>{error('status')}
-            <p className="mt-2 text-xs text-slate-300">{draft.status==='inactivo'?'El administrador podrá preparar su tienda sin publicarla. Activala desde Comercios cuando hayas verificado el pago.':draft.status==='prueba'?'La tienda quedará visible en modo prueba. No hay un vencimiento automático configurado.':'La tienda quedará visible inmediatamente. Esta acción no registra ni verifica un pago.'}</p>
+            <p className="mt-2 text-xs text-slate-300">{draft.store_type==='salud'?'Preparación privada. La publicación y las citas reales requieren una validación posterior.':draft.status==='inactivo'?'El administrador podrá preparar su tienda sin publicarla. Activala desde Comercios cuando hayas verificado el pago.':draft.status==='prueba'?'La tienda quedará visible en modo prueba. No hay un vencimiento automático configurado.':'La tienda quedará visible inmediatamente. Esta acción no registra ni verifica un pago.'}</p>
             {draft.status!=='inactivo'&&<label className="mt-3 flex min-h-11 items-start gap-2 rounded-lg border border-amber-500/50 bg-amber-950/40 p-3 text-xs text-amber-200"><input type="checkbox" checked={confirmPublication} onChange={e=>{setConfirmPublication(e.target.checked);setErrors(prev=>({...prev,confirm:''}));}} className="mt-0.5 size-5 shrink-0"/><span>Confirmo que quiero publicar este comercio ahora como excepción administrativa, sin registrar un pago en este paso.</span></label>}{error('confirm')}
           </div>
           <dl className="min-w-0 space-y-2 rounded-xl border border-slate-700 p-3 text-sm">

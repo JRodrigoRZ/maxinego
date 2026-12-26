@@ -3,7 +3,7 @@
  * Basado estrictamente en el esquema aprobado de la Fase 1 (/supabase/01_schema.sql)
  */
 
-export type StoreType = 'general' | 'restaurante' | 'moda' | 'servicios' | 'billar';
+export type StoreType = 'general' | 'restaurante' | 'moda' | 'servicios' | 'billar' | 'salud';
 export type StoreStatus = 'activo' | 'inactivo' | 'suspendido' | 'prueba';
 export type StoreUserRole = 'admin' | 'staff' | 'superadmin';
 export type CategoryStatus = 'activo' | 'inactivo';

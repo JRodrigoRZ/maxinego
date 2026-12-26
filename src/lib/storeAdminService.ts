@@ -3815,7 +3815,7 @@ export async function fetchProfessionalAgendaSlots(
  * pero NUNCA se inyecta automáticamente si Supabase devuelve una lista vacía [].
  */
 export function getDefaultStoreCategories(tenantId: string, storeType: StoreType): Category[] {
-  if (storeType === 'billar') return [];
+  if (storeType === 'billar' || storeType === 'salud') return [];
   return storeType === 'restaurante'
     ? [
         {

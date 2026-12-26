@@ -698,7 +698,7 @@ export function getIndustryFromStore(store?: Store | null): StoreIndustry {
   const rawType = (store.store_type || '').toLowerCase();
   if (rawType === 'restaurante' || rawType === 'gastronomia') return 'gastronomia';
   if (rawType === 'moda' || rawType === 'calzado') return 'moda';
-  if (rawType === 'servicios') return 'servicios';
+  if (rawType === 'servicios' || rawType === 'salud') return 'servicios';
   if (rawType === 'billar') return 'billar';
 
   // 2. Detección por atributos de perfil, categoría, slug o nombre si aplica

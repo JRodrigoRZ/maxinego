@@ -63,10 +63,12 @@ test('render comparativo real y filtro local sin exponer pacientes reales',async
  const single=renderToStaticMarkup(createElement(SaludTimelineView,{rows,keys:['den'],status:'all',select(){},busy:false}));
  assert.doesNotMatch(single,/Dra\. Alba Demo/);assert.match(single,/Dr\. Bruno Demo/);
 });
-test('alta de comercios mantiene los cinco rubros actuales; Salud pendiente de liberación real',async()=>{
+test('alta de comercios incluye seis rubros; Salud privada y piloto clínico intacto',async()=>{
  const {CreateStoreWizard}=await import('../src/components/superadmin/CreateStoreWizard');
  const html=renderToStaticMarkup(createElement(CreateStoreWizard,{onClose(){},onCreated(){}}));
- assert.doesNotMatch(html,/value="salud"/);assert.match(html,/value="billar"/);
+ assert.match(html,/value="salud"/);assert.match(html,/value="billar"/);
+ const wizard=readFileSync(new URL('../src/components/superadmin/CreateStoreWizard.tsx',import.meta.url),'utf8');
+ assert.match(wizard,/draft.store_type!=='salud'.*option value="prueba"/);
  const panel=readFileSync(new URL('../src/components/StoreAdminArea.tsx',import.meta.url),'utf8');
  assert.match(panel,/canViewHealth=canViewSalud\(user,currentStore\)/);assert.match(panel,/activeTab === 'salud' && canViewHealth && user/);
 });

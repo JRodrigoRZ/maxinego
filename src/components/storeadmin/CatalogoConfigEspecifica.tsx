@@ -105,7 +105,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   // 1. VERTICAL SERVICIOS (Profesionales, Disponibilidad, Citas, Bloqueos)
   // --------------------------------------------------------------------------
   // Las copias locales sirven para consulta, nunca para certificar un turno libre.
-  const agendaId = store.store_type === 'servicios' ? store.id : '';
+  const agendaId = (store.store_type === 'servicios' || store.store_type === 'salud') ? store.id : '';
   const catalog = useCatalogList(agendaId, getStoreProducts, fetchStoreProducts);
   const services = catalog.items.filter(p => p.attributes?.is_service !== false);
   const staff = useAgendaList(agendaId, getStoreProfessionals, fetchAgendaProfessionals);
@@ -115,7 +115,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   const { items: reservedSlots, setItems: setReservedSlots } = blocks;
   const { items: appointments, setItems: setAppointments } = requests;
   const agendaReady = staff.ready && blocks.ready && requests.ready;
-  const [agendaView,setAgendaView] = useState<AgendaView>('requests');
+  const [agendaView,setAgendaView] = useState<AgendaView>(store.store_type==='salud'?'staff':'requests');
   const [requestFilter,setRequestFilter] = useState<AppointmentFilter>('pending');
   const [requestLimit,setRequestLimit] = useState(12);
   const [requestsToday,setRequestsToday] = useState(false);
@@ -506,11 +506,11 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#DEE7F2] dark:border-slate-800">
         <div>
           <h2 className="text-lg font-bold text-[#14213D] dark:text-white flex items-center gap-2">
-            {store.store_type === 'servicios' ? <Calendar className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" /> : <Sparkles className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" />}
-            <span>{store.store_type === 'servicios' ? 'Agenda y citas' : 'Configuración Específica de Catálogo'}</span>
+            {(store.store_type === 'servicios' || store.store_type === 'salud') ? <Calendar className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" /> : <Sparkles className="w-5 h-5 text-[#1769FF] dark:text-indigo-400" />}
+            <span>{(store.store_type === 'servicios' || store.store_type === 'salud') ? 'Agenda y citas' : 'Configuración Específica de Catálogo'}</span>
           </h2>
           <p className="text-xs text-[#52627A] dark:text-slate-400 mt-0.5">
-            {store.store_type === 'servicios' ? 'Atendé solicitudes y organizá la disponibilidad de tus profesionales.' : <>
+            {(store.store_type === 'servicios' || store.store_type === 'salud') ? 'Atendé solicitudes y organizá la disponibilidad de tus profesionales.' : <>
               Configuración adaptada para el modelo de negocio:{' '}
               <strong className="text-[#1769FF] dark:text-indigo-300 uppercase">{store.store_type}</strong>
             </>}
@@ -530,21 +530,22 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
       {/* ==================================================================== */}
       {/* SECCIÓN ESPECIAL: TIENDA DE SERVICIOS                                */}
       {/* ==================================================================== */}
-      {store.store_type === 'servicios' && (
+      {(store.store_type === 'servicios' || store.store_type === 'salud') && (
         <fieldset disabled={savingAgenda} aria-busy={savingAgenda} className="min-w-0 space-y-6">
           <div className="space-y-3">
+            {store.store_type==='salud'&&<p className="rounded-xl bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-900 dark:text-amber-200">Preparación privada. Configurá profesionales y horarios; no se admiten pacientes, citas ni datos clínicos reales.</p>}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Resumen de agenda">
               {[
                 {label:'Solicitudes pendientes',value:requestCounts?.pending,action:()=>{changeRequestFilter('pending');setAgendaView('requests')}},
                 {label:'Confirmadas hoy',value:requestCounts?.today,action:()=>{changeRequestFilter('confirmed');setRequestsToday(true);setAgendaView('requests')}},
                 {label:'Profesionales activos',value:staff.ready?professionals.filter(p=>p.isActive).length:undefined,action:()=>setAgendaView('staff')},
                 {label:'Bloqueos registrados',value:blocks.ready?reservedSlots.length:undefined,action:()=>setAgendaView('blocks')},
-              ].map(item=><button type="button" key={item.label} onClick={item.action} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-left dark:border-slate-700 dark:bg-slate-900">
+              ].filter((_,index)=>store.store_type!=='salud'||index>=2).map(item=><button type="button" key={item.label} onClick={item.action} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-left dark:border-slate-700 dark:bg-slate-900">
                 <span className="block text-xs text-slate-600 dark:text-slate-300">{item.label}</span><strong className="block text-xl font-extrabold mt-1">{item.value ?? '—'}</strong>
               </button>)}
             </div>
             <nav aria-label="Vistas de agenda" className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-900">
-              {([{id:'requests',label:'Solicitudes',Icon:UserCheck},{id:'daily',label:'Agenda diaria',Icon:Calendar},{id:'staff',label:'Profesionales y horarios',Icon:User},{id:'blocks',label:'Bloqueos',Icon:Lock}] as const).map(({id,label,Icon})=>
+              {([{id:'requests',label:'Solicitudes',Icon:UserCheck},{id:'daily',label:'Agenda diaria',Icon:Calendar},{id:'staff',label:'Profesionales y horarios',Icon:User},{id:'blocks',label:'Bloqueos',Icon:Lock}] as const).filter(({id})=>store.store_type!=='salud'||id==='staff'||id==='blocks').map(({id,label,Icon})=>
                 <button key={id} type="button" aria-pressed={agendaView===id} onClick={()=>setAgendaView(id)}
                   className={'flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs sm:text-sm font-semibold text-center '+(agendaView===id?'bg-blue-600 text-white':'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800')}>
                   <Icon className="size-4 shrink-0" aria-hidden/>{label}

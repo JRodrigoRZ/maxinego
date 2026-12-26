@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const db=new PGlite();
+const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const lab='87ca8cfb-2597-4cd3-9bd2-b75530c2ca12',other=id(1),health=id(2),owner=id(3);
+const query=async q=>(await db.query(q)).rows;
+const as=async(role,q)=>db.transaction(async tx=>{await tx.exec('SET LOCAL ROLE '+role);return (await tx.query(q)).rows});
+const run=async(name,f)=>{await f();console.log('OK',name)};
+const denied=f=>assert.rejects(f,e=>e.code==='42501');
+await db.exec(`
+create role anon;create role authenticated;create role service_role;
+create schema maxinego_internal;
+grant usage on schema maxinego_internal to authenticated,service_role;
+create function maxinego_internal.is_tenant_admin(t uuid) returns boolean language sql as $$select t='${health}'::uuid OR t='${other}'::uuid$$;
+create type public.store_type as enum ('general','restaurante','moda','servicios','billar','salud');
+create table public.stores(id uuid primary key,store_type public.store_type,status text not null,plan_id text not null);
+create table public.appointments(id uuid primary key,tenant_id uuid references stores(id),status text);
+create table public.categories(id uuid primary key,tenant_id uuid);
+create table public.products(id uuid primary key,tenant_id uuid,category_id uuid,name text,description text,price numeric,is_available boolean,image_url text,status text,attributes jsonb,updated_at timestamptz default now());
+create table public.professionals(id uuid primary key,tenant_id uuid,service_ids uuid[],updated_at timestamptz default now(),is_active boolean default true);
+grant select,insert,update on stores,appointments,products,professionals,categories to authenticated,service_role;
+create function maxinego_internal.guard_salud_store_type_pilot() returns trigger language plpgsql as $$begin if NEW.store_type='salud' then raise exception 'pilot' using errcode='42501';end if;return NEW;end$$;
+create trigger stores_guard_salud_type_pilot before insert or update of store_type on stores for each row execute function maxinego_internal.guard_salud_store_type_pilot();
+insert into stores values ('${lab}','servicios','inactivo','free'),('${other}','servicios','activo','basic');
+insert into appointments values ('${id(50)}','${other}','confirmed');
+`);
+const baseline=await query('select * from stores order by id'),appointments=await query('select * from appointments');
+const file=new URL('../supabase/migrations/20261226063210_salud_rubro_alta_privada.sql',import.meta.url);
+await db.exec('BEGIN;'+readFileSync(file,'utf8')+'COMMIT;');
+await run('migration preserves existing stores and appointments',async()=>{assert.deepEqual(await query('select * from stores order by id'),baseline);assert.deepEqual(await query('select * from appointments'),appointments)});
+await run('only service-role private Basic/Pro creation, no public or free',async()=>{
+ for(const [role,status,plan] of [['authenticated','inactivo','basic'],['service_role','activo','basic'],['service_role','prueba','pro'],['service_role','inactivo','free']])await denied(as(role,`insert into stores values ('${health}','salud','${status}','${plan}')`));
+ await as('service_role',`insert into stores values ('${health}','salud','inactivo','pro')`);
+});
+await run('publication and conversions fail even elevated',async()=>{
+ for(const value of ['activo','prueba']) await denied(as('service_role',`update stores set status='${value}' where id='${health}'`));
+ await denied(as('service_role',`update stores set store_type='servicios' where id='${health}'`));
+ await denied(as('service_role',`update stores set store_type='salud' where id='${other}'`));
+ await as('service_role',`update stores set status='suspendido' where id='${health}'`);
+ await as('service_role',`update stores set status='inactivo' where id='${health}'`);
+});
+await run('commercial appointments blocked for new health tenant, ordinary appointments unaffected',async()=>{
+ for(const role of ['authenticated','service_role'])await denied(as(role,`insert into appointments values ('${id(51)}','${health}','pending')`));
+ await denied(as('service_role',`update appointments set tenant_id='${health}' where id='${id(50)}'`));
+ await as('service_role',`insert into appointments values ('${id(52)}','${other}','pending')`);
+});
+await run('private clinical trigger function not directly executable',async()=>{for(const role of ['anon','authenticated','service_role'])assert.equal((await query(`select has_function_privilege('${role}','maxinego_internal.guard_salud_commercial_appointment()','execute') allowed`))[0].allowed,false)});
+await run('private catalog assignment works in health and original service type, scoped to same tenant',async()=>{
+ const prof=id(40),product=id(41);
+ await db.exec(`insert into professionals(id,tenant_id,service_ids) values('${prof}','${health}','{}')`);
+ const version=(await query(`select updated_at from professionals where id='${prof}'`))[0].updated_at.toISOString();
+ const data=JSON.stringify({id:product,tenant_id:health,name:'Consulta ficticia',status:'activo',is_available:true,price:100,attributes:{is_service:true,duration_minutes:30}});
+ const changes=JSON.stringify([{id:prof,updated_at:version,assigned:true}]);
+ await as('authenticated',`select public.save_service_assignments('${data}'::jsonb,null,'${changes}'::jsonb)`);
+ assert.deepEqual((await query(`select service_ids from professionals where id='${prof}'`))[0].service_ids,[product]);
+ const prof2=id(42),product2=id(43);
+ await db.exec(`insert into professionals(id,tenant_id,service_ids) values ('${prof2}','${other}','{}')`);
+ const version2=(await query(`select updated_at from professionals where id='${prof2}'`))[0].updated_at.toISOString();
+ const changes2=JSON.stringify([{id:prof2,updated_at:version2,assigned:true}]);
+ const cross=JSON.stringify({id:product2,tenant_id:health,name:'Prueba aislada',status:'activo',is_available:true,price:100,attributes:{is_service:true}});
+ await assert.rejects(as('authenticated',`select public.save_service_assignments('${cross}'::jsonb,null,'${changes2}'::jsonb)`),/ASSIGNMENT_CHANGED/);
+ const normal=JSON.stringify({id:product2,tenant_id:other,name:'Servicio normal',status:'activo',is_available:true,price:100,attributes:{is_service:true}});
+ await as('authenticated',`select public.save_service_assignments('${normal}'::jsonb,null,'${changes2}'::jsonb)`);
+ assert.deepEqual((await query(`select service_ids from professionals where id='${prof2}'`))[0].service_ids,[product2]);
+ assert.equal((await query(`select count(*)::int n from appointments where tenant_id='${health}'`))[0].n,0);
+});
+console.log('6 SQL checks passed');await db.close();

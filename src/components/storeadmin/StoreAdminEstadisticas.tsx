@@ -76,6 +76,7 @@ const consultedLabels: Record<StoreType,string> = {
   restaurante: 'Platillos y productos más consultados',
   servicios: 'Servicios y productos más consultados',
   billar: 'Productos más consultados',
+  salud: 'Consultas y productos más consultados',
 };
 
 export function StatisticsReport({ stats, storeType = 'general', orderBreakdown, appointmentBreakdown }: {
@@ -158,7 +159,7 @@ const StoreReport: React.FC<{ store: Store }> = ({ store }) => {
           getOrderBreakdown(store.id, data, signal)
             .then(value => { if (!signal.aborted) setOrders(value); })
             .catch(() => { if (!signal.aborted) setOrders('error'); }),
-          store.store_type === 'servicios' || data.appointments > 0
+          (store.store_type === 'servicios' || store.store_type === 'salud') || data.appointments > 0
             ? getAppointmentBreakdown(store.id, data, signal)
               .then(value => { if (!signal.aborted) setAppointments(value); })
               .catch(() => { if (!signal.aborted) setAppointments('error'); })

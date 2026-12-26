@@ -112,7 +112,7 @@ export default async function handler(req: any, res: any) {
     // 6. Verificar que la tienda existe en public.stores
     const { data: existingStore, error: findError } = await supabase
       .from('stores')
-      .select('id, name, slug, status')
+      .select('id, name, slug, status, store_type')
       .eq('id', cleanStoreId)
       .maybeSingle();
 
@@ -132,6 +132,10 @@ export default async function handler(req: any, res: any) {
         success: false,
         error: `Comercio con id "${cleanStoreId}" no encontrado en public.stores.`
       });
+    }
+
+    if (existingStore.store_type === 'salud' && ['activo','prueba'].includes(newStatus)) {
+      return res.status(403).json({success:false,error:'Salud permanece en preparación privada; publicación y citas reales requieren una validación posterior.'});
     }
 
     // 7. Ejecutar ÚNICAMENTE la actualización de status y updated_at

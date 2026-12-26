@@ -293,7 +293,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
   const currentStore = store;
   const planInfo = getStorePlan(currentStore);
-  const hasAgenda = currentStore.store_type === 'servicios';
+  const hasAgenda = currentStore.store_type === 'servicios' || currentStore.store_type === 'salud';
   const catalogLabel = adminCatalogLabel(currentStore.store_type);
   const canReport = user?.profile === 'store_admin' && user.tenantId === currentStore.id && user.storeRole === 'admin';
 
@@ -328,7 +328,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
     ...(canViewBillar&&currentStore.store_type==='billar' ? [{id:'billar' as StoreAdminTab,label:'Sala y reservas',icon:CircleDot,isActive:activeTab==='billar',onClick:()=>{setActiveTab('billar');setMobileMenuOpen(false);}}] : []),
     ...(hasAgenda ? [{
       id: 'catalogo_config_especifica' as StoreAdminTab,
-      label: 'Agenda',
+      label: currentStore.store_type==='salud'?'Configurar agenda':'Agenda',
       icon: CalendarClock,
       isActive: activeTab === 'catalogo_config_especifica',
       onClick: () => { setActiveTab('catalogo_config_especifica'); setMobileMenuOpen(false); },
@@ -564,7 +564,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               className="max-sm:!px-2 max-sm:[&>span]:hidden"
             />
 
-            {currentStore.slug && (
+            {currentStore.slug && currentStore.store_type!=='salud' && (
               <button
                 type="button"
                 onClick={() => navigate(`/tienda/${currentStore.slug}`)}
@@ -637,7 +637,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
           {isCatalogoGroup && (
             <nav aria-label="Opciones del catálogo" className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 p-2 rounded-xl bg-white dark:bg-[#101B32] border border-[#DEE7F2] dark:border-[#263653]">
               {([
-                { id: 'catalogo_productos', label: hasAgenda ? 'Servicios y productos' : catalogLabel, Icon: Package },
+                { id: 'catalogo_productos', label: hasAgenda ? (currentStore.store_type==='salud'?'Consultas y productos':'Servicios y productos') : catalogLabel, Icon: Package },
                 { id: 'catalogo_categorias', label: 'Categorías', Icon: Layers },
                 ...(!hasAgenda ? [{ id: 'catalogo_config_especifica', label: 'Ajustes del catálogo', Icon: Sparkles }] : []),
               ] as { id: StoreAdminTab; label: string; Icon: typeof Package }[]).map(({ id, label, Icon }) => (

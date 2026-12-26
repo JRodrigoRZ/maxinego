@@ -253,9 +253,13 @@ export default async function handler(req: any, res: any) {
     const targetStatus = body.status ?? 'inactivo';
 
     if (!['activo', 'inactivo', 'prueba', 'suspendido'].includes(targetStatus) ||
-        !['general', 'restaurante', 'moda', 'servicios', 'billar'].includes(targetStoreType) ||
+        !['general', 'restaurante', 'moda', 'servicios', 'billar', 'salud'].includes(targetStoreType) ||
         !['free', 'basic', 'pro'].includes(targetPlanId)) {
       return res.status(400).json({ success: false, error: 'Rubro, plan o estado comercial inválido.' });
+    }
+
+    if (targetStoreType === 'salud' && (targetStatus !== 'inactivo' || !['basic','pro'].includes(targetPlanId))) {
+      return res.status(400).json({ success: false, error: 'Salud solo admite alta privada Basic o Pro; la publicación aún no está habilitada.' });
     }
 
     if (!targetStoreName || typeof targetOwnerName !== 'string' || !targetOwnerName.trim()) {
