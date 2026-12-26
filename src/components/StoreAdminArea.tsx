@@ -30,6 +30,7 @@ import {
   Stethoscope,
   Megaphone,
   MessageCircle,
+  Link2,
 } from 'lucide-react';
 import { StorePicker } from './StorePicker';
 import { StoreSession, useAuth } from '../context/AuthContext';
@@ -61,6 +62,7 @@ import { canViewSalud } from '../lib/saludAgenda';
 import { canViewCustomerDirectory } from '../lib/customerDirectory';
 import {fetchCrmPilotAvailability} from '../lib/crmPilotControl';
 import {fetchConversaAvailability} from '../lib/conversaPilot';
+import {fetchConnectAvailability} from '../lib/connectPilot';
 import { MODULE_LAB_ID, NO_STORE_MODULES, fetchStoreModules, type StoreModules } from '../lib/storeModules';
 import { StoreAdminPromociones } from './storeadmin/StoreAdminPromociones';
 import { StoreAdminEstadisticas } from './storeadmin/StoreAdminEstadisticas';
@@ -77,6 +79,7 @@ const StoreAdminReferidosLive = React.lazy(() => import('./storeadmin/StoreAdmin
 const StoreAdminSalud = React.lazy(() => import('./storeadmin/StoreAdminSalud').then(m => ({default:m.StoreAdminSalud})));
 const StoreAdminBillar = React.lazy(() => import('./storeadmin/StoreAdminBillar').then(m => ({default:m.StoreAdminBillar})));
 const StoreAdminConversa = React.lazy(() => import('./storeadmin/StoreAdminConversa').then(m => ({default:m.StoreAdminConversa})));
+const StoreAdminConnect=React.lazy(()=>import('./storeadmin/StoreAdminConnect').then(m=>({default:m.StoreAdminConnect})));
 const StoreAdminCrmMarketing = React.lazy(() => import('./storeadmin/StoreAdminCrmMarketing').then(m => ({default:m.StoreAdminCrmMarketing})));
 const StoreAdminFideliza = React.lazy(() => import('./storeadmin/StoreAdminFideliza').then(m => ({default:m.StoreAdminFideliza})));
 
@@ -154,6 +157,14 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
     if(activeTenantId!==MODULE_LAB_ID||!user?.id){setConversaAvailability(null);return;}
     const tenant=activeTenantId,uid=user.id;let req:AbortController|undefined;
     const refresh=()=>{req?.abort();const c=new AbortController();req=c;fetchConversaAvailability(tenant,c.signal).then(enabled=>{if(!c.signal.aborted)setConversaAvailability({tenant,user:uid,enabled})}).catch(()=>{if(!c.signal.aborted)setConversaAvailability(null)})};
+    refresh();window.addEventListener('focus',refresh);const interval=window.setInterval(refresh,30000);
+    return()=>{req?.abort();window.removeEventListener('focus',refresh);window.clearInterval(interval)};
+  },[activeTenantId,user?.id]);
+  const [connectAvailability,setConnectAvailability]=useState<{tenant:string;user:string;enabled:boolean}|null>(null);
+  useEffect(()=>{
+    if(activeTenantId!==MODULE_LAB_ID||!user?.id){setConnectAvailability(null);return;}
+    const tenant=activeTenantId,uid=user.id;let req:AbortController|undefined;
+    const refresh=()=>{req?.abort();const c=new AbortController();req=c;fetchConnectAvailability(tenant,c.signal).then(enabled=>{if(!c.signal.aborted)setConnectAvailability({tenant,user:uid,enabled})}).catch(()=>{if(!c.signal.aborted)setConnectAvailability(null)})};
     refresh();window.addEventListener('focus',refresh);const interval=window.setInterval(refresh,30000);
     return()=>{req?.abort();window.removeEventListener('focus',refresh);window.clearInterval(interval)};
   },[activeTenantId,user?.id]);
@@ -293,6 +304,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   const canViewFideliza=canViewCustomers&&modules.fideliza;
   const canViewCrm=canViewCustomers&&isLab&&crmAvailability?.tenant===currentStore.id&&crmAvailability?.user===user?.id&&crmAvailability?.enabled===true;
   const canViewConversa=isLab&&mayManageModules&&conversaAvailability?.tenant===currentStore.id&&conversaAvailability?.user===user?.id&&conversaAvailability?.enabled===true;
+  const canViewConnect=isLab&&mayManageModules&&connectAvailability?.tenant===currentStore.id&&connectAvailability?.user===user?.id&&connectAvailability?.enabled===true;
   const canViewBillar=mayManageModules&&modules.billar;
   const canViewHealth=canViewSalud(user,currentStore);
   const canViewReferidos=mayManageModules&&modules.referidos;
@@ -362,6 +374,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
     ...(canViewHealth ? [{id:'salud' as StoreAdminTab,label:'Salud (piloto)',icon:Stethoscope,isActive:activeTab==='salud',onClick:()=>{setActiveTab('salud');setMobileMenuOpen(false);}}] : []),
     ...(canViewReferidos ? [{id: 'referidos' as StoreAdminTab,label:'Mis referidos',icon:Share2,isActive:activeTab==='referidos',onClick:()=>{setActiveTab('referidos');setMobileMenuOpen(false);}}] : []),
     ...(canViewConversa ? [{id:'conversa' as StoreAdminTab,label:'Conversa (piloto)',icon:MessageCircle,isActive:activeTab==='conversa',onClick:()=>{setActiveTab('conversa');setMobileMenuOpen(false);}}] : []),
+    ...(canViewConnect ? [{id:'connect' as StoreAdminTab,label:'Connect (piloto)',icon:Link2,isActive:activeTab==='connect',onClick:()=>{setActiveTab('connect');setMobileMenuOpen(false);}}] : []),
     ...(canViewCrm ? [{id: 'crm' as StoreAdminTab,label:'CRM y Marketing',icon:Megaphone,isActive:activeTab==='crm',onClick:()=>{setActiveTab('crm');setMobileMenuOpen(false);}}] : []),
     ...(canViewFideliza ? [{id: 'fideliza' as StoreAdminTab,label:'Fideliza',icon:Gift,isActive:activeTab==='fideliza',onClick:()=>{setActiveTab('fideliza');setMobileMenuOpen(false);}}] : []),
     {
@@ -667,6 +680,8 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
               {activeTab === 'clientes' && canViewCustomers && user && <React.Fragment key={user.id + ':' + currentStore.id}><StoreAdminClientes store={currentStore} userId={user.id} fidelizaEnabled={canViewFideliza} /></React.Fragment>}
 
+              {activeTab === 'connect' && !canViewConnect && <p role="status" className="p-6 text-slate-500">Connect no disponible o acceso pendiente de verificar.</p>}
+              {activeTab === 'connect' && canViewConnect && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Connect…</p>}><StoreAdminConnect key={user.id+':'+currentStore.id} tenantId={currentStore.id} userId={user.id}/></React.Suspense>}
               {activeTab === 'conversa' && !canViewConversa && <p role="status" className="p-6 text-slate-500">Conversa no disponible o acceso pendiente de verificar.</p>}
               {activeTab === 'conversa' && canViewConversa && user && <React.Suspense fallback={<p role="status" className="p-6 text-center">Cargando Conversa…</p>}><StoreAdminConversa key={user.id+':'+currentStore.id} tenantId={currentStore.id} userId={user.id}/></React.Suspense>}
               {activeTab === 'crm' && !canViewCrm && <p role="status" className="p-6 text-slate-500">CRM pausado o acceso pendiente de verificar.</p>}

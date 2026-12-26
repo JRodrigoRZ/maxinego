@@ -237,6 +237,7 @@ export type SuperAdminSection =
   | 'referidos'
   | 'crm'
   | 'conversa'
+  | 'connect'
   | 'actividad'
   | 'configuracion';
 
@@ -336,6 +337,7 @@ export type StoreAdminTab =
   | 'clientes'
   | 'crm'
   | 'conversa'
+  | 'connect'
   | 'fideliza'
   | 'billar'
   | 'salud'
