@@ -47,7 +47,7 @@ await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/202612261913
 const access=(actor,w,op,uid=null,revision=null,role='authenticated',aal='aal2',session=sid)=>as(role,actor,session,aal,`SELECT public.modular_workspace_access_admin('${w}','${op}',${uid?"'"+uid+"'":"null"},${revision?"'"+revision+"'":"null"},'M1C-PILOTO-SIN-TIENDA') AS value`).then(x=>x[0].value);
 const mine=(actor,session,role='authenticated',aal='aal1')=>as(role,actor,session,aal,'SELECT public.modular_my_workspace() AS value').then(x=>x[0].value);
 
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226193000_modular_fideliza_m1d.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226193510_modular_fideliza_m1d.sql',import.meta.url),'utf8')+'COMMIT;');
 let checks=0;async function test(name,fn){await fn();checks++;console.log('OK',name)}
 let w=await create(a,'Piloto M1B Fideliza'),w2=await create(b,'Piloto M1B CRM');
 w=await mutation(w,'assign',{module:'fideliza',assigned:true});w=await mutation(w,'configure');
