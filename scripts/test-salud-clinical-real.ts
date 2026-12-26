@@ -78,3 +78,13 @@ test('the professional review has no records and starts without approval',async(
  assert.match(html,/disabled=""[^>]*>Registrar mi aprobación clínica/);
  assert.doesNotMatch(html,/Registrar paciente|Nueva consulta/);
 });
+
+test('locked verified Tirce preview exposes demo tools, no real inputs or patient data',async()=>{
+ const React=await import('react'),{renderToStaticMarkup}=await import('react-dom/server');
+ const {TirceClinicalPreview}=await import('../src/components/storeadmin/TirceClinicalPreview');
+ const html=renderToStaticMarkup(React.createElement(TirceClinicalPreview,{status:{locked:true,clinical_reviewed:true,privacy_reviewed:true,recovery_reviewed:false}}));
+ for(const label of ['Panel clínico','Vista previa protegida','Agenda','Pacientes','Expedientes','Consultas','Copias y derivaciones','Revisión clínica: confirmada','Recuperación: pendiente','Ver agenda pública real'])assert.match(html,new RegExp(label));
+ assert.doesNotMatch(html,/<input|<textarea| type="password"|Paciente real/);
+ const unknown=renderToStaticMarkup(React.createElement(TirceClinicalPreview,{status:null}));
+ assert.match(unknown,/Revisión clínica: sin consultar/);
+});

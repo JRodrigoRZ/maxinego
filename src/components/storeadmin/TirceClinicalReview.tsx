@@ -15,6 +15,6 @@ export function TirceClinicalReview({busy,onApprove,onExit}:{busy:boolean;onAppr
  </ul>
  <label className="flex gap-2 text-sm"><input type="checkbox" checked={review} onChange={e=>setReview(e.target.checked)}/>Soy la profesional responsable y confirmo que revisé y aprobé este protocolo, la información al paciente y las obligaciones aplicables con el asesor correspondiente.</label>
  <button className="min-h-11 bg-blue-600 text-white rounded-lg px-3 py-2 w-full disabled:opacity-50" disabled={busy||!review} onClick={onApprove}>Registrar mi aprobación clínica</button>
- <button className="min-h-11 rounded-lg border px-3 w-full" disabled={busy} onClick={onExit}>Salir sin aprobar</button>
+ <button className="min-h-11 rounded-lg border px-3 w-full" disabled={busy} onClick={onExit}>Ver panel de demostración sin aprobar</button>
  </section>
 }

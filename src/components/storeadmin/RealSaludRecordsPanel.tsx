@@ -2,7 +2,8 @@ import React,{useEffect,useRef,useState} from 'react';
 import {LockKeyhole,ShieldCheck,Stethoscope} from 'lucide-react';
 import {createClinicalRealClient} from '../../lib/supabase';
 import {tirceClinicalOnboarding,TIRCE_CLINICAL_CENTRE} from '../../lib/tirceClinicalOnboarding';
-import {tirceClinicalRelease} from '../../lib/tirceClinicalRelease';
+import {tirceClinicalRelease,type ReleaseStatus} from '../../lib/tirceClinicalRelease';
+import {TirceClinicalPreview} from './TirceClinicalPreview';
 import {TirceClinicalReview} from './TirceClinicalReview';
 import {mfaQrImage} from '../superadmin/SuperAdminMfa';
 import {clinicalSpecialties,emptyBody,parseRealProfile,realClinicalCall,type RealClinicalClient,type RealProfile,type Patient,type StaffDirectory,type RecordView,type Consultation,type Body,type RealClinicalAction,type SnapshotEntry,type Referral,type CopyStatus,type Intake} from '../../lib/saludClinicalReal';
@@ -78,23 +79,24 @@ export function ClinicalOnboardingComplete(){
 
 export function RealSaludRecordsPanel({centreId}:{centreId:string}){
  const [client]=useState(createClinicalRealClient),[profile,setProfile]=useState<RealProfile|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[factor,setFactor]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
- const [onboarding,setOnboarding]=useState(false),[enrolling,setEnrolling]=useState(false),[qr,setQr]=useState(''),[validated,setValidated]=useState(false),[reviewPending,setReviewPending]=useState(false);
+ const [onboarding,setOnboarding]=useState(false),[enrolling,setEnrolling]=useState(false),[qr,setQr]=useState(''),[reviewPending,setReviewPending]=useState(false),[preview,setPreview]=useState(false),[previewStatus,setPreviewStatus]=useState<ReleaseStatus|null>(null);
  const alive=useRef(true),lock=useRef(false),epoch=useRef(0);
- const exit=()=>{epoch.current++;setProfile(null);setFactor('');setPassword('');setCode('');setQr('');setOnboarding(false);setEnrolling(false);setReviewPending(false);void client.auth.signOut({scope:'local'})};
+ const exit=()=>{epoch.current++;setProfile(null);setFactor('');setPassword('');setCode('');setQr('');setOnboarding(false);setEnrolling(false);setReviewPending(false);setPreview(false);setPreviewStatus(null);void client.auth.signOut({scope:'local'})};
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;epoch.current++;void client.auth.signOut({scope:'local'})}},[client]);
- async function run(task:(token:number)=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setNotice('');setValidated(false);const token=epoch.current;try{await task(token)}catch{if(alive.current&&epoch.current===token){exit();setNotice('Acceso clínico no habilitado o cuenta/código no verificados. Contactá al responsable del centro.')}}finally{lock.current=false;if(alive.current)setBusy(false)}}
+ async function run(task:(token:number)=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setNotice('');const token=epoch.current;try{await task(token)}catch{if(alive.current&&epoch.current===token){exit();setNotice('Acceso clínico no habilitado o cuenta/código no verificados. Contactá al responsable del centro.')}}finally{lock.current=false;if(alive.current)setBusy(false)}}
+ const showPreview=(status:ReleaseStatus|null)=>{exit();setPreviewStatus(status);setPreview(true)};
  async function authorize(token:number){
  if(onboarding){
  const result=await tirceClinicalOnboarding(client,centreId,'verify');
  if(!result.assigned||!result.verified||!result.locked)throw Error('Validación no confirmada');
- let review=false;
- try{const status=await tirceClinicalRelease(client,centreId,'clinical_read');review=status.locked&&!status.clinical_reviewed}catch{/* older deployment: only show onboarding confirmation */}
- if(alive.current&&epoch.current===token){if(review){setReviewPending(true);setFactor('');setCode('');setQr('')}else{exit();setValidated(true)}}
+ let status:ReleaseStatus|null=null;
+ try{status=await tirceClinicalRelease(client,centreId,'clinical_read')}catch{/* no claim about review state if unavailable */}
+ if(alive.current&&epoch.current===token){if(status?.locked&&!status.clinical_reviewed){setPreviewStatus(status);setReviewPending(true);setFactor('');setCode('');setQr('')}else{showPreview(status)}}
  return;
  }
  const p=parseRealProfile(await realClinicalCall(client,centreId,'profile'));if(alive.current&&epoch.current===token){setProfile(p);setCode('');setFactor('')}}
- if(reviewPending)return <TirceClinicalReview busy={busy} onExit={()=>{exit();setValidated(true)}} onApprove={()=>void run(async token=>{const status=await tirceClinicalRelease(client,centreId,'clinical_review');if(!status.locked||!status.clinical_reviewed||!status.privacy_reviewed)throw Error('Revisión no confirmada');if(alive.current&&epoch.current===token){exit();setValidated(true)}})}/>;
- if(validated)return <ClinicalOnboardingComplete/>;
+ if(reviewPending)return <TirceClinicalReview busy={busy} onExit={()=>showPreview(previewStatus)} onApprove={()=>void run(async token=>{const status=await tirceClinicalRelease(client,centreId,'clinical_review');if(!status.locked||!status.clinical_reviewed||!status.privacy_reviewed)throw Error('Revisión no confirmada');if(alive.current&&epoch.current===token)showPreview(status)})}/>;
+ if(preview)return <TirceClinicalPreview status={previewStatus}/>;
  if(profile)return <RealClinicalWorkspace client={client} centreId={centreId} profile={profile} onExit={exit}/>;
  return <section className={card+' max-w-lg mx-auto space-y-4'}><LockKeyhole className="size-8 text-blue-500"/><h1 className="text-2xl font-extrabold">Salud · Acceso clínico</h1><p className={muted}>Exclusivo para cuentas clínicas individuales autorizadas por el centro. El acceso comercial no habilita expedientes.</p>{notice&&<p role="alert" className="text-sm text-rose-600">{notice}</p>}
  {!factor&&!enrolling?<form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(async token=>{
