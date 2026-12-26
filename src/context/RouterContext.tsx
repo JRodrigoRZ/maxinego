@@ -115,13 +115,14 @@ function getInitialPath(): string {
 }
 
 export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, profile, isLoading } = useAuth();
+  const { user, profile, isLoading,recoveryStatus } = useAuth();
   const [currentPath, setCurrentPath] = useState<string>(() => {
     return getInitialPath();
   });
 
   // Parsear la ruta actual en base a path y contexto de seguridad del usuario
   const parseRoute = useCallback((path: string): AppRoute => {
+    if(recoveryStatus!=='idle')return {type:'login'};
     let effectivePath = path || '/';
     if (effectivePath.includes('#')) {
       effectivePath = effectivePath.substring(effectivePath.indexOf('#') + 1);
@@ -248,7 +249,7 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     return { type: 'home' };
-  }, [user, profile, isLoading]);
+  }, [user, profile, isLoading,recoveryStatus]);
 
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() => parseRoute(currentPath));
 

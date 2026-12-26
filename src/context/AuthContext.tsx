@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase,passwordRecovery } from '../lib/supabase';
+import {PASSWORD_RECOVERY_REDIRECT,type RecoveryStatus} from '../lib/passwordRecovery';
 import { AuthenticatedUser, MaxinegoProfile } from '../types';
 import { resolveUserProfile, selectStore } from '../lib/multiTenantService';
 
@@ -11,14 +12,16 @@ interface AuthContextType {
   isLoading: boolean;
   error: string | null;
   isPasswordRecovery: boolean;
+  recoveryStatus: RecoveryStatus;
   setIsPasswordRecovery: (isRecovery: boolean) => void;
   signInWithPassword: (
     email: string,
     password: string
   ) => Promise<{ success: boolean; error?: string; user?: AuthenticatedUser }>;
   updatePassword: (
-    newPassword: string
+    newPassword: string, recoveryOnly?: boolean
   ) => Promise<{ success: boolean; error?: string }>;
+  cancelPasswordRecovery: () => Promise<void>;
   resetPasswordForEmail: (
     email: string
   ) => Promise<{ success: boolean; error?: string }>;
@@ -33,15 +36,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return (
-        window.location.hash.includes('type=recovery') ||
-        window.location.search.includes('type=recovery')
-      );
-    }
-    return false;
-  });
+  const [recoveryStatus,setRecoveryStatus]=useState<RecoveryStatus>(passwordRecovery.getStatus);
+  const isPasswordRecovery=recoveryStatus==='verified';
+  useEffect(()=>{const unsub=passwordRecovery.subscribe(()=>setRecoveryStatus(passwordRecovery.getStatus()));setRecoveryStatus(passwordRecovery.getStatus());return unsub},[]);
+  const setIsPasswordRecovery=(value:boolean)=>{if(!value)passwordRecovery.clear()};
+
 
   // Inicialización de sesión
   useEffect(() => {
@@ -58,14 +57,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           localStorage.removeItem(SESSION_STORAGE_KEY);
         } catch {}
-
-        if (
-          typeof window !== 'undefined' &&
-          (window.location.hash.includes('type=recovery') ||
-            window.location.search.includes('type=recovery'))
-        ) {
-          setIsPasswordRecovery(true);
-        }
 
         // Verificar sesión activa legítima exclusivamente desde Supabase Auth
         const { data, error: sessionError } = await supabase.auth.getSession();
@@ -106,12 +97,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!mounted || !['PASSWORD_RECOVERY', 'SIGNED_IN', 'SIGNED_OUT'].includes(event)) return;
         const current = ++version;
         clearTimeout(pending);
-        if (event === 'PASSWORD_RECOVERY') setIsPasswordRecovery(true);
         if (event === 'SIGNED_OUT' || !session?.user) {
           verifiedAccountId = null;
           setUser(null);
           setIsLoading(false);
-          setIsPasswordRecovery(false);
+          passwordRecovery.clear();
           try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch {}
           return;
         }
@@ -150,6 +140,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Iniciar sesión con email y contraseña mediante Supabase Auth
   const signInWithPassword = async (email: string, password: string) => {
+    passwordRecovery.clear();
     setIsLoading(true);
     setError(null);
 
@@ -195,9 +186,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Actualizar contraseña del usuario autenticado mediante Supabase Auth
   const updatePassword = async (
-    newPassword: string
+    newPassword: string, recoveryOnly=false
   ): Promise<{ success: boolean; error?: string }> => {
     try {
+      if(recoveryOnly){const {data,error}=await supabase.auth.getSession(); if(error||!passwordRecovery.isVerifiedFor(data.session))return {success:false,error:'El enlace de recuperación no es válido. Solicita uno nuevo.'};}
       const { error: updateError } = await supabase.auth.updateUser({
         password: newPassword,
       });
@@ -206,7 +198,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: false, error: updateError.message };
       }
 
-      setIsPasswordRecovery(false);
+      passwordRecovery.clear();
       return { success: true };
     } catch (err: unknown) {
       const message =
@@ -221,11 +213,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ): Promise<{ success: boolean; error?: string }> => {
     try {
       const cleanEmail = email.trim().toLowerCase();
-      const origin =
-        typeof window !== 'undefined' && window.location.origin
-          ? window.location.origin
-          : 'https://maxinego.app';
-      const redirectTo = `${origin}/#/login`;
+      const redirectTo=PASSWORD_RECOVERY_REDIRECT;
 
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo,
@@ -241,6 +229,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         err instanceof Error ? err.message : 'Error inesperado al solicitar restablecimiento';
       return { success: false, error: message };
     }
+  };
+
+  const cancelPasswordRecovery=async()=>{
+    const {data}=await supabase.auth.getSession();
+    if(passwordRecovery.isVerifiedFor(data.session))await supabase.auth.signOut({scope:'local'});
+    passwordRecovery.clear();
+    if(typeof window!=='undefined')window.history.replaceState(null,'','/login');
   };
 
   // Selector rápido de perfiles (solo permite limpiar sesión o cerrar acceso; no inyecta identidades ficticias)
@@ -282,7 +277,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         error,
         isPasswordRecovery,
+        recoveryStatus,
         setIsPasswordRecovery,
+        cancelPasswordRecovery,
         signInWithPassword,
         updatePassword,
         resetPasswordForEmail,

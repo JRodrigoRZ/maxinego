@@ -8,6 +8,8 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
+import {startRecoveryTracker} from './passwordRecovery';
+const recoveryLocation=typeof window==='undefined'||!window.location?null:{pathname:window.location.pathname,search:window.location.search,hash:window.location.hash};
 
 const metaEnv =
   typeof import.meta !== 'undefined' && import.meta.env
@@ -33,8 +35,10 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
+    flowType: 'implicit',
   },
 });
+export const passwordRecovery=startRecoveryTracker(supabase,recoveryLocation);
 
 /**
  * Función de diagnóstico no destructiva para verificar conectividad con Supabase Maxinego

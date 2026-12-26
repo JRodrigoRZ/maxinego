@@ -81,7 +81,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
     isLoading,
     error,
     isPasswordRecovery,
+    recoveryStatus,
     setIsPasswordRecovery,
+    cancelPasswordRecovery,
     signInWithPassword,
     updatePassword,
     resetPasswordForEmail,
@@ -91,16 +93,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
   const { navigate } = useRouter();
 
   // Modo actual de la vista
-  const [mode, setMode] = useState<LoginMode>(() => {
-    if (typeof window !== 'undefined') {
-      const hash = window.location.hash || '';
-      const search = window.location.search || '';
-      if (hash.includes('type=recovery') || search.includes('type=recovery')) {
-        return 'reset_password';
-      }
-    }
-    return 'login';
-  });
+  const [mode,setMode]=useState<LoginMode>(isPasswordRecovery?'reset_password':'login');
 
   // Campos de inicio de sesión
   const [email, setEmail] = useState('');
@@ -127,32 +120,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
   const [linkExpiredError, setLinkExpiredError] = useState<string | null>(null);
 
 
-  // Sincronizar modo con el evento PASSWORD_RECOVERY de Supabase Auth
-  useEffect(() => {
-    if (isPasswordRecovery) {
-      setMode('reset_password');
-    }
-  }, [isPasswordRecovery]);
-
-  // Detectar enlaces expirados o parámetros en la URL
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const hash = window.location.hash || '';
-      const search = window.location.search || '';
-      if (hash.includes('type=recovery') || search.includes('type=recovery')) {
-        setMode('reset_password');
-      }
-      if (
-        hash.includes('error_code=otp_expired') ||
-        hash.includes('otp_expired') ||
-        (hash.includes('error=access_denied') && hash.includes('type=recovery'))
-      ) {
-        setLinkExpiredError(
-          'El enlace de recuperación es inválido o ha expirado. Por favor solicita uno nuevo.'
-        );
-      }
-    }
-  }, []);
+  // Only a verified Supabase recovery session permits changing the password.
+  useEffect(()=>{
+    if(recoveryStatus==='verified'){setLinkExpiredError(null);setMode('reset_password')}
+    else if(recoveryStatus==='invalid'){setMode('login');setLinkExpiredError('El enlace de recuperación es inválido o ha expirado. Solicita uno nuevo.')}
+  },[recoveryStatus]);
 
   // Inicializar contador de bloqueo persistente contra recarga (SEC-14A-01)
   const [lockSecondsRemaining, setLockSecondsRemaining] = useState<number>(() => {
@@ -330,7 +302,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
 
     setIsSubmittingReset(true);
     try {
-      const res = await updatePassword(newPassword);
+      const res = await updatePassword(newPassword,true);
       if (res.success) {
         setNewPassword('');
         setConfirmPassword('');
@@ -340,7 +312,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
 
         if (typeof window !== 'undefined') {
           try {
-            window.history.replaceState(null, '', window.location.pathname + '#/login');
+            window.history.replaceState(null, '', '/login');
           } catch {}
         }
 
@@ -364,6 +336,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
       setIsSubmittingReset(false);
     }
   };
+
+  if(recoveryStatus==='checking')return <div role="status" className="py-12 text-center">Verificando enlace de recuperación…</div>;
 
   return (
     <div className="relative w-full min-h-[calc(100vh-80px)] flex flex-col justify-center items-center py-8 sm:py-12 lg:py-16 px-4 overflow-hidden">
@@ -690,7 +664,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
       <div className="w-full max-w-lg mx-auto relative z-10 space-y-6">
         
         {/* RESUMEN DE SESIÓN SI YA ESTÁ AUTENTICADO */}
-        {user && mode === 'login' && !isPasswordRecovery && (
+        {user && mode === 'login' && recoveryStatus==='idle' && (
           <div className="rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/90 p-5 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all">
             <div className="flex items-center gap-3.5">
               <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/60 flex items-center justify-center font-bold shrink-0">
@@ -750,7 +724,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
           <div className="relative rounded-3xl bg-white/95 dark:bg-[#0b1222]/95 backdrop-blur-2xl border border-slate-200/90 dark:border-slate-800/90 p-6 sm:p-9 shadow-2xl shadow-blue-900/10 dark:shadow-black/60 transition-all">
             
             {/* VISTA 1: Definir Nueva Contraseña */}
-            {mode === 'reset_password' && (
+            {mode === 'reset_password' && isPasswordRecovery && (
               <div>
                 <div className="flex items-center gap-3.5 mb-6">
                   <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 shrink-0 shadow-xs">
@@ -859,10 +833,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
                 <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
                   <button
                     type="button"
-                    onClick={() => {
-                      setMode('login');
-                      setIsPasswordRecovery(false);
-                    }}
+                    onClick={()=>{void cancelPasswordRecovery().finally(()=>setMode('login'))}}
                     className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
@@ -1048,6 +1019,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ redirectPath }) => {
                     <button
                       type="button"
                       onClick={() => {
+                        setIsPasswordRecovery(false);
+                        window.history.replaceState(null,'','/login');
                         setMode('forgot_password');
                         setLinkExpiredError(null);
                       }}
