@@ -1,4 +1,5 @@
 import React from 'react';
+import {SuperAdminMfa} from './SuperAdminMfa';
 import {
   Settings,
   ShieldCheck,
@@ -26,6 +27,8 @@ export const SuperAdminSettings: React.FC = () => {
           Parámetros globales y directivas de funcionamiento del ecosistema MAXINEGO.
         </p>
       </div>
+
+      <SuperAdminMfa />
 
       {/* Grid de Parámetros Globales */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
