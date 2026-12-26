@@ -56,7 +56,7 @@ await db.exec('CREATE TRIGGER guard_salud_commercial_appointment BEFORE INSERT O
 await db.exec(old.slice(old.indexOf('CREATE OR REPLACE FUNCTION maxinego_internal.module_enabled'),old.indexOf('CREATE OR REPLACE FUNCTION maxinego_internal.set_store_module')));
 await db.exec(old.slice(old.indexOf('CREATE OR REPLACE FUNCTION maxinego_internal.set_store_module')));
 const beforeStores=await q('select * from stores order by id'),beforeAppointments=await q('select * from appointments order by id'),beforeModules=await q('select * from maxinego_internal.store_module_entitlements order by tenant_id,module');
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226082902_tirce_salud_transition_guard.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226083926_tirce_salud_transition_guard.sql',import.meta.url),'utf8')+'COMMIT;');
 let checks=0;async function check(n,f){await f();checks++;console.log('OK',n)}
 const confirm='TIRCE-SALUD-CONFIRMADO-1';
 await check('migration only prepares control; no business, appointment or module changed',async()=>{assert.deepEqual(await q('select * from stores order by id'),beforeStores);assert.deepEqual(await q('select * from appointments order by id'),beforeAppointments);assert.deepEqual(await q('select * from maxinego_internal.store_module_entitlements order by tenant_id,module'),beforeModules);assert.equal((await q('select count(*)::int n from maxinego_internal.tirce_salud_transition'))[0].n,0);});
