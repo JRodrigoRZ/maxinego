@@ -3,6 +3,7 @@ import {Layers,LockKeyhole,LogOut,RefreshCw} from 'lucide-react';
 import {useAuth} from '../context/AuthContext';
 import {useRouter} from '../context/RouterContext';
 import {readMyWorkspace,WORKSPACE_MODULES,type Workspace} from '../lib/modularWorkspace';
+import {ModularCommunicationsPanel} from './ModularCommunicationsPanel';
 import {ModularFidelizaPanel} from './ModularFidelizaPanel';
 import {MaxiNegoLogo} from './common/MaxiNegoLogo';
 export function ModularPilotContent({workspace:w}:{workspace:Workspace}){
@@ -23,6 +24,7 @@ export function ModularWorkspacePanel(){
  const verified=result?.owner===user?.id?result:null;
  return <div className="mx-auto max-w-5xl space-y-5">
   <nav className="flex items-center justify-between gap-2"><MaxiNegoLogo className="h-8 w-auto"/><div className="flex gap-2"><button className="min-h-11 rounded-lg border px-3" onClick={()=>setRefresh(x=>x+1)} aria-label="Actualizar acceso"><RefreshCw className="size-4"/></button><button className="min-h-11 rounded-lg border px-3 inline-flex items-center gap-1" onClick={async()=>{await signOut();navigate('/login?redirect=/mis-modulos')}}><LogOut className="size-4"/>Salir</button></div></nav>
-  {verified?.workspace?<><ModularPilotContent workspace={verified.workspace}/>{verified.workspace.clientes_included&&<ModularFidelizaPanel key={verified.workspace.id+':'+verified.workspace.revision} workspace={verified.workspace.id}/>}</>:<div className="rounded-2xl border bg-white dark:bg-slate-900 p-6"><LockKeyhole className="size-7 text-blue-600"/><h1 className="mt-3 font-bold text-xl">{!verified?'Verificando acceso privado…':verified.error?'No se pudo verificar el acceso':'No tenés un espacio disponible'}</h1><p className="mt-2 text-sm">{!verified?'Consultando permisos actuales.':'Si tu espacio fue suspendido o modificado, el acceso requiere nueva revisión de SuperAdmin.'}</p></div>}
+  {verified?.workspace?<><ModularPilotContent workspace={verified.workspace}/>{verified.workspace.clientes_included&&<ModularFidelizaPanel key={verified.workspace.id+':'+verified.workspace.revision} workspace={verified.workspace.id}/>}
+  {verified.workspace.assigned.some(m=>['crm','conversa','connect'].includes(m))&&<ModularCommunicationsPanel key={verified.workspace.id+':comm:'+verified.workspace.revision} workspace={verified.workspace.id}/>}</>:<div className="rounded-2xl border bg-white dark:bg-slate-900 p-6"><LockKeyhole className="size-7 text-blue-600"/><h1 className="mt-3 font-bold text-xl">{!verified?'Verificando acceso privado…':verified.error?'No se pudo verificar el acceso':'No tenés un espacio disponible'}</h1><p className="mt-2 text-sm">{!verified?'Consultando permisos actuales.':'Si tu espacio fue suspendido o modificado, el acceso requiere nueva revisión de SuperAdmin.'}</p></div>}
  </div>;
 }

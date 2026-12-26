@@ -1,0 +1,10 @@
+# MaxiNego M1E · CRM, Conversa y Connect sin tienda
+Se mantienen los derechos modulares independientes. CRM utiliza los perfiles ficticios de Clientes M1D; no copia ni importa contactos de tiendas. Conversa sin CRM crea destinatarios numerados de ejemplo, sin teléfono, correo o nombre. Connect solo permite preparar/pausar una conexión simulada, sin token, número de WhatsApp, WABA o credenciales.
+
+- CRM: vincular cliente M1D, asignar segmento, registrar consentimiento simulado y preparar borrador de campaña. Quitar consentimiento no elimina la auditoría ni convierte datos de simulación en consentimiento real.
+- Conversa: tres plantillas de ejemplo (marketing, utilidad, autenticación), no autorizadas por Meta. Borradores sin conexión; cola y simulación de entrega/lectura/fallo únicamente con derechos Conversa + Connect y conexión de ejemplo activa, además de CRM si la campaña se originó ahí. Un destinatario sin consentimiento se excluye. Restricción única campaña-destinatario, pausa/reanudación y exclusión de pendientes tras baja. Bandeja ficticia, respuesta simulada dentro de 24 h, opt-out preservado.
+- Connect: checklist, pausa, conexión de prueba exclusivamente. No se inicia Meta Embedded Signup ni se instalan webhooks. Falta NIT/verificación empresarial y revisión de permisos/plantillas antes de una conexión real; Google permanece fuera del alcance.
+
+Seis tablas privadas, RLS y acceso directo revocado a roles ordinarios; registros ligados a workspace con claves compuestas. Roles se comprueban en backend para toda acción; suspensión, retiro de derechos y revocación detienen acceso. El libro de auditoría es inmutable; la respuesta del RPC declara simulación y cero mensajes reales. Sin llamadas externas ni cambios en tiendas existentes. Disponible desde Mis módulos y prueba privada de SuperAdmin con AAL2.
+
+M1F: cerrar asignaciones comerciales, referencias independientes, ciclos de vigencia, suspensión y condiciones de cobro sin modificar los planes vigentes. Se requiere autorización adicional antes de activar clientes, pagos, o mensajería reales.
