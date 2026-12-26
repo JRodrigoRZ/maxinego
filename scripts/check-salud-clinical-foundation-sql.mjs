@@ -108,7 +108,7 @@ await db.exec(`ALTER TABLE auth.users ADD COLUMN email text; ALTER TABLE auth.us
  UPDATE auth.users SET email='clinica@example.invalid',email_confirmed_at=now() WHERE id='${soloDoctor}';
  UPDATE auth.users SET email='comercial@example.invalid',email_confirmed_at=now() WHERE id='${owner}';
  UPDATE auth.users SET email='sin-verificar@example.invalid' WHERE id='${secondDoctor}';`);
-await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226092200_tirce_clinical_onboarding.sql',import.meta.url),'utf8')+'COMMIT;');
+await db.exec('BEGIN;'+readFileSync(new URL('../supabase/migrations/20261226092536_tirce_clinical_onboarding.sql',import.meta.url),'utf8')+'COMMIT;');
 const onboard=(actor,centre,op,aal='aal2',sid=id(190),email=null,confirmation=null,role='authenticated')=>as(role,actor,sid,aal,
  `select public.tirce_clinical_onboarding('${centre}','${op}',${email?"'"+email+"'":'null'},${confirmation?"'"+confirmation+"'":'null'}) value`).then(x=>x[0].value);
 const soloCall=(op,p=null,input={})=>realRpc(soloDoctor,soloCentre,p,op,input,soloSid);
