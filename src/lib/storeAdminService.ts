@@ -3568,7 +3568,7 @@ export function saveStoreAppointments(
 }
 
 export async function fetchStoreAppointments(
-  tenantId: string, signal?: AbortSignal
+  tenantId: string, signal?: AbortSignal, persist=true
 ): Promise<AppointmentRequest[]> {
   const data = await readAgendaRows(tenantId, 'appointments', signal);
   const items: AppointmentRequest[] = data.map((row) => ({
@@ -3589,14 +3589,18 @@ export async function fetchStoreAppointments(
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
-  if (!signal?.aborted) saveStoreAppointments(tenantId, items);
+  if (persist&&!signal?.aborted) saveStoreAppointments(tenantId, items);
   return items;
 }
+
+// Salud: nunca persistir datos de contacto ni citas en almacenamiento del dispositivo.
+export const noCachedHealthAppointments=(_tenantId:string):AppointmentRequest[]=>[];
+export const fetchHealthAppointments=(tenantId:string,signal?:AbortSignal)=>fetchStoreAppointments(tenantId,signal,false);
 
 export async function createStoreAppointment(
   tenantId: string,
   apptInput: Partial<AppointmentRequest>,
-  buyerId?: string
+  buyerId?: string, healthConsentVersion?: 'SALUD-AGENDA-1'
 ): Promise<{ success: boolean; appointment?: AppointmentRequest; error?: string; limitReached?: boolean; refreshDirectory?: boolean }> {
   try {
     // 1. Intentar creación atómica server-side (protección de concurrencia y validación central)
@@ -3620,7 +3624,7 @@ export async function createStoreAppointment(
     if (!headers) return { success: false, error: 'Tu sesión cambió. Inicia sesión antes de confirmar la cita.' };
     const res = await fetch('/api/appointments/create-appointment', {
       method: 'POST', headers,
-      body: JSON.stringify({ ...payload, requiresAccount: !!buyerId }),
+      body: JSON.stringify({ ...payload, requiresAccount: !!buyerId, ...(healthConsentVersion?{healthConsentVersion}:{}) }),
     });
 
     const resData = await res.json().catch(() => null);
@@ -3640,7 +3644,7 @@ export async function createStoreAppointment(
     if (!created) return { success: false, error: UNVERIFIED_APPOINTMENT };
 
     // Las citas de cuenta se consultan con sesión. No copiarlas al historial del dispositivo.
-    if (buyerId) return { success: true, appointment: created };
+    if (buyerId || healthConsentVersion) return { success: true, appointment: created };
     const current = getStoreAppointments(tenantId);
     saveStoreAppointments(tenantId, [created, ...current.filter((a) => a.id !== created.id)]);
 
@@ -3653,7 +3657,7 @@ export async function createStoreAppointment(
 export async function updateAppointmentStatus(
   tenantId: string,
   appointmentId: string,
-  newStatus: 'confirmada' | 'rechazada' | 'pending' | 'confirmed' | 'rejected'
+  newStatus: 'confirmada' | 'rechazada' | 'pending' | 'confirmed' | 'rejected', persist=true
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const dbStatus =
@@ -3678,6 +3682,7 @@ export async function updateAppointmentStatus(
       return agendaFailure();
     }
 
+    if(!persist)return {success:true};
     const current = getStoreAppointments(tenantId);
     const updated = current.map((a) =>
       a.id === appointmentId

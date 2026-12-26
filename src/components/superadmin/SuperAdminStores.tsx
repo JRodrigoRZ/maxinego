@@ -36,6 +36,7 @@ import {
   deactivateStore,
   suspendStore,
 } from '../../lib/superadminService';
+import {SuperAdminSaludRelease} from './SuperAdminSaludRelease';
 import { SuperAdminStoreModules } from './SuperAdminStoreModules';
 import { CreateStoreWizard } from './CreateStoreWizard';
 import { ConfirmStoreActivation } from './ConfirmStoreActivation';
@@ -63,7 +64,7 @@ const typeLabels: Record<StoreType, string> = {
   servicios: 'Servicios Profesionales',
   general: 'Comercio General',
   billar: 'Billar',
-  salud: 'Salud (preparación privada)',
+  salud: 'Salud',
 };
 
 const typeIcons: Record<StoreType, React.ElementType> = {
@@ -134,6 +135,7 @@ export const SuperAdminStores: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<string>('todos');
 
   // Modales y estados de interacción
+  const [healthRelease,setHealthRelease]=useState<{id:string;enabled:boolean}|null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedStore = stores.find(store => store.id === selectedId);
   const activity = metrics.activity.storesSynced ? selectedStore?.activity : null;
@@ -223,7 +225,7 @@ export const SuperAdminStores: React.FC = () => {
     retry();
   };
 
-  const requestActivation = (store: SuperAdminStoreRecord) => { if (store.store_type==='salud') {showToast('Salud permanece en preparación privada.', 'warning');return;} setActivationError(''); setActivatingStore(store); };
+  const requestActivation = (store: SuperAdminStoreRecord) => { if (store.store_type==='salud'&&!(healthRelease?.id===store.id&&healthRelease.enabled)) {showToast('Autorizá primero la agenda real de Salud.', 'warning');return;} setActivationError(''); setActivatingStore(store); };
 
   // Manejo de Activación (Canónico Supabase)
   const handleActivate = async (store: SuperAdminStoreRecord) => {
@@ -671,7 +673,7 @@ export const SuperAdminStores: React.FC = () => {
                     </span>
                   </div>
                   <span className="text-xs text-slate-400 font-mono">
-                    {selectedStore.store_type==='salud'?'Enlace reservado (no publicado)':'Slug público: /tienda/'+selectedStore.slug}
+                    {selectedStore.store_type==='salud'&&selectedStore.status!=='activo'?'Enlace reservado (no publicado)':'Slug público: /tienda/'+selectedStore.slug}
                   </span>
                 </div>
               </div>
@@ -859,7 +861,7 @@ export const SuperAdminStores: React.FC = () => {
               </div>
             </div>
 
-            <SuperAdminStoreModules key={selectedStore.id} store={selectedStore}/>
+            {selectedStore.store_type==='salud'?<SuperAdminSaludRelease key={selectedStore.id} store={selectedStore} onState={(id,enabled)=>setHealthRelease({id,enabled})}/>:<SuperAdminStoreModules key={selectedStore.id} store={selectedStore}/>}
 
             {/* Barra de Acciones de Ciclo de Vida dentro del Detalle */}
             <div className="pt-4 border-t border-slate-800 space-y-3">
@@ -869,7 +871,7 @@ export const SuperAdminStores: React.FC = () => {
 
               <div className="flex flex-wrap items-center gap-2">
                 {/* Abrir Tienda Pública (si está operativa) */}
-                {selectedStore.slug && selectedStore.store_type!=='salud' && (
+                {selectedStore.slug && (selectedStore.store_type!=='salud'||selectedStore.status==='activo') && (
                   <button
                     onClick={() => {
                       setSelectedId(null);
@@ -896,8 +898,8 @@ export const SuperAdminStores: React.FC = () => {
                 </button>
 
                 {/* Activar */}
-                {selectedStore.store_type === 'salud' && <span className="text-xs text-amber-300">Publicación pendiente de validación</span>}
-                {selectedStore.status !== 'activo' && selectedStore.store_type !== 'salud' && (
+                {selectedStore.store_type === 'salud' && !(healthRelease?.id===selectedStore.id&&healthRelease.enabled)&& <span className="text-xs text-amber-300">Publicación pendiente de validación</span>}
+                {selectedStore.status !== 'activo' && (selectedStore.store_type !== 'salud'||(healthRelease?.id===selectedStore.id&&healthRelease.enabled)) && (
                   <button
                     disabled={isUpdatingStatus}
                     onClick={() => requestActivation(selectedStore)}

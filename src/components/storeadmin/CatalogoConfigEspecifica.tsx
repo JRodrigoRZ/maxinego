@@ -2,6 +2,7 @@ import { isFutureSlot, validBookingDate, validBookingTime } from '../../lib/book
 import { CatalogNotice, useCatalogList } from '../CatalogRead';
 import { staffForService } from '../../lib/serviceAssignments';
 import { productPricing } from '../../lib/productPricing';
+import {healthConfirmationWhatsApp} from '../../lib/appointmentWhatsApp';
 import { appointmentEmail } from '../../lib/appointmentReceipt';
 import React, { useState, useEffect } from 'react';
 import { useBookingClock } from '../../lib/useBookingClock';
@@ -66,6 +67,7 @@ import {
   deleteStoreAppointmentBlock,
   getStoreAppointments,
   fetchStoreAppointments,
+  noCachedHealthAppointments, fetchHealthAppointments,
   updateAppointmentStatus,
   getStoreProducts,
   fetchStoreProducts,
@@ -75,13 +77,16 @@ import {
 
 interface CatalogoConfigEspecificaProps {
   store: Store;
+  healthAgendaAccess?: boolean;
 }
 
-export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> = ({ store }) => (
-  <CatalogoPorComercio key={store.id + '/' + store.store_type} store={store} />
+export const CatalogoConfigEspecifica: React.FC<CatalogoConfigEspecificaProps> = ({ store,healthAgendaAccess=false }) => (
+  <CatalogoPorComercio key={store.id + '/' + store.store_type+'/'+healthAgendaAccess} store={store} healthAgendaAccess={healthAgendaAccess} />
 );
 
-const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store }) => {
+const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store,healthAgendaAccess=false }) => {
+  const health=store.store_type==='salud';
+  const healthPrivate=health&&!healthAgendaAccess;
   const [notification, setNotification] = useState<{ message: string; error: boolean } | null>(null);
   const showNotification = (message: string, error = false) => setNotification({ message, error });
   useEffect(() => {
@@ -110,12 +115,12 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
   const services = catalog.items.filter(p => p.attributes?.is_service !== false);
   const staff = useAgendaList(agendaId, getStoreProfessionals, fetchAgendaProfessionals);
   const blocks = useAgendaList(agendaId, getStoreReservedTimeSlots, fetchStoreAppointmentBlocks);
-  const requests = useAgendaList(agendaId, getStoreAppointments, fetchStoreAppointments);
+  const requests = useAgendaList(agendaId, health?noCachedHealthAppointments:getStoreAppointments, health?fetchHealthAppointments:fetchStoreAppointments);
   const { items: professionals, setItems: setProfessionals } = staff;
   const { items: reservedSlots, setItems: setReservedSlots } = blocks;
   const { items: appointments, setItems: setAppointments } = requests;
   const agendaReady = staff.ready && blocks.ready && requests.ready;
-  const [agendaView,setAgendaView] = useState<AgendaView>(store.store_type==='salud'?'staff':'requests');
+  const [agendaView,setAgendaView] = useState<AgendaView>(healthPrivate?'staff':'requests');
   const [requestFilter,setRequestFilter] = useState<AppointmentFilter>('pending');
   const [requestLimit,setRequestLimit] = useState(12);
   const [requestsToday,setRequestsToday] = useState(false);
@@ -425,7 +430,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
     newStatus: 'confirmed' | 'rejected'
   ) => {
     if (!requests.ready || (newStatus === 'confirmed' && !agendaReady)) return;
-    const res = await saveAgenda(() => updateAppointmentStatus(store.id, id, newStatus));
+    const res = await saveAgenda(() => updateAppointmentStatus(store.id, id, newStatus,!health));
     if (!res.success) {
       showNotification(res.error || 'No se pudo actualizar la agenda.', true);
       return;
@@ -533,19 +538,19 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
       {(store.store_type === 'servicios' || store.store_type === 'salud') && (
         <fieldset disabled={savingAgenda} aria-busy={savingAgenda} className="min-w-0 space-y-6">
           <div className="space-y-3">
-            {store.store_type==='salud'&&<p className="rounded-xl bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-900 dark:text-amber-200">Preparación privada. Configurá profesionales y horarios; no se admiten pacientes, citas ni datos clínicos reales.</p>}
+            {health&&<p className="rounded-xl bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-900 dark:text-amber-200">{healthPrivate?'Preparación privada o cuenta de configuración. No se admiten pacientes ni datos clínicos.':'Agenda administrativa real. No registres diagnósticos, notas clínicas ni expedientes.'}</p>}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Resumen de agenda">
               {[
                 {label:'Solicitudes pendientes',value:requestCounts?.pending,action:()=>{changeRequestFilter('pending');setAgendaView('requests')}},
                 {label:'Confirmadas hoy',value:requestCounts?.today,action:()=>{changeRequestFilter('confirmed');setRequestsToday(true);setAgendaView('requests')}},
                 {label:'Profesionales activos',value:staff.ready?professionals.filter(p=>p.isActive).length:undefined,action:()=>setAgendaView('staff')},
                 {label:'Bloqueos registrados',value:blocks.ready?reservedSlots.length:undefined,action:()=>setAgendaView('blocks')},
-              ].filter((_,index)=>store.store_type!=='salud'||index>=2).map(item=><button type="button" key={item.label} onClick={item.action} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-left dark:border-slate-700 dark:bg-slate-900">
+              ].filter((_,index)=>!healthPrivate||index>=2).map(item=><button type="button" key={item.label} onClick={item.action} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-left dark:border-slate-700 dark:bg-slate-900">
                 <span className="block text-xs text-slate-600 dark:text-slate-300">{item.label}</span><strong className="block text-xl font-extrabold mt-1">{item.value ?? '—'}</strong>
               </button>)}
             </div>
             <nav aria-label="Vistas de agenda" className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-900">
-              {([{id:'requests',label:'Solicitudes',Icon:UserCheck},{id:'daily',label:'Agenda diaria',Icon:Calendar},{id:'staff',label:'Profesionales y horarios',Icon:User},{id:'blocks',label:'Bloqueos',Icon:Lock}] as const).filter(({id})=>store.store_type!=='salud'||id==='staff'||id==='blocks').map(({id,label,Icon})=>
+              {([{id:'requests',label:'Solicitudes',Icon:UserCheck},{id:'daily',label:'Agenda diaria',Icon:Calendar},{id:'staff',label:'Profesionales y horarios',Icon:User},{id:'blocks',label:'Bloqueos',Icon:Lock}] as const).filter(({id})=>!healthPrivate||id==='staff'||id==='blocks').map(({id,label,Icon})=>
                 <button key={id} type="button" aria-pressed={agendaView===id} onClick={()=>setAgendaView(id)}
                   className={'flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs sm:text-sm font-semibold text-center '+(agendaView===id?'bg-blue-600 text-white':'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800')}>
                   <Icon className="size-4 shrink-0" aria-hidden/>{label}
@@ -645,7 +650,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                         </span>
                       </div>
 
-                      {apt.notes && (
+                      {!health && apt.notes && (
                         <details className="text-xs text-[#52627A] dark:text-slate-400">
                           <summary className="cursor-pointer font-semibold">Ver nota de la solicitud</summary>
                           <p className="mt-1 whitespace-pre-wrap break-words">{apt.notes}</p>
@@ -658,6 +663,7 @@ const CatalogoPorComercio: React.FC<CatalogoConfigEspecificaProps> = ({ store })
                       {staff.ready && apt.status!=='rejected' && apt.status!=='rechazada' && professionals.some(p=>p.id===apt.professionalId) && <button type="button"
                         className="min-h-11 rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-slate-700"
                         onClick={()=>{setCalendarProfId(apt.professionalId);setAgendaDate(apt.date);setOnlyOccupied(true);setAgendaView('daily')}}>Ver turno</button>}
+                      {health&&healthAgendaAccess&&healthConfirmationWhatsApp(apt.customerPhone,apt)&&<a className="min-h-11 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white" href={healthConfirmationWhatsApp(apt.customerPhone,apt)!} target="_blank" rel="noopener noreferrer">Avisar confirmación por WhatsApp</a>}
                       {!requests.ready ? (
                       <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Estado sin verificar</span>
                     ) : apt.status === 'pending' || apt.status === 'pendiente' ? (

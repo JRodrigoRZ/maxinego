@@ -31,7 +31,7 @@ async function listProfessionals(req: any, res: any, tenantId: string) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const store = await db.from('stores').select('id').eq('id', tenantId)
-      .eq('store_type', 'servicios').in('status', ['activo', 'prueba']).maybeSingle();
+      .in('store_type', ['servicios','salud']).in('status', ['activo', 'prueba']).maybeSingle();
     if (store.error) return unavailable();
     if (store.data?.id !== tenantId) return res.status(200).json({ success: true, professionals: [] });
 

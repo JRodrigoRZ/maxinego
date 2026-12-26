@@ -14,7 +14,7 @@ export function adminCatalogLabel(type: Store['store_type']) {
   return 'Productos';
 }
 
-type Props = { store: Store; onNavigateTab: (tab: StoreAdminTab) => void; showBillar?: boolean };
+type Props = { store: Store; onNavigateTab: (tab: StoreAdminTab) => void; showBillar?: boolean;healthAgendaAccess?:boolean };
 
 const panel = 'min-w-0 rounded-2xl border border-[#DEE7F2] bg-white p-3.5 dark:border-[#263653] dark:bg-[#101B32] sm:p-4';
 const meta = 'text-sm text-[#475569] dark:text-[#B8C6DA]';
@@ -61,7 +61,7 @@ function AgendaQueue({ tenantId, open }: { tenantId: string; open: () => void })
   </Queue>;
 }
 
-export const InicioResumen: React.FC<Props> = ({ store, onNavigateTab, showBillar }) => {
+export const InicioResumen: React.FC<Props> = ({ store, onNavigateTab, showBillar,healthAgendaAccess=false }) => {
   const { orders, isLoading, loadError, retry } = useStoreOrders(store.id);
   const hasAgenda = store.store_type === 'servicios' || store.store_type === 'salud';
   const showOrders = !hasAgenda || orders.length > 0 || !!loadError;
@@ -74,7 +74,7 @@ export const InicioResumen: React.FC<Props> = ({ store, onNavigateTab, showBilla
       <h2 id="admin-today-title" className="text-2xl font-extrabold tracking-tight sm:text-3xl">¿Qué tenés que atender hoy?</h2>
       <p className={meta}>Revisá tus pendientes sin recorrer todo el panel.</p>
     </section>
-    {store.store_type==='salud'&&<section className={panel}><h3 className="font-bold">Salud · preparación privada</h3><p className={meta}>Configurá el catálogo y profesionales. No ingreses pacientes ni datos clínicos: la agenda real y los expedientes aún no están habilitados.</p></section>}
+    {store.store_type==='salud'&&!healthAgendaAccess&&<section className={panel}><h3 className="font-bold">Salud · preparación privada</h3><p className={meta}>Configurá el catálogo y profesionales. No ingreses pacientes ni datos clínicos: la agenda real y los expedientes aún no están habilitados.</p></section>}
     {showBillar && store.store_type==='billar' && <section className={panel} aria-label="Gestión del billar">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h3 className="flex items-center gap-2 font-bold"><CircleDot className="size-4 text-emerald-500" aria-hidden="true"/>Sala y reservas</h3><p className={meta}>Mesas, partidas, consumos, cuentas y reportes.</p></div>
@@ -82,7 +82,7 @@ export const InicioResumen: React.FC<Props> = ({ store, onNavigateTab, showBilla
       </div>
     </section>}
     <div className={showOrders && hasAgenda ? 'grid gap-3 md:grid-cols-2' : 'grid gap-3'}>
-      {hasAgenda && store.store_type!=='salud' && <AgendaQueue tenantId={store.id} open={() => onNavigateTab('catalogo_config_especifica')} />}
+      {hasAgenda && (store.store_type!=='salud'||healthAgendaAccess) && <AgendaQueue tenantId={store.id} open={() => onNavigateTab('catalogo_config_especifica')} />}
       {store.store_type==='salud' && <section className={panel}><h3 className="font-bold">Profesionales y horarios</h3><p className={meta}>Prepará la agenda antes de habilitar solicitudes reales.</p><button className={mainAction} onClick={()=>onNavigateTab('catalogo_config_especifica')}>Configurar agenda</button></section>}
       {showOrders && <Queue label="Pedidos" button="Ver pedidos" open={() => onNavigateTab('pedidos')} kind="orders">
         {loadError ? <div className={meta}><p role="alert">No se pudieron consultar los pedidos.</p><button type="button" className="min-h-11 underline" onClick={retry}>Reintentar pedidos</button></div>

@@ -294,6 +294,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
   const currentStore = store;
   const planInfo = getStorePlan(currentStore);
   const hasAgenda = currentStore.store_type === 'servicios' || currentStore.store_type === 'salud';
+  const healthAgendaAccess=currentStore.store_type==='salud'&&currentStore.status==='activo'&&user?.profile==='store_admin'&&user?.tenantId===currentStore.id&&user?.storeRole==='admin';
   const catalogLabel = adminCatalogLabel(currentStore.store_type);
   const canReport = user?.profile === 'store_admin' && user.tenantId === currentStore.id && user.storeRole === 'admin';
 
@@ -328,7 +329,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
     ...(canViewBillar&&currentStore.store_type==='billar' ? [{id:'billar' as StoreAdminTab,label:'Sala y reservas',icon:CircleDot,isActive:activeTab==='billar',onClick:()=>{setActiveTab('billar');setMobileMenuOpen(false);}}] : []),
     ...(hasAgenda ? [{
       id: 'catalogo_config_especifica' as StoreAdminTab,
-      label: currentStore.store_type==='salud'?'Configurar agenda':'Agenda',
+      label: currentStore.store_type==='salud'&&!healthAgendaAccess?'Configurar agenda':'Agenda',
       icon: CalendarClock,
       isActive: activeTab === 'catalogo_config_especifica',
       onClick: () => { setActiveTab('catalogo_config_especifica'); setMobileMenuOpen(false); },
@@ -564,7 +565,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               className="max-sm:!px-2 max-sm:[&>span]:hidden"
             />
 
-            {currentStore.slug && currentStore.store_type!=='salud' && (
+            {currentStore.slug && (currentStore.store_type!=='salud'||currentStore.status==='activo') && (
               <button
                 type="button"
                 onClick={() => navigate(`/tienda/${currentStore.slug}`)}
@@ -653,7 +654,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
 
           {/* SUPERFICIE DE CONTENIDO ACTIVO */}
           {activeTab === 'inicio_resumen' ? (
-            <InicioResumen key={currentStore.id} store={currentStore} onNavigateTab={setActiveTab} showBillar={canViewBillar} />
+            <InicioResumen key={currentStore.id} store={currentStore} onNavigateTab={setActiveTab} showBillar={canViewBillar} healthAgendaAccess={healthAgendaAccess} />
           ) : (
             <div
               key={currentStore.id}
@@ -672,7 +673,7 @@ const StorePanel: React.FC<StoreAdminAreaProps> = ({
               {activeTab === 'catalogo_productos' && <CatalogoProductos store={currentStore} />}
               {activeTab === 'catalogo_categorias' && <CatalogoCategorias store={currentStore} />}
               {activeTab === 'catalogo_config_especifica' && (
-                <CatalogoConfigEspecifica store={currentStore} />
+                <CatalogoConfigEspecifica store={currentStore} healthAgendaAccess={healthAgendaAccess} />
               )}
 
               {/* PEDIDOS */}

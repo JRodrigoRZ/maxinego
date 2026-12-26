@@ -259,6 +259,7 @@ export default async function handler(req: any, res: any) {
       });
     }
 
+    if(store.store_type==='salud')return res.status(403).json({success:false,error:'Salud habilita únicamente agenda de citas; no compras.'});
     const validateOptions = () => checkoutError(body, store.payment_settings, store.scheduled_orders);
     const optionError = validateOptions();
     if (optionError) return res.status(400).json({ success: false, error: optionError });

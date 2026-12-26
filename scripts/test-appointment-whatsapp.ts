@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appointmentWhatsApp } from '../src/lib/appointmentWhatsApp';
+import { appointmentWhatsApp,healthConfirmationWhatsApp } from '../src/lib/appointmentWhatsApp';
 const saved = {
   id: '4f000000-0000-4000-8000-123456789abc',
   date: '2030-01-05',
@@ -27,4 +27,12 @@ test('no link for missing or malformed numbers or non-pending appointment', () =
   assert.equal(appointmentWhatsApp('', saved), null);
   assert.equal(appointmentWhatsApp('https://example.org', saved), null);
   assert.equal(appointmentWhatsApp('70012345', {...saved,status:'rejected'}), null);
+});
+
+test('Salud WhatsApp en ambas direcciones omite especialidad, profesional, paciente y notas',()=>{
+ const requestText=new URL(appointmentWhatsApp('+591 70012345',saved,true)!).searchParams.get('text')!;
+ assert.match(requestText,/56789ABC/);assert.doesNotMatch(requestText,/Profesional ficticio|CLINICO|PRIVAD|CLIENTE/);
+ const confirmText=new URL(healthConfirmationWhatsApp('+591 70012345',{...saved,status:'confirmed'})!).searchParams.get('text')!;
+ assert.match(confirmText,/confirmada.*10:30/);assert.doesNotMatch(confirmText,/Profesional ficticio|CLINICO|PRIVAD|CLIENTE/);
+ assert.equal(healthConfirmationWhatsApp('+591 70012345',saved),null);
 });

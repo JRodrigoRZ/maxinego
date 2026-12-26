@@ -126,7 +126,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     });
     return () => { cancelled = true; };
   }, [store]);
-  const showAgenteMax = !!store && (
+  const showAgenteMax = !!store && store.store_type!=='salud' && (
     canUseAgenteMaxPro(store) ||
     ((store.status === 'activo' || store.status === 'prueba') && legacyChatStoreId === store.id)
   );
@@ -146,7 +146,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   const catalog = useCatalogList(tenant, getCachedPublicProducts, fetchPublicProducts);
   const groups = useCatalogList(tenant, getCachedPublicCategories, fetchPublicCategories);
   const coupons = useCatalogList(tenant, getCachedPublicPromotions, fetchPublicActivePromotions, today);
-  const products = catalog.items;
+  const products = React.useMemo(()=>store?.store_type==='salud'?catalog.items.filter(p=>p.attributes?.is_service===true):catalog.items,[store?.store_type,catalog.items]);
   const categories = groups.items;
   const [professionals, setProfessionals] = useState<ProfessionalItem[]>([]);
   const [directoryState, setDirectoryState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -397,7 +397,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
   }, [tenant, today, promotions, coupons.status]);
 
   const publicTenant = !authLoading && !isLoading && !notFound && store && store.slug === slug.trim().toLowerCase()
-    && profile && appearance && shipping && scheduledOrders && !storeAccess(user, store.id) && user?.profile !== 'superadmin'
+    && store.store_type!=='salud' && profile && appearance && shipping && scheduledOrders && !storeAccess(user, store.id) && user?.profile !== 'superadmin'
     ? store.id : null;
   const viewedId = selectedProduct?.tenant_id === publicTenant ? selectedProduct?.id
     : isBookingOpen ? bookingServiceId : undefined;
@@ -414,7 +414,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
 
   // La misma agenda sirve para las dos vistas de Tirce y las demás tiendas de servicios.
   useEffect(() => {
-    if (store?.store_type !== 'servicios') return;
+    if (store?.store_type !== 'servicios' && store?.store_type !== 'salud') return;
     let mounted = true;
     setDirectoryState('loading');
     fetchPublicProfessionals(store.id).then(items => {
@@ -669,7 +669,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           />
         )}
         {isOrdersHistoryOpen && (
-          <CustomerOrdersModal initialTab={store.store_type === 'servicios' ? 'appointments' : 'orders'}
+          <CustomerOrdersModal initialTab={(store.store_type === 'servicios'||store.store_type==='salud') ? 'appointments' : 'orders'}
             tenantId={store.id}
             storeName={profile.name || store.name}
             storeWhatsapp={whatsapp}
@@ -685,7 +685,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
 
   const isRestaurant = store.store_type === 'restaurante';
   const isFashion = store.store_type === 'moda';
-  const isServices = store.store_type === 'servicios';
+  const isServices = (store.store_type === 'servicios'||store.store_type==='salud');
   const isRetail =
     store.store_type === 'retail' ||
     store.store_type === 'supermercado';
@@ -707,7 +707,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
     if (store.slug?.includes('andes') || store.store_type === 'retail' || store.store_type === 'supermercado') {
       return 'text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300';
     }
-    if (store.slug?.includes('spa') || store.store_type === 'servicios') {
+    if (store.slug?.includes('spa') || (store.store_type === 'servicios'||store.store_type==='salud')) {
       return 'text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300';
     }
     if (store.slug?.includes('milano') || store.store_type === 'moda') {
@@ -817,7 +817,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             <ThemeToggle />
 
             {/* 2. Acceso a pedidos / citas */}
-            <button
+            {store.store_type!=='salud'&&<button
               onClick={() => setIsOrdersHistoryOpen(true)}
               className={`text-xs font-semibold px-3 py-1.5 rounded-xl border transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs ${
                 isFashion
@@ -859,11 +859,11 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
                   {totalCustomerActivity}
                 </span>
               )}
-            </button>
+            </button>}
 
             {/* 3. Botón de Carrito / Canasta / Citas */}
             <button
-              onClick={() => setIsCartOpen(true)}
+              onClick={() => store.store_type==='salud'?handleRequestAppointment():setIsCartOpen(true)}
               id="public-store-cart-trigger"
               className={
                 isFashion
@@ -877,7 +877,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
               title={isServices ? "Ver citas seleccionadas" : "Ver canasta de compras"}
             >
               <ShoppingBag className="w-3.5 h-3.5" />
-              <span>{isServices ? 'Citas' : 'Canasta'}</span>
+              <span>{store.store_type==='salud'?'Reservar cita':isServices ? 'Citas' : 'Canasta'}</span>
               {totalCartCount > 0 && (
                 <span
                   className={
@@ -922,7 +922,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           schedule={schedule}
           cartCount={totalCartCount}
           onOpenCart={() => setIsCartOpen(true)}
-          onOpenOrders={() => setIsOrdersHistoryOpen(true)}
+          onOpenOrders={store.store_type==='salud'?undefined:()=>setIsOrdersHistoryOpen(true)}
           primaryColor={primaryColor}
           templateId={activeTemplateId}
           categories={categories}
@@ -995,7 +995,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
                   className="text-[11px] font-bold uppercase tracking-wider"
                   style={{ color: primaryColor }}
                 >
-                  {store.store_type === 'servicios'
+                  {(store.store_type === 'servicios'||store.store_type==='salud')
                     ? 'Nuestros Servicios'
                     : store.store_type === 'moda'
                     ? 'Catálogo & Colección'
@@ -1005,7 +1005,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-white">
-                {store.store_type === 'servicios'
+                {(store.store_type === 'servicios'||store.store_type==='salud')
                   ? 'Servicios & Sesiones Disponibles'
                   : store.store_type === 'moda'
                   ? 'Prendas & Colecciones'
@@ -1014,7 +1014,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
                   : 'Productos Disponibles'}
               </h2>
               <p className="text-xs text-stone-500 dark:text-stone-400 max-w-xl">
-                {store.store_type === 'servicios'
+                {(store.store_type === 'servicios'||store.store_type==='salud')
                   ? `Agenda tus sesiones en ${profile.name || store.name} con atención directa y personalizada.`
                   : `Explora y realiza tus pedidos en ${profile.name || store.name} con confirmación del comercio.`}
               </p>
@@ -1037,7 +1037,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
             onQuickAddToCart={handleQuickAddToCart}
             serviceStaff={directoryState === 'ready' ? professionals : undefined}
             onRequestAppointment={
-              store.store_type === 'servicios'
+              (store.store_type === 'servicios'||store.store_type==='salud')
                 ? (serviceId) => handleRequestAppointment(serviceId)
                 : undefined
             }
@@ -1262,7 +1262,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
           onOpenCart={() => setIsCartOpen(true)}
           serviceStaff={directoryState === 'ready' ? professionals : undefined}
           onRequestAppointment={
-            store.store_type === 'servicios'
+            (store.store_type === 'servicios'||store.store_type==='salud')
               ? (serviceId) => {
                   setSelectedProduct(null);
                   handleRequestAppointment(serviceId);
@@ -1332,6 +1332,7 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       {/* MODAL: SOLICITUD DE CITA (SERVICIOS) */}
       {isBookingOpen && store && profile && (
         <ServiceBookingModal
+          healthAgenda={store.store_type==='salud'}
           tenantId={store.id}
           storeName={store.name}
           storeWhatsapp={profile.whatsapp?.trim() || profile.phone || ''}
@@ -1357,8 +1358,8 @@ export const PublicStoreView: React.FC<PublicStoreViewProps> = ({ slug }) => {
       )}
 
       {/* MODAL: MIS PEDIDOS & CITAS */}
-      {isOrdersHistoryOpen && store && profile && (
-        <CustomerOrdersModal initialTab={store.store_type === 'servicios' ? 'appointments' : 'orders'}
+      {isOrdersHistoryOpen && store && store.store_type!=='salud' && profile && (
+        <CustomerOrdersModal initialTab={(store.store_type === 'servicios'||store.store_type==='salud') ? 'appointments' : 'orders'}
           tenantId={store.id}
           storeName={store.name}
           storeWhatsapp={profile.whatsapp?.trim() || profile.phone || ''}

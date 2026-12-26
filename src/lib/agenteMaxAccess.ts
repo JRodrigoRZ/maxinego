@@ -1,6 +1,6 @@
 import { normalizePlanId } from './storePlan.js';
 
-type ChatStore = { id: string; plan_id?: unknown; status?: string | null };
+type ChatStore = { id: string; store_type?: string|null; plan_id?: unknown; status?: string | null };
 
 // Frozen legacy snapshot at the approved transition. Store UUID fingerprints
 // keep this policy independent of editable dates, slugs and billing periods.
@@ -24,13 +24,14 @@ const LEGACY_STORE_FINGERPRINTS: ReadonlySet<string> = new Set([
 ]);
 
 export function canUseAgenteMaxPro(store: ChatStore): boolean {
-  return (store.status === 'activo' || store.status === 'prueba') && normalizePlanId(store.plan_id) === 'pro';
+  return store.store_type!=='salud' && (store.status === 'activo' || store.status === 'prueba') && normalizePlanId(store.plan_id) === 'pro';
 }
 
 export async function canUseAgenteMax(
   store: ChatStore,
   legacyFingerprints: ReadonlySet<string> = LEGACY_STORE_FINGERPRINTS,
 ): Promise<boolean> {
+  if (store.store_type==='salud') return false;
   if (canUseAgenteMaxPro(store)) return true;
   if (store.status !== 'activo' && store.status !== 'prueba') return false;
   const id = store.id.trim().toLowerCase();

@@ -45,6 +45,7 @@ interface ServiceBookingModalProps {
   preselectedServiceId?: string;
   onClose: () => void;
   primaryColor?: string;
+  healthAgenda?: boolean;
 }
 
 // SEC-14A-03: Rate Limiting y Protección contra Abuso en Solicitud de Citas
@@ -61,6 +62,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
   preselectedServiceId,
   onClose,
   primaryColor = '#10b981',
+  healthAgenda=false,
 }) => {
   const [selectedServiceId, setSelectedServiceId] = useState<string>(
     preselectedServiceId || services[0]?.id || ''
@@ -104,8 +106,9 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
   // Perfil guardado si existe
   const { user: buyer, isLoading: checkingBuyer } = useAuth();
   const [editingAccount, setEditingAccount] = useState(false);
-  const accountBusy = checkingBuyer || (editingAccount && !buyer);
-  const savedProfile = buyer || checkingBuyer ? null : getSavedCustomerProfile(tenantId);
+  const accountBusy = !healthAgenda && (checkingBuyer || (editingAccount && !buyer));
+  const [healthConsent,setHealthConsent]=useState(false);
+  const savedProfile = healthAgenda || buyer || checkingBuyer ? null : getSavedCustomerProfile(tenantId);
   const [customerName, setCustomerName] = useState(savedProfile?.name || '');
   const [customerPhone, setCustomerPhone] = useState(
     savedProfile?.whatsapp || savedProfile?.phone || ''
@@ -195,6 +198,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
     e.preventDefault();
     if (accountBusy || isSubmitting) return;
     setErrorMsg(null);
+    if(healthAgenda&&!healthConsent){setErrorMsg('Confirmá el uso de tus datos de contacto para coordinar la cita.');return;}
 
     // SEC-14A-03: Verificación de cooldown entre solicitudes de reserva
     const lastBookingTs = getBookingCooldownLastTs(tenantId);
@@ -267,12 +271,12 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
       professionalName: currentProfessional.name,
       customerName: trimmedName.slice(0, 100),
       customerPhone: trimmedPhone.slice(0, 25),
-      customerEmail: appointmentEmail(customerEmail).slice(0, 120),
+      customerEmail: healthAgenda?'':appointmentEmail(customerEmail).slice(0, 120),
       date: selectedDate,
       time: selectedTime,
       durationMinutes: serviceDuration,
-      notes: notes.trim().slice(0, 300),
-    }, buyer?.id);
+      notes: healthAgenda?'':notes.trim().slice(0, 300),
+    }, healthAgenda?undefined:buyer?.id,healthAgenda?'SALUD-AGENDA-1':undefined);
     setIsSubmitting(false);
 
     if (!result.success || !result.appointment) {
@@ -289,8 +293,8 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
     }
 
     // Guardar en pedidos/citas del cliente local
-    void recordTraffic(tenantId, undefined, result.appointment.id);
-    if (!buyer) recordCustomerAppointment(result.appointment);
+    if(!healthAgenda){void recordTraffic(tenantId, undefined, result.appointment.id);
+    if (!buyer) recordCustomerAppointment(result.appointment);}
 
     // SEC-14A-03: Registrar emisión para cooldown temporal (Maxinego)
     try {
@@ -303,7 +307,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
   };
 
   if (isSubmitted && submittedAppointment) {
-    const waUrl = appointmentWhatsApp(storeWhatsapp, submittedAppointment);
+    const waUrl = appointmentWhatsApp(storeWhatsapp, submittedAppointment,healthAgenda);
 
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-200">
@@ -435,7 +439,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
             </div>
           )}
 
-          <BuyerAccess onEditing={setEditingAccount} disabled={isSubmitting} />
+          {!healthAgenda&&<BuyerAccess onEditing={setEditingAccount} disabled={isSubmitting} />}
           <form id="service-booking-form" onSubmit={handleSubmit} className="space-y-4">
             {/* 1. SELECCIONAR SERVICIO */}
             <div className="space-y-1.5">
@@ -717,6 +721,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
                 </div>
               </div>
 
+              {!healthAgenda&&<>
               <div className="space-y-1">
                 <label htmlFor="booking-contact-email" className="text-[11px] text-stone-600 dark:text-stone-400">Correo de contacto (opcional)</label>
                 <input
@@ -743,7 +748,8 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
                   placeholder="Ej. Es mi primera sesión, prefiero presión moderada..."
                   className="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-stone-900 dark:text-white text-xs focus:outline-none resize-none focus:ring-1 focus:ring-stone-400"
                 />
-              </div>
+              </div></>}
+              {healthAgenda&&<label className="flex items-start gap-2 rounded-xl bg-stone-100 dark:bg-stone-800 p-3 text-xs"><input type="checkbox" checked={healthConsent} onChange={e=>setHealthConsent(e.target.checked)} className="mt-1 size-4 shrink-0"/><span>Acepto que mi nombre, teléfono y horario se usen únicamente para coordinar esta cita con el centro. No ingreses información médica. WhatsApp es opcional. <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Privacidad</a>.</span></label>}
             </div>
           </form>
         </div>
@@ -753,7 +759,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
           <button
             type="submit"
             form="service-booking-form"
-            disabled={accountBusy || !selectedSlotAvailable || bookingCooldownRemaining > 0 || isSubmitting}
+            disabled={(healthAgenda&&!healthConsent)||accountBusy || !selectedSlotAvailable || bookingCooldownRemaining > 0 || isSubmitting}
             className="w-full py-3 rounded-2xl text-white text-xs font-bold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:brightness-105 active:scale-98"
             style={{ backgroundColor: primaryColor }}
           >

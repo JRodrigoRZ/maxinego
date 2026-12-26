@@ -64,7 +64,7 @@ test('Agenda pública sin sesión ni acceso a datos reales', async t => {
     projections.push(q.select);
     if (table === 'stores') {
       if (q.select === 'id') {
-        assert.equal(q.store_type, 'eq.servicios');
+        assert.equal(q.store_type, q.id==='eq.'+tirce?'eq.servicios':'in.(servicios,salud)');
         assert.equal(q.status, 'in.(activo,prueba)');
       }
       return Response.json(mode === 'inactive' ? [] : [{ id: q.id.slice(3), status: 'activo' }]);
@@ -120,6 +120,8 @@ test('Agenda pública sin sesión ni acceso a datos reales', async t => {
     assert.match(html, /Especialista A/);
     assert.match(html, /Consultando horarios/);
     assert.doesNotMatch(html, /Seleccionar turno de las/);
+    const health = renderToStaticMarkup(createElement(AuthProvider,null,createElement(ServiceBookingModal,{...props,healthAgenda:true})));
+    assert.match(health,/únicamente para coordinar esta cita/);assert.doesNotMatch(health,/Notas o Requerimientos Especiales|booking-contact-email/);
     const failed = renderToStaticMarkup(createElement(AuthProvider, null, createElement(ServiceBookingModal, {
       ...props, directoryState: 'error', professionals: [],
     })));

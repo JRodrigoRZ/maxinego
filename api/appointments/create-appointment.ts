@@ -153,7 +153,7 @@ export default async function handler(req: any, res: any) {
     // 2. Validar que la tienda exista en public.stores y esté activa o en prueba
     const { data: storeData, error: storeErr } = await supabase
       .from('stores')
-      .select('id, name, status')
+      .select('id, name, status, store_type')
       .eq('id', tenantId)
       .maybeSingle();
 
@@ -170,6 +170,9 @@ export default async function handler(req: any, res: any) {
         error: 'El comercio no se encuentra habilitado para recibir citas.',
       });
     }
+
+    const health=storeData.store_type==='salud';
+    if (health && (storeData.status!=='activo' || buyer.id || body.healthConsentVersion!=='SALUD-AGENDA-1' || appointmentEmail(customerEmail)!=='' || (typeof notes==='string'&&notes.trim()!==''))) return res.status(400).json({success:false,error:'La agenda Salud solicita solo nombre, teléfono y consentimiento, sin cuenta ni información clínica.'});
 
     // 3. Validar que el servicio exista en public.products, pertenezca al tenant y obtener su duración canónica
     const { data: productData, error: prodErr } = await supabase
@@ -198,7 +201,7 @@ export default async function handler(req: any, res: any) {
     }
 
     const prodAttributes = productData.attributes || {};
-    if (prodAttributes.is_service === false) {
+    if (prodAttributes.is_service === false || (health && prodAttributes.is_service !== true)) {
       return res.status(400).json({
         success: false,
         error: 'El producto seleccionado no corresponde a un servicio agendable.',
@@ -278,7 +281,7 @@ export default async function handler(req: any, res: any) {
     // 7. PROTECCIÓN CONTRA DOBLE RESERVA Y CONCURRENCIA
     // La comprobación del turno y el alta se hacen en una sola transacción.
     const { data: atomicResult, error: atomicErr } = await supabase.rpc(
-      buyer.id ? 'create_buyer_appointment' : 'create_appointment_atomic',
+      health ? 'create_salud_agenda_appointment' : buyer.id ? 'create_buyer_appointment' : 'create_appointment_atomic',
       {
         ...(buyer.id ? { p_customer_id: buyer.id } : {}),
         p_id: appointmentId,
@@ -289,11 +292,11 @@ export default async function handler(req: any, res: any) {
         p_professional_name: profData.name,
         p_customer_name: trimmedCustName.slice(0, 150),
         p_customer_phone: trimmedCustPhone.slice(0, 50),
-        p_customer_email: cleanEmail,
+        ...(health?{}:{p_customer_email:cleanEmail}),
         p_date: date,
         p_start_time: actualStartTime,
         p_duration_minutes: serviceDuration,
-        p_notes: cleanNotes,
+        ...(health?{p_consent_version:'SALUD-AGENDA-1'}:{p_notes:cleanNotes}),
       }
     );
 
@@ -342,6 +345,7 @@ export default async function handler(req: any, res: any) {
       return res.status(503).json({ success: false, error: UNVERIFIED_APPOINTMENT });
     }
 
+    if (health) res.setHeader('Cache-Control','no-store');
     return res.status(201).json({ success: true, appointment: atomicResult.appointment });
   } catch {
     console.error('[Maxinego] No se pudo verificar el alta de la cita.');

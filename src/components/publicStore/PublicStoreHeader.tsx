@@ -83,7 +83,7 @@ export const PublicStoreHeader: React.FC<PublicStoreHeaderProps> = ({
   // Tipos de vertical de negocio
   const isRestaurant = store.store_type === 'restaurante';
   const isFashion = store.store_type === 'moda';
-  const isServices = store.store_type === 'servicios';
+  const isServices = store.store_type === 'servicios'||store.store_type==='salud';
   const isRetail =
     store.store_type === 'retail' || store.store_type === 'supermercado';
 
@@ -139,7 +139,7 @@ export const PublicStoreHeader: React.FC<PublicStoreHeaderProps> = ({
   const VerticalIcon = getVerticalIcon();
 
   // Etiqueta descriptor del tipo de comercio
-  const storeCategoryLabel = store.store_type === 'billar' ? 'Billar' : isFashion
+  const storeCategoryLabel = store.store_type === 'salud'?'Salud':store.store_type === 'billar' ? 'Billar' : isFashion
     ? 'Boutique & Moda'
     : isRestaurant
     ? 'Restaurante & Gastronomía'

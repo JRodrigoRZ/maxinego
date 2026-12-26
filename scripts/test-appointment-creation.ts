@@ -23,7 +23,7 @@ test('Alta de citas sin llamadas externas', async (t) => {
   process.env.VITE_SUPABASE_ANON_KEY = 'test-only';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only';
   const reads = {
-    stores: { id: tenantId, name: 'Tienda', status: 'activo' },
+    stores: { id: tenantId, name: 'Tienda', status: 'activo',store_type:'servicios' },
     products: { id: serviceId, tenant_id: tenantId, name: row.service_name, status: 'activo', is_available: true,
       attributes: { is_service: true, duration_minutes: 45 } },
     professionals: { id: professionalId, tenant_id: tenantId, name: row.professional_name,
@@ -43,6 +43,7 @@ test('Alta de citas sin llamadas externas', async (t) => {
     calls.push(path);
     if (path === '/auth/v1/user') return new Headers(init.headers).get('authorization') === 'Bearer comprador'
       ? Response.json({ id: professionalId }) : Response.json({ message: 'expired' }, { status: 401 });
+    if(path === '/rest/v1/rpc/create_salud_agenda_appointment'){const payload=JSON.parse(String(init.body));assert.equal(payload.p_consent_version,'SALUD-AGENDA-1');assert.equal(payload.p_customer_email,undefined);assert.equal(payload.p_notes,undefined);assert.equal(payload.p_customer_id,undefined);return Response.json({...saved,appointment:{...row,customer_id:null,health_consent_version:'SALUD-AGENDA-1'}});}
     if (path === '/rest/v1/rpc/create_buyer_appointment' || path === '/rest/v1/rpc/create_appointment_atomic') {
       sentEmail = JSON.parse(String(init.body)).p_customer_email;
     }
@@ -74,6 +75,17 @@ test('Alta de citas sin llamadas externas', async (t) => {
     return handler({ method: 'POST', body, headers: { authorization } }, res);
   }
 
+  await t.test('Salud exige consentimiento, no acepta datos clínicos ni cuenta y utiliza RPC exclusivo', async()=>{
+    reads.stores.store_type='salud';
+    for(const patch of [{},{healthConsentVersion:'SALUD-AGENDA-1',notes:'nota privada'},{healthConsentVersion:'SALUD-AGENDA-1',customerEmail:'demo@example.invalid'}]){
+      const denied=await submit(undefined,{...request,...patch});assert.equal(denied.code,400);assert.ok(!calls.some(p=>p.includes('/rpc/')));
+    }
+    const linked=await submit('Bearer comprador',{...request,healthConsentVersion:'SALUD-AGENDA-1',requiresAccount:true});assert.equal(linked.code,400);
+    const accepted=await submit(undefined,{...request,healthConsentVersion:'SALUD-AGENDA-1'});
+    assert.equal(accepted.code,201);assert.ok(calls.includes('/rest/v1/rpc/create_salud_agenda_appointment'));
+    assert.equal(accepted.body.appointment.health_consent_version,'SALUD-AGENDA-1');
+    reads.stores.store_type='servicios';
+  });
   await t.test('El nombre de la ficha no autoriza al profesional hasta asignarle el servicio', async () => {
     Object.assign(reads.products.attributes, { professional_name: row.professional_name, professional_id: professionalId });
     reads.professionals.service_ids = [];
